@@ -1,0 +1,5 @@
+# kriedombu-ui는 토큰 · 테마 모듈만 쓴다(바닐라 JS — 결정 D-011). 부품용 피어(React · HeroUI · Next 등)를 저절로 깔지 않는다
+autoInstallPeers: false
+strictPeerDependencies: false
+allowBuilds:
+  puppeteer: true

@@ -1,0 +1,48 @@
+{
+  "name": "shop-cs-chat",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26.13.1 <27"
+  },
+  "packageManager": "pnpm@11.24.0",
+  "scripts": {
+    "start": "node src/server/main.js",
+    "build": "node scripts/theme.mjs build",
+    "guard": "node scripts/guard.mjs tree",
+    "theme:build": "node scripts/theme.mjs build",
+    "theme:check": "node scripts/theme.mjs check",
+    "copy:check": "node scripts/copy-check.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint --max-warnings 0 .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test:unit": "node --test --test-reporter=spec --test-timeout=60000 --test-concurrency=4 \"test/unit/**/*.test.mjs\"",
+    "test:server": "node --test --test-reporter=spec --test-timeout=60000 --test-concurrency=4 \"test/server/**/*.test.mjs\"",
+    "test:e2e": "node --test --test-reporter=spec --test-timeout=60000 --test-concurrency=1 \"test/e2e/**/*.test.mjs\"",
+    "gate:fast": "pnpm guard && pnpm theme:check && pnpm copy:check && pnpm typecheck && pnpm lint && pnpm format:check && pnpm test:unit",
+    "gate": "pnpm gate:fast && pnpm build && pnpm test:server && pnpm test:e2e",
+    "verify": "bash scripts/verify-run.sh all",
+    "verify:fast": "bash scripts/verify-run.sh fast",
+    "verify:server": "bash scripts/verify-run.sh server",
+    "verify:e2e": "bash scripts/verify-run.sh e2e",
+    "verify:repeat": "bash scripts/verify-run.sh repeat",
+    "hooks:install": "git config core.hooksPath .githooks"
+  },
+  "dependencies": {
+    "express": "5.3.0",
+    "kriedombu-ui": "github:Kriedombu/kriedombu-ui#v0.12.0"
+  },
+  "devDependencies": {
+    "@eslint/css": "2.0.1",
+    "@eslint/js": "10.0.1",
+    "@types/express": "5.0.6",
+    "@types/node": "26.6.12",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
+    "prettier": "3.10.3",
+    "puppeteer": "26.2.0",
+    "typescript": "6.0.3"
+  }
+}

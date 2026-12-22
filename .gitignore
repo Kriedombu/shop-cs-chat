@@ -1,0 +1,11 @@
+node_modules/
+.test-tmp/
+coverage/
+*.tsbuildinfo
+# 서버가 뜰 때마다 새로 만드는 SQLite(결정 D-003)
+data/
+# pnpm theme:build(= pnpm build)가 만드는 것 — 원본은 scripts/theme.mjs(결정 D-012)
+src/public/theme.css
+src/public/tokens.css
+.env*
+!.env.example
