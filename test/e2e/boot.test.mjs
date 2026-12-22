@@ -13,7 +13,7 @@ const TMP = mkdtempSync(join(tmpdir(), "scs-e2e-boot-"))
 after(() => rmSync(TMP, { recursive: true, force: true }))
 
 describe("Chrome — 뜰 때 준비 중", () => {
-  it("채우는 동안 「준비 중」 · 준비 끝 뒤에는 준비 중이 아님", async () => {
+  it("T-01 채우는 동안 「준비 중」 · 준비 끝 뒤에는 준비 중이 아님", async () => {
     const release = join(TMP, "release")
     const s = await startServer({
       port: 4330,

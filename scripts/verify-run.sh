@@ -85,6 +85,7 @@ fi
 
 if [ "$MODE" = all ] || [ "$MODE" = fast ]; then
   step guard pnpm guard
+  step spec:check pnpm spec:check
   step theme:check pnpm theme:check
   step copy:check pnpm copy:check
   step typecheck pnpm typecheck

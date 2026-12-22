@@ -11,7 +11,7 @@ const TMP = mkdtempSync(join(tmpdir(), "scs-main-"))
 after(() => rmSync(TMP, { recursive: true, force: true }))
 
 describe("서버 프로세스 — 뜰 때 순서", () => {
-  it("정상: 로그 차례대로 · 준비 문이 준비 끝과 세대를 답함", async () => {
+  it("T-02 정상: 로그 차례대로 · 준비 문이 준비 끝과 세대를 답함", async () => {
     const s = await startServer({ port: 4320 })
     try {
       await s.waitEvent("boot.api_open")
@@ -32,7 +32,7 @@ describe("서버 프로세스 — 뜰 때 순서", () => {
     }
   })
 
-  it("채우는 중 요청은 503 + Retry-After · 놓으면 열림", async () => {
+  it("T-01 채우는 중 요청은 503 + Retry-After · 놓으면 열림", async () => {
     const release = join(TMP, "release")
     const s = await startServer({
       port: 4321,
@@ -52,7 +52,7 @@ describe("서버 프로세스 — 뜰 때 순서", () => {
     }
   })
 
-  it("채우기 실패면 API를 열지 않고 종료 코드 1", async () => {
+  it("T-04 채우기 실패면 API를 열지 않고 종료 코드 1", async () => {
     const s = await startServer({
       port: 4322,
       env: { SCS_FAULT_FILL: "fail" },
@@ -68,7 +68,7 @@ describe("서버 프로세스 — 뜰 때 순서", () => {
     }
   })
 
-  it("운영(NODE_ENV=production)에서는 시험 손잡이를 읽지 않음", async () => {
+  it("T-06 운영(NODE_ENV=production)에서는 시험 손잡이를 읽지 않음", async () => {
     const s = await startServer({
       port: 4323,
       env: { NODE_ENV: "production", SCS_FAULT_FILL: "fail" },

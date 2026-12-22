@@ -26,13 +26,14 @@
 - 포트: 서버 4310 · 쇼핑몰 A 4311 · B 4312 · 시험 4320-4339(D-010)
 - 서버가 뜰 때: 세대 → `/healthz`만 · 나머지 503 「준비 중」 → 옛 파일 지움 · 스키마 · 시드 한 트랜잭션 → API · SSE 열림 · 실패면 종료 1(D-008). 인스턴스는 하나
 - 색 · 크기 숫자를 코드에 바로 쓰지 않는다 — `var(--kui-…)` · 테마 역할 색 변수만(D-015 린트)
+- 요구 구체화 문서 `docs/spec/`(요구 REQ · 시험 T · 추적표 · 화면 · API · 데이터 모델 · 예외 — D-025)가 구현의 기준이다. 구현이 문서와 달라지면 문서를 먼저 고치고 까닭을 결정 기록에. 새 시험은 이름 앞에 시험 ID(`T-xx`)를 달고 추적표 증거 칸에 파일을 적는다(`pnpm spec:check`)
 
 ## 명령
 
-- 빠른 확인(세션이 돌려도 됨): `pnpm guard` · `pnpm theme:check` · `pnpm copy:check` · `pnpm typecheck` · `pnpm lint` · `pnpm format:check` · `pnpm test:unit` · 시험 파일 하나(`node --test --test-reporter=spec <파일>`)
+- 빠른 확인(세션이 돌려도 됨): `pnpm guard` · `pnpm spec:check` · `pnpm theme:check` · `pnpm copy:check` · `pnpm typecheck` · `pnpm lint` · `pnpm format:check` · `pnpm test:unit` · 시험 파일 하나(`node --test --test-reporter=spec <파일>`)
 - **게이트 전체는 사람이 돌린다**(D-017) — 세션은 「터미널에 이 한 줄을 붙여 넣는다」와 함께 `cd <이 레포의 전체 경로> && pnpm verify` 한 줄을 코드 블록으로 내고(경로는 보고에서 실제 값으로 — 레포 파일에는 홈 절대 경로를 쓰지 않음), 요약 `.test-tmp/verify-<꼴>.txt`만 읽는다
 
-  꼴: `verify:fast`(가드 · 테마 · 문구 · 타입 · 린트 · 서식 · 단위) · `verify:server` · `verify:e2e` · `verify:repeat <횟수> <시험 파일…>`
+  꼴: `verify:fast`(가드 · 명세 · 테마 · 문구 · 타입 · 린트 · 서식 · 단위) · `verify:server` · `verify:e2e` · `verify:repeat <횟수> <시험 파일…>`
 
 - 새로 받은 레포에서: `pnpm install` → `pnpm hooks:install` → `git config guard.listPath <레포 밖 금지어 파일>`
 

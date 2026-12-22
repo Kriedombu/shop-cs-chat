@@ -1,0 +1,321 @@
+# API 계약
+
+요구: [README](README.md#요구-id). 모두 서버 하나(같은 출처 — 결정 D-002)에 있습니다. 세 갈래입니다.
+
+1. **상담원 인박스**(`/api/inbox/*` · `/api/session` · `/api/push/*`): 세션 쿠키 `__Host-sid`로 인증
+2. **위젯(방문자)**(`/embed.js` · `/w/<공개 식별자>` · `/api/w/*`): 방문자 토큰(`Authorization: Bearer`)으로 인증 · 되찾기 하나만 분할 쿠키(결정 D-004)
+3. **모의 채널 웹훅**(`/hooks/*`): 서명(HMAC)으로 인증 · 모의 발신기는 서버 안
+
+**응답 칸은 화면에 필요한 값만 싣습니다**(장부 C-023 · REQ-06). 아래 「응답」 칸이 계약이고, 시험 T-24가 실제 응답 칸이 이 표와 같은지 봅니다. 토큰 · 해시 · 비밀 값 · 모델에 보낸 지시문 · 내부 점수 · 원가는 어느 응답에도 없습니다(발급 응답의 토큰 한 칸만 예외).
+
+## 공통 규칙
+
+- **고객사는 서버가 정합니다** — 상담원은 세션, 방문자는 토큰이 묶인 대화, 웹훅은 훅 키. 본문 · 주소 · 머리글의 고객사 값은 읽지 않습니다(T-16)
+- **상태를 바꾸는 요청**(POST — 이 API는 상태 변경에 POST만 씁니다)은 아래를 모두 지나야 합니다(결정 D-009)
+  1. `Origin` 머리글이 **있고** 서버 출처(`APP_ORIGIN`)와 같음 — 없거나 다르면 403 `origin_rejected`(T-17 · T-18). 위젯 API도 같습니다(iframe 문서가 같은 출처라 위젯이 보내는 `Origin`은 서버 출처). 되찾기만 예외 — [되찾기](#되찾기)
+  2. `Content-Type: application/json` — 아니면 415 `json_only`(T-19). 웹훅만 예외(원문 바이트로 서명 확인)
+  3. 인증(상담원 세션 · 방문자 토큰) — 없거나 무효면 401(`unauthenticated` · `token_unknown`)
+  4. 빈도 한도 — 넘으면 429 `rate_limited` + `Retry-After`(T-57). 한도 값은 [README 정한 값](README.md#이-문서가-정한-값)
+  5. 입력 검사 — 모르는 칸 · 틀린 꼴 · 길이 넘침 · 빈 글은 400 `invalid` + `fields`(칸 이름만)(T-58)
+- 거절은 아무것도 바꾸지 않습니다(변경 0 · 이벤트 0)
+- 내 고객사에 없는 것(다른 고객사의 대화 · 라벨 · 처리 건 · 입금 · 규칙)은 404 `not_found` — 남의 것인지 알리지 않습니다(T-14)
+- 준비 끝 전에는 `/healthz` 말고 모두 503 `not_ready` + `Retry-After: 2`(결정 D-008)
+- 응답과 서버 로그에 요청 ID(`x-request-id` — 없거나 꼴이 틀리면 서버가 만듦)를 답니다
+- 오류 본문: `{ "error": "<오류 유형>", "message": "<화면 글>" }`(+ `fields` · `retryAfter`). 오류 유형 목록은 [예외 문서](exceptions.md)
+- CORS는 열지 않습니다 — 어떤 응답에도 `Access-Control-Allow-*`가 없습니다(사전 요청에도 · T-39). **출처 확인은 인증이 아닙니다**: 브라우저 밖 프로그램은 `Origin`을 꾸밀 수 있으므로 빈도 한도 · 입력 검사 · 고객사 가리기 · 방문자 가리기를 서버가 따로 합니다(원문 4번 · T-40)
+- 공통 보안 머리글(모든 HTML): `Content-Security-Policy`(스크립트 · 연결은 자기 출처만 · `object-src 'none'` · `base-uri 'none'`) · `X-Content-Type-Options: nosniff` · `Referrer-Policy: no-referrer`. 인박스 HTML은 `frame-ancestors 'none'`, 위젯 문서는 [고객사 목록](#위젯-문서)
+
+## 상담원 로그인
+
+`POST /api/session` — 데모 계정으로 로그인(REQ-02)
+
+| 칸   | 값                                                                                                                                           |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| 본문 | `{ "account": "agent-a" \| "agent-b" }`                                                                                                      |
+| 처리 | 세션 토큰 = 암호용 난수 32바이트(base64url) · DB에는 SHA-256만 · **로그인마다 새 토큰**(들고 온 쿠키를 이어 쓰지 않음 — T-11) · 수명 12시간  |
+| 성공 | 200 `{ "agent": { "name" }, "tenant": { "name" } }` + `Set-Cookie: __Host-sid=<토큰>; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=43200` |
+| 거절 | 없는 계정 400 `invalid` · 빈도 429                                                                                                           |
+
+`POST /api/session/logout` — 그 세션 행만 지움 · 204 + 쿠키 지움(T-12)
+
+`GET /api/session` — 지금 세션 · 200 `{ "agent": { "name" }, "tenant": { "name" } }` · 없으면 401
+
+## 문의 목록
+
+`GET /api/inbox/conversations?status=&channel=&tag=&label=&cursor=`
+
+- 거르기 값: `status` `waiting` · `in_progress` · `done` · `channel` `web` · `store` · `email` · `tag` [태그 값](data-model.md#자동-분류뒤-순서-12) · `label` 라벨 ID. 모르는 값은 400
+- 정렬: `last_message_at` 내림차순, 같으면 `id` 내림차순 · 한 쪽 50 · `cursor`는 서버가 준 불투명 글
+
+응답 200
+
+| 칸                      | 값                                                                       |
+| ----------------------- | ------------------------------------------------------------------------ |
+| `items[]`               | 대화 요약 — 아래                                                         |
+| `items[].id`            | 대화 ID                                                                  |
+| `items[].channel`       | `web` · `store` · `email`                                                |
+| `items[].status`        | `waiting` · `in_progress` · `done`                                       |
+| `items[].customer`      | 손님 표시(웹 채팅 「방문자 #<짧은 번호>」 · 스토어 · 이메일은 모의 이름) |
+| `items[].preview`       | 마지막 글 앞 40자                                                        |
+| `items[].lastMessageAt` | ISO 시각                                                                 |
+| `items[].unread`        | 상담원이 아직 열지 않은 손님 글 수                                       |
+| `items[].tag`           | 태그 값 · `null`(분류 전) · `"failed"`                                   |
+| `items[].labels[]`      | `{ id, name }`                                                           |
+| `items[].needsReview`   | 웹훅 충돌이 풀리지 않았으면 `true`                                       |
+| `nextCursor`            | 다음 쪽 · 없으면 `null`                                                  |
+
+목록은 처음 그릴 때와 「더 보기」에 씁니다. 실시간 반영은 [인박스 스트림](#인박스-스트림)의 스냅샷 · 이벤트로 합니다.
+
+## 대화 상세
+
+`GET /api/inbox/conversations/<id>` → 200
+
+| 칸                         | 값                                                                                                     |
+| -------------------------- | ------------------------------------------------------------------------------------------------------ |
+| 요약 칸                    | 목록 `items[]`과 같음                                                                                  |
+| `messages[]`               | `{ id, author: "customer" \| "agent" \| "auto", agentName, body, createdAt, viaSuggestion }` — 시간 순 |
+| `messages[].viaSuggestion` | 상담원 글만 · `"as_is"` · `"edited"` · `null`                                                          |
+| `order`                    | 연결된 주문([주문 정보](#주문-정보)) · 없으면 `null`                                                   |
+| `review`                   | 풀리지 않은 충돌 `{ currentStatus, incomingStatus, version, receivedAt }` · 없으면 `null`              |
+| `webhookLog[]`             | 웹훅 문의만 · `{ eventId, version, status, result, receivedAt }` 최근 20                               |
+
+열면 그 대화의 `unread`를 0으로 합니다(이벤트 `conversation.read` — 상담원 쪽만).
+
+## 답장
+
+`POST /api/inbox/conversations/<id>/messages` — 본문 `{ "body", "clientId", "suggestion": { "runId", "index", "edited" } | null }`
+
+- 같은 대화 · 같은 `clientId`가 다시 오면 처음 만든 메시지를 그대로 200으로 돌려줌(두 번 누름 · 다시 보내기 — T-22)
+- 처리: 한 트랜잭션에 메시지 + 대화 `last_message_at` · 상태(대기면 처리 중으로) + 이벤트(`message.created` · 필요하면 `conversation.status`)(REQ-14)
+- 응답 201 `{ "message": <메시지 칸> }`
+- 세대가 바뀐 뒤 옛 대화 ID로 보내면 404 — 화면은 [SC-3](screens.md#sc-3-대화-상세)대로 보내기를 막아 이 요청이 나가지 않습니다
+
+## 상태
+
+`POST /api/inbox/conversations/<id>/status` — 본문 `{ "status" }`
+
+- 같은 상태면 200 `{ "changed": false }` · 변경 0 · 이벤트 0(T-23)
+- 다르면 한 트랜잭션에 대화 상태 + 이벤트 `conversation.status` · 200 `{ "changed": true, "status" }`
+- 상담원 변경에는 웹훅 버전이 없습니다. 그 뒤 오는 웹훅은 지금 상태 기준으로 [전이 표](data-model.md#웹훅-상태-전이-표와-충돌-규칙)를 탑니다(README N2)
+
+## 라벨
+
+- `GET /api/inbox/labels` → `{ "items": [{ id, name, count }] }`
+- `POST /api/inbox/labels` `{ "name" }` → 201 `{ id, name }` · 같은 이름 409 `duplicate` · 30개 넘음 409 `limit`
+- `POST /api/inbox/conversations/<id>/labels` `{ "labelIds": [...] }` — 대화의 라벨을 이 목록으로 바꿈(0 – 5개) · 바뀌면 이벤트 `conversation.labels` · 다른 고객사 라벨 ID가 섞이면 404 · 변경 0(T-87)
+
+## 답변 후보
+
+`POST /api/inbox/conversations/<id>/suggestions` — 본문 `{}` (REQ-17)
+
+- 처리: 대화의 최근 메시지 20개로 후보 셋을 만듦. **모델 호출은 트랜잭션 밖**. 만든 뒤 `suggestion_run`에 기록(지시문 · 원본 응답은 저장도 응답도 하지 않음)
+- 모드: `AI_MODE`가 없으면 모의(대화 내용에서 정해진 규칙으로 — 같은 대화면 같은 후보) · `AI_MODE=live` + 서버 키면 실제 호출 · 공개 배포는 늘 모의(원문 2장 5번)
+- 응답 200
+
+| 칸        | 값                                                                           |
+| --------- | ---------------------------------------------------------------------------- |
+| `runId`   | 후보 실행 ID(보낼 때 함께 보냄)                                              |
+| `mode`    | `mock` · `live`                                                              |
+| `items[]` | `{ index: 0 \| 1 \| 2, approach: "direct" \| "empathy" \| "clarify", body }` |
+| `partial` | 셋 중 일부만 만들었으면 `true`                                               |
+
+- 실패: 실제 모드에서 키 없음 503 `ai_unavailable` · 시간 넘김(30초) 504 `ai_timeout` · 모델 오류 502 `ai_failed` — **모의 후보로 바꾸지 않습니다**(T-84)
+- 보내기는 [답장](#답장)으로 — 후보를 고르기만 해서는 아무것도 보내지 않습니다(T-82)
+
+## 주문 정보
+
+- 대화 상세의 `order` 칸: `{ orderNo, items: [{ name, qty }], amount, paymentStatus, shippingStatus, orderedAt }` — 원가 · 수수료 · 내부 메모 없음(T-130)
+  - `paymentStatus`: `paid` · `awaiting_deposit` · `refunded` · `shippingStatus`: `preparing` · `shipping` · `delivered` · `returning`
+- `POST /api/inbox/conversations/<id>/order` `{ "orderNo" }` — 웹 채팅 · 이메일 대화에 주문 연결 · 내 고객사에 없는 번호면 404 · 이벤트 `conversation.order`(T-131)
+- 모의 스토어 문의는 웹훅 본문의 `orderNo`로 저절로 연결됩니다(내 고객사 주문에 없으면 연결 없이 들어옴)
+
+## 처리 건
+
+- `GET /api/inbox/returns?stage=` → `{ items: [{ id, kind, orderNo, stage, amountDue, reconResult, updatedAt, conversationId }] }`
+- `GET /api/inbox/returns/<id>` → 위 칸 + `reason` · `history[] { stage, agentName, at }` · `pickup { status }` · `deposit { id, amount, at } | null` · `version`
+- `POST /api/inbox/returns` `{ conversationId, kind: "exchange" | "return" | "refund", orderNo, reason, amountDue }` → 201 · 같은 주문에 끝나지 않은 처리 건이 있으면 409 `open_case_exists` + `caseId`
+- `POST /api/inbox/returns/<id>/stage` `{ stage, version }` — [단계 표](data-model.md#교환--환불--수거뒤-순서-13)의 다음 단계만 · 표에 없으면 409 `stage_not_allowed` · `version`이 지금과 다르면 409 `version_conflict` + 지금 단계(T-134)
+
+## 입금 대조
+
+- `GET /api/inbox/deposits` → `{ items: [{ id, amount, depositorLabel, depositedAt, result, caseId }], cases: [{ id, amountDue, result }] }` · `result`: `matched` · `amount_mismatch` · `missing` · `unowned`
+- `POST /api/inbox/deposits/<id>/link` `{ caseId }` — 손으로 이어 붙임 · 이미 이어진 입금이면 409 · 이벤트 `deposit.linked`(T-135)
+
+## 자동 답변
+
+- `GET /api/inbox/auto-replies` → `{ items: [{ id, name, intentExamples, body, enabled, sentCount }] }`
+- `POST /api/inbox/auto-replies` `{ name, intentExamples, body, enabled }` → 201 · 20개 넘음 409 `limit`
+- `POST /api/inbox/auto-replies/<id>` `{ name?, intentExamples?, body?, enabled? }` → 200
+- `GET /api/inbox/auto-replies/history?cursor=` → `{ items: [{ at, conversationId, ruleName, result: "sent" | "no_match" | "failed", mode }], nextCursor }`
+- 판정은 웹 채팅 손님 글이 저장된 **뒤**, 트랜잭션 밖에서 합니다. 맞으면 둘째 트랜잭션에 자동 답 메시지 + 이력 + 이벤트. 실패하면 보내지 않고 이력에 `failed`(T-137)
+
+## Web Push(뒤 순서 15)
+
+- `GET /api/push/key` → `{ publicKey }`(VAPID 공개 키 · 서버에 키가 없으면 503 `push_unavailable`)
+- `POST /api/push/subscribe` `{ endpoint, keys: { p256dh, auth } }` → 201 `{ "restored": <이 세션에 앞선 구독이 없었고 이 브라우저가 구독을 들고 있었으면 true> }` — 같은 endpoint면 바꿔 씀(T-139)
+- `POST /api/push/unsubscribe` `{ endpoint }` → 204
+- 알림 본문: `{ type: "conversation.created" | "message.created", conversationId, title }` — 글 내용은 앞 40자만 · TTL 60초. 보내기는 커밋 뒤 트랜잭션 밖 · 실패한 구독(404 · 410)은 지움
+
+## SSE 공통
+
+| 항목                  | 값                                                                                                                                                                                      |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 꼴                    | `text/event-stream` · `Cache-Control: no-store` · 이벤트마다 `id: <세대>-<순번>` · `event: <종류>` · `data: <JSON>`                                                                     |
+| 이벤트 ID             | [이벤트 기록](data-model.md#이벤트-기록) — 마지막 `-`로 갈라 (세대, 순번) · 순번은 수로 견줌                                                                                            |
+| 처음 · 무효 ID        | `event: snapshot` + `id: <기준 ID>` 하나 → 그 뒤 이벤트(결정 D-006)                                                                                                                     |
+| 잇는 순서             | ① 실시간 구독을 먼저 붙여 모아 둠 ② 한 읽기 트랜잭션에서 (ID 확인 + 저장분) 또는 (스냅샷 + 기준 ID) ③ 저장분 보냄 ④ 모아 둔 것 중 마지막으로 보낸 순번보다 큰 것만 보냄 ⑤ 그 뒤 실시간  |
+| 모아 두기             | 연결마다 256 — 넘치거나 구독이 끊기면 잇지 않고 `snapshot`을 다시 보냄                                                                                                                  |
+| 스냅샷 다시 주는 조건 | [예외 E40 – E44](exceptions.md#sse--이벤트-id) — 세대 다름 · 보존 기간보다 오래됨 · 서버에 없음 · 마지막 순번보다 큼 · 꼴이 틀림                                                        |
+| 거름                  | ID의 유효 · 보존은 이벤트 기록 **전체** 기준으로 보고, 보낼 이벤트만 보는 사람으로 거름(상담원 = 고객사 · 방문자 = 그 대화의 `visitor` 범위 이벤트)                                     |
+| 연결 유지             | 15초마다 주석 `: ping` — 서버를 깨워 두는 수단이 아님(원문 9번)                                                                                                                         |
+| 다시 붙기             | 인박스: `retry: 2000` + 브라우저 기본 `EventSource`(`Last-Event-ID` 자동) · 위젯: [위젯 스트림](#위젯-스트림)                                                                           |
+| 화면 규칙             | 같은 이벤트 ID는 한 번만 그림 · 세대가 지금 화면과 다른 이벤트는 그리지 않음 · `snapshot`을 받으면 서버에서 온 상태를 통째로 바꿈(쓰던 글은 따로 둠) · 반쪽으로 끝난 스냅샷은 쓰지 않음 |
+
+이벤트 종류(`data` 칸은 화면에 필요한 값만)
+
+| 종류                   | 보는 사람       | `data`                                                                                                                                               |
+| ---------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `snapshot`             | 상담원 · 방문자 | 상담원: `{ generation, conversations: [대화 요약 + messages + labels + order + review] }` · 방문자: `{ generation, conversation: { id, messages } }` |
+| `conversation.created` | 상담원          | 대화 요약                                                                                                                                            |
+| `message.created`      | 상담원 · 방문자 | `{ conversationId, message }` — 방문자에게는 `viaSuggestion` 칸 없음                                                                                 |
+| `conversation.status`  | 상담원          | `{ conversationId, status }`                                                                                                                         |
+| `conversation.read`    | 상담원          | `{ conversationId }`                                                                                                                                 |
+| `conversation.labels`  | 상담원          | `{ conversationId, labels }`                                                                                                                         |
+| `conversation.tag`     | 상담원          | `{ conversationId, tag }`                                                                                                                            |
+| `conversation.order`   | 상담원          | `{ conversationId, order }`                                                                                                                          |
+| `conversation.review`  | 상담원          | `{ conversationId, review }`(충돌 생김 · 풀림 `null`)                                                                                                |
+| `webhook.logged`       | 상담원          | `{ conversationId, eventId, version, status, result }`                                                                                               |
+| `return.updated`       | 상담원          | 처리 건 요약                                                                                                                                         |
+| `deposit.updated`      | 상담원          | 입금 줄                                                                                                                                              |
+
+## 인박스 스트림
+
+`GET /api/inbox/stream` — 쿠키 세션 · `Last-Event-ID`(브라우저가 붙임). 세션이 없으면 401(스트림을 열지 않음). 세션이 스트림 도중 로그아웃되면 서버가 그 스트림을 닫습니다.
+
+## 위젯 문서
+
+- `GET /embed.js` — 공용 스크립트(고객사마다 같음) · `Cache-Control: public, max-age=300`. 하는 일: `data-widget` 값으로 iframe 주소를 만들어 끼움 · 여닫기 · [위젯 메시지](#위젯-메시지postmessage)
+- `GET /w/<공개 식별자>` — iframe 문서(T-38 · T-55)
+  - 없는 공개 식별자 404
+  - 머리글: `Content-Security-Policy: frame-ancestors <그 고객사의 허용 출처 목록>; …` · `Cache-Control: no-store` · `Referrer-Policy: no-referrer` · `X-Content-Type-Options: nosniff`
+  - 문서 안에 그 고객사의 허용 출처 목록(공개 값)을 실어 iframe이 `event.origin`과 견줌
+  - 허용 출처: 고객사마다 쇼핑몰 출처 목록(환경 변수 `SHOP_ORIGINS_A` · `SHOP_ORIGINS_B` — 로컬 기본은 [README N16](README.md#이-문서에서-새로-고른-것)에서 잰 주소)
+
+## 위젯 메시지(postMessage)
+
+| 방향          | 종류(`type`) | 칸                              | 받는 쪽 확인                                                                           |
+| ------------- | ------------ | ------------------------------- | -------------------------------------------------------------------------------------- |
+| 바깥 → iframe | `scs:open`   | 없음                            | `event.origin`이 허용 목록 · `event.source === window.parent` · 꼴 `{ v: 1, type }`    |
+| 바깥 → iframe | `scs:close`  | 없음                            | 같음                                                                                   |
+| iframe → 바깥 | `scs:ready`  | 없음                            | `embed.js`: `event.origin`이 서버 출처 · `event.source`가 자기가 끼운 iframe의 창 · 꼴 |
+| iframe → 바깥 | `scs:resize` | `{ state: "closed" \| "open" }` | 같음                                                                                   |
+| iframe → 바깥 | `scs:unread` | `{ count }`(0 – 99)             | 같음                                                                                   |
+
+- 보낼 때 받는 쪽 출처를 정확히 적습니다 — iframe은 확인한 바깥 출처, `embed.js`는 서버 출처. `*`를 쓰지 않습니다(T-36)
+- 표에 없는 종류 · 칸이 더 있거나 틀린 꼴 · `v`가 다른 메시지는 버립니다(T-35). 토큰 · 대화 내용 · 공개 식별자 바꾸기는 어느 종류에도 없습니다
+
+## 위젯 대화
+
+`POST /api/w/<공개 식별자>/conversations` — 새 대화(토큰 없이 되는 유일한 쓰기 · T-43)
+
+| 칸   | 값                                                                                                                                                                         |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 본문 | `{ "body", "clientId" }` — 첫 글                                                                                                                                           |
+| 처리 | 방문자(없으면 새로) · 토큰 · 대화 · 메시지 · 이벤트(`conversation.created` · `message.created`)를 한 트랜잭션. 토큰은 암호용 난수 32바이트 · DB에는 해시만(T-51)           |
+| 성공 | 201 `{ "conversationId", "token", "message" }` + 되찾기 쿠키 `Set-Cookie: __Host-scs_rv=<되찾기 값>; HttpOnly; Secure; SameSite=None; Partitioned; Path=/; Max-Age=604800` |
+| 거절 | 없는 공개 식별자 404 · 빈도 429 · 고객사 대화 수 상한 429 `tenant_full`                                                                                                    |
+
+- **토큰이 실리는 곳은 이 응답과 되찾기 응답의 본문뿐**입니다. 다른 응답 · 주소 · 로그 · SSE 이벤트 · 바깥 페이지로 가는 메시지에는 넣지 않습니다(T-50)
+- 위젯은 토큰을 `localStorage`(쇼핑몰 사이트별로 분할됨)에 둡니다. 저장소를 쓸 수 없으면 메모리에만 두고 [SC-8.2](screens.md#sc-8--sc-81--sc-82--sc-83-위젯) 「저장소 막힘」을 보입니다(T-52)
+
+`POST /api/w/conversations/<id>/messages` — `Authorization: Bearer <토큰>` · 본문 `{ "body", "clientId" }`
+
+- 토큰이 이 대화의 것이 아니면 404(남의 대화가 있는지 알리지 않음 — T-42) · 서버가 모르는 토큰이면 401 `token_unknown`(서버가 다시 뜸 · 되찾기로 바뀜 — T-49 · T-54)
+- 같은 `clientId` 두 번 → 처음 것 · 완료된 대화면 상태를 대기로 돌림(이벤트 `conversation.status`)
+- 커밋 뒤 트랜잭션 밖에서 자동 답변 판정(B14) · 첫 글이면 자동 분류(B12)
+
+## 위젯 스트림
+
+`GET /api/w/stream` — `Authorization: Bearer <토큰>` · `Last-Event-ID` 머리글(스크립트가 직접 실음)
+
+- `fetch`로 읽는 스트림입니다(결정 D-004 — 브라우저 기본 `EventSource`는 머리글을 싣지 못함). 그래서 한 번 쓰는 표가 필요 없습니다(원문 4번 「표를 골랐을 때만」의 시험은 해당 없음)
+- 끊기면 1 · 2 · 4 · 8 · 15초(최대) ±20%로 다시 붙고, 마지막으로 받은 ID를 `Last-Event-ID`로 보냅니다(T-78). 401 `token_unknown`이면 다시 붙지 않고 [되찾기](#되찾기)로
+- 보내는 이벤트: 그 토큰의 대화의 `visitor` 범위 이벤트만(README N5). 다른 방문자 · 고객사의 이벤트 ID를 보내도 그 이벤트는 오지 않습니다(T-44 · T-72)
+
+## 되찾기
+
+`POST /api/w/<공개 식별자>/recover` — 저장소가 지워져 토큰이 없을 때 한 번(결정 D-004)
+
+| 칸   | 값                                                                                                                                                      |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 조건 | `Origin`이 서버 출처 · 전용 머리글 `X-SCS-Recover: 1` · 쿠키 `__Host-scs_rv` · 본문 `{}`(JSON)                                                          |
+| 처리 | 쿠키 값의 해시로 방문자를 찾아 **그 방문자의 가장 최근 대화**에 새 토큰을 주고 옛 토큰은 없앰(한 트랜잭션) · 되찾기 쿠키도 새 값으로                    |
+| 성공 | 200 `{ "conversationId", "token" }` + 새 `Set-Cookie`                                                                                                   |
+| 거절 | `Origin` 밖 · 전용 머리글 없음 403 `origin_rejected`(T-53) · 쿠키 없음 · 서버가 모름 404 `not_found` → 위젯은 「대화가 복구되지 않았습니다」 · 빈도 429 |
+
+- 쿠키를 받는 곳은 이 요청 하나뿐입니다. 다른 위젯 API는 쿠키를 읽지 않습니다(CSRF는 이 요청만 막으면 됨 — 결정 D-004)
+
+## 웹훅 받기
+
+`POST /hooks/<채널>/<훅 키>` — 채널 `store` · `email` · 훅 키는 고객사마다 하나(공개 식별자와 다른 값 · 시드 고정)
+
+| 칸     | 값                                                                                                                                                                                                  |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 머리글 | `X-Signature: t=<보낸 시각 · 초>,v1=<hex HMAC-SHA256(비밀, "<t>.<원문 본문 바이트>")>` · `Content-Type: application/json`                                                                           |
+| 본문   | `{ "eventId", "inquiryId", "version", "status": "waiting" \| "in_progress" \| "done", "sentAt", "customer": { "name" }, "subject", "body", "orderNo"? }` — `orderNo`는 store만 · 64KB 이하          |
+| 확인   | ① 훅 키 → 고객사(없으면 404) ② 서명: 원문 바이트로 계산 · 상수 시간 비교(T-102) ③ `t`가 지금 ±5분 안 ④ 필수 칸 · 꼴. 하나라도 틀리면 400 · **아무것도 바꾸지 않음**                                 |
+| 처리   | [판정 규칙 W01 – W06](data-model.md#웹훅-상태-전이-표와-충돌-규칙)을 한 트랜잭션에(웹훅 기록 + 문의 상태 · 메시지 + 이벤트)                                                                         |
+| 성공   | 200 `{ "result": "applied" \| "duplicate" \| "stale" \| "same" \| "conflict" \| "not_allowed" }` · 처리한 이벤트 ID가 다시 오면 **처음 응답 본문 그대로** + `X-Webhook-Replay: 1`(README N3 · T-91) |
+| 거절   | 400 `signature_invalid` · `timestamp_out_of_range` · `invalid_payload` · 404(훅 키) · 413(64KB 넘음) · 429 `tenant_full`                                                                            |
+
+- 비밀은 고객사 × 채널마다 하나 · 환경 변수(`WEBHOOK_SECRET_<고객사>_<채널>`)가 없으면 뜰 때 무작위로 만듦(README N14) · 로그 · 응답에 찍지 않음
+- 응답을 쓰기 전에 커밋합니다 — 커밋 뒤 응답이 가지 않으면 발신 쪽이 다시 보내고 W01로 버려집니다(T-100)
+
+## 모의 발신기
+
+`POST /api/inbox/mock-channel/send` — 로그인한 상담원만(REQ-21 · SC-7)
+
+| 칸   | 값                                                                                                                                                                                              |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 본문 | `{ "channel": "store" \| "email", "scenario": "new" \| "advance" \| "replay" \| "stale" \| "conflict" \| "not_allowed", "inquiryId"? }` — `new` 말고는 `inquiryId`(이 발신기가 보낸 적 있는 것) |
+| 처리 | 발신기의 바깥 상태 복사본(README N15)에서 이벤트를 만들고 서명해 **HTTP로** 자기 서버의 [웹훅 주소](#웹훅-받기)에 보냄(트랜잭션 밖) · 받은 응답을 그대로 돌려줌                                 |
+| 성공 | 200 `{ "scenario", "inquiryId", "eventId", "version", "status", "result", "conversationId" }`                                                                                                   |
+| 거절 | 세션 없음 401 · 모르는 `inquiryId` 404 · 빈도 429                                                                                                                                               |
+
+시나리오가 만드는 이벤트
+
+| 시나리오      | 이벤트 ID     | 버전          | 상태                                                                        | 기대 결과     |
+| ------------- | ------------- | ------------- | --------------------------------------------------------------------------- | ------------- |
+| `new`         | 새            | 1             | `waiting`                                                                   | `applied`     |
+| `advance`     | 새            | 복사본 + 1    | 대기 → 처리 중 → 완료 → 대기 차례의 다음                                    | `applied`     |
+| `replay`      | 마지막 그대로 | 마지막 그대로 | 마지막 그대로                                                               | `duplicate`   |
+| `stale`       | 새            | 복사본 − 1    | 복사본 그대로                                                               | `stale`       |
+| `conflict`    | 새            | 복사본 그대로 | 복사본과 다른 상태                                                          | `conflict`    |
+| `not_allowed` | 새            | 복사본 + 1    | 처리 중(복사본이 완료일 때만 — 전이 표에서 빈 칸은 「완료 → 처리 중」 하나) | `not_allowed` |
+
+- `stale`은 복사본 버전이 2 이상일 때만, `not_allowed`는 복사본이 완료일 때만 됩니다. 아니면 409 `scenario_not_applicable`(화면은 그 시나리오 단추를 비활성 + 까닭)
+- 서명 틀림 · 칸 빠짐 · 오래된 시각은 화면 시나리오가 아니라 서버 시험이 직접 만듭니다(T-96 – T-98)
+- 웹훅이 `applied`가 아니면 복사본을 바꾸지 않습니다
+
+## 준비 문
+
+`GET /healthz` — 준비 끝 전 503(`{ state: "filling", generation }` + `Retry-After`) · 뒤 200(`{ state: "ready", generation }`)(결정 D-008)
+
+## 시험 손잡이
+
+시험이 늦음 · 실패를 주입하는 환경 변수입니다. `NODE_ENV=production`이면 읽지 않습니다(T-06). 옛 꼴 빨강 · 새 꼴 초록을 보는 데 씁니다.
+
+| 손잡이                    | 값                              | 하는 일                                                                                  | 쓰는 시험        |
+| ------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------- | ---------------- |
+| `SCS_FAULT_FILL`          | `fail` · `hold:<파일>`          | 시드 채우기 실패 · 파일이 생길 때까지 붙잡음(B1)                                         | T-01 T-04        |
+| `SCS_FAULT_SNAPSHOT_HOLD` | `hold:<파일>`                   | 스냅샷 읽기 트랜잭션 안에서 붙잡음                                                       | T-66             |
+| `SCS_FAULT_REPLAY_SLOW`   | 밀리초                          | 저장분 보내기 사이마다 늦춤                                                              | T-68             |
+| `SSE_BUFFER`              | 수                              | 모아 두는 크기                                                                           | T-69             |
+| `EVENT_RETENTION_MS`      | 밀리초                          | 보존 기간                                                                                | T-63             |
+| `SCS_FAULT_PRUNE_BETWEEN` | `1`                             | ID 확인과 저장분 읽기 사이에 보존 정리를 한 번 돌림(옛 꼴 — 두 읽기로 나눴을 때 빨강)    | T-74             |
+| `SCS_FAULT_EVENT_INSERT`  | 이벤트 종류                     | 그 종류의 이벤트 기록 INSERT를 실패시킴                                                  | T-75             |
+| `SCS_FAULT_WEBHOOK_MID`   | `1`                             | 웹훅 기록 INSERT 뒤 · 문의 변경 전에 실패                                                | T-99             |
+| `SCS_FAULT_WEBHOOK_DROP`  | `1`                             | 커밋 뒤 응답을 쓰지 않고 연결을 끊음                                                     | T-100            |
+| `SCS_FAULT_SNAPSHOT_CUT`  | `1`                             | 스냅샷 이벤트를 반쯤 쓴 뒤 연결을 끊음                                                   | T-79             |
+| `SCS_FAULT_AI`            | `timeout` · `error` · `partial` | 실제 모드 모델 호출을 시간 넘김 · 오류 · 일부만으로                                      | T-84 T-133 T-137 |
+| `SCS_FAULT_SLEEP`         | `1`                             | 열린 스트림을 모두 끊고 새 요청이 올 때까지 응답하지 않다가 새 세대로 다시 뜸(잠듦 모사) | T-115            |

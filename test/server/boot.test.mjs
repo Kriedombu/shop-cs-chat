@@ -70,7 +70,7 @@ function hold() {
 }
 
 describe("뜰 때 순서", () => {
-  it("채우는 중: 준비 문만 상태를 답하고 API · SSE · 문서는 503 「준비 중」 + Retry-After", async () => {
+  it("T-01 채우는 중: 준비 문만 상태를 답하고 API · SSE · 문서는 503 「준비 중」 + Retry-After", async () => {
     const h = hold()
     const s = setup({ beforeCommit: h.wait })
     const filled = s.boot.fill()
@@ -110,7 +110,7 @@ describe("뜰 때 순서", () => {
     await s.close()
   })
 
-  it("로그가 세대 만들기 → DB 초기화 → 시드 끝 → API 열림 차례", async () => {
+  it("T-02 로그가 세대 만들기 → DB 초기화 → 시드 끝 → API 열림 차례", async () => {
     const s = setup()
     await s.boot.fill()
     s.boot.open()
@@ -121,7 +121,7 @@ describe("뜰 때 순서", () => {
     await s.close()
   })
 
-  it("채우기 두 번 막힘: 두 번 불러도 같은 약속 · 시드 한 번 · DB에도 세대 줄 하나뿐", async () => {
+  it("T-03 채우기 두 번 막힘: 두 번 불러도 같은 약속 · 시드 한 번 · DB에도 세대 줄 하나뿐", async () => {
     let calls = 0
     const s = setup({
       seed: async (db) => {
@@ -162,7 +162,7 @@ describe("뜰 때 순서", () => {
     await s.close()
   })
 
-  it("채우기 실패면 열리지 않고 일부만 채운 것도 남지 않음", async () => {
+  it("T-04 채우기 실패면 열리지 않고 일부만 채운 것도 남지 않음", async () => {
     const s = setup({
       beforeCommit: async () => {
         throw new Error("시험 주입 실패")
@@ -181,7 +181,7 @@ describe("뜰 때 순서", () => {
     await s.close()
   })
 
-  it("옛 파일을 지우고 새로 채움(남은 표 · WAL이 이어지지 않음)", async () => {
+  it("T-05 옛 파일을 지우고 새로 채움(남은 표 · WAL이 이어지지 않음)", async () => {
     const dbPath = join(TMP, "old.sqlite")
     const old = new DatabaseSync(dbPath)
     old.exec(
@@ -208,7 +208,7 @@ describe("뜰 때 순서", () => {
     assert.equal(existsSync(dbPath), true)
   })
 
-  it("세대는 뜰 때마다 다름", () => {
+  it("T-05 세대는 뜰 때마다 다름", () => {
     const log = { info() {}, error() {} }
     const a = createBoot({ dbPath: join(TMP, "g1.sqlite"), log })
     const b = createBoot({ dbPath: join(TMP, "g2.sqlite"), log })

@@ -8,7 +8,7 @@ import {
   styleViolations,
 } from "../../scripts/copy-check.mjs"
 
-describe("문구 검사", () => {
+describe("T-144 문구 검사", () => {
   it("지금 레포: 화면 글은 src/copy.js 한 곳 · 합니다체", () => {
     assert.deepEqual(check(), [])
   })
