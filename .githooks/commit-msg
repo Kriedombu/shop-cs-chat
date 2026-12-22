@@ -1,0 +1,3 @@
+#!/bin/sh
+# 공개 레포 가드: 커밋 메시지
+exec node scripts/guard.mjs message "$1"

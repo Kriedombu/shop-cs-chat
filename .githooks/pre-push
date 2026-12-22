@@ -1,0 +1,7 @@
+#!/bin/sh
+# push 목록(표준 입력)을 두 검사가 함께 본다 — 한 번 읽어 둘에 나눠 준다
+INPUT=$(cat)
+# 태그 push는 독립 검증 기록(docs/검증-기록.md 「판정: 통과」 줄) 없이는 거절 — 장부 C-036 · 결정 D-018
+printf '%s\n' "$INPUT" | node scripts/tag-gate.mjs || exit 1
+# 공개 레포 가드: 이번 push의 커밋 전부 · 브랜치 이름
+printf '%s\n' "$INPUT" | exec node scripts/guard.mjs pre-push "$1"

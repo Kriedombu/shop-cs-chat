@@ -1,0 +1,16 @@
+#!/bin/sh
+# 디자인 단계 게이트(로컬 기계에만) — ~/.claude/hooks/design-gate.py · 게이트 파일(docs/디자인-게이트.md)이 생긴 뒤부터 일함
+if [ -f "$HOME/.claude/hooks/design-gate.py" ]; then python3 "$HOME/.claude/hooks/design-gate.py" --pre-commit || exit 1; fi
+# 서식: 스테이징한 파일만 prettier --check — 게이트 없이 문서만 커밋해 CI 서식 검사에서 처음 빨강이 되는 일을 막음(데모 A 재현 R-064)
+#   prettier가 없는 곳(pnpm install 전 · 가드 시험의 임시 레포)은 알리고 건너뜀 — 서식은 CI가 다시 본다
+STAGED=$(git diff --cached --name-only --diff-filter=ACMR)
+if [ -n "$STAGED" ] && [ ! -x node_modules/.bin/prettier ]; then
+  echo "prettier 없음(pnpm install 전) — 서식 검사를 건너뜀"
+elif [ -n "$STAGED" ]; then
+  git diff --cached --name-only --diff-filter=ACMR -z | xargs -0 node_modules/.bin/prettier --check --ignore-unknown --log-level warn || {
+    echo "서식이 맞지 않는 파일이 있다 — pnpm exec prettier --write <파일> 뒤 다시 스테이징"
+    exit 1
+  }
+fi
+# 공개 레포 가드: 스테이징한 내용 · 경로 · 브랜치 이름
+exec node scripts/guard.mjs staged
