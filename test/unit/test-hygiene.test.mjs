@@ -1,0 +1,220 @@
+// 시험 위생 — 시험이 「남이 남긴 것」 · 시각 운에 기대지 않게 막는 정적 검사(b-kickoff 2-6 2번 · 데모 A test-hygiene의 꼴 · 결정 D-019)
+// 검사마다 「위반을 잡음(견본)」을 함께 둔다(빈 통과 막기)
+// ① 서버를 띄우는 곳은 먼저 포트가 비었는지(assertPortFree) — 앞 실행이 남긴 서버를 보고 지나가지 않게(데모 A 2026-12-19)
+// ② 시험 포트는 4320-4339 안 · 파일 사이 겹치지 않음 — 서버 시험은 동시에 돈다(--test-concurrency)
+// ③ 고정 시간 기다림 금지 — 기다림은 test/helpers/until.mjs(조건이 설 때까지 다시 봄) 하나(원문 2장 18번)
+// ④ Chrome 띄우기 · 새 쪽 열기는 test/e2e/browser.mjs 한 곳
+// ⑤ axe와 건너뛸 규칙(KNOWN)은 test/e2e/axe.mjs 한 곳(화면이 생기면 — 데모 A 「베낀 목록」)
+// ⑥ 로그인 단추는 계정 값으로 고른다 — 글(form[aria-label=…])로 고르지 않음(데모 A 2026-12-19)
+// ⑦ 프로세스가 끝나기를 한도 없이 기다리지 않는다 — exit · close 이벤트 약속 대신 test/helpers/until.mjs exitOf(한도 안에서 다시 봄)
+//    까닭(B1 위반 주입): 기대한 종료가 오지 않자 시험이 시간 한도까지 멈추고 finally가 돌지 않아 띄운 서버가 남아 시험 프로세스도 끝나지 않았다
+// 뒤 순서에서 더할 것: 「시험은 자기가 남긴 것만 읽음」(SSE 이벤트 · 웹훅 기록 — B5 · B8) · 「시각 · 날짜에 따라 바뀌는 수를 단언하지 않음」(데모 A R-310)
+import assert from "node:assert/strict"
+import { readdirSync, readFileSync, statSync } from "node:fs"
+import { join, relative } from "node:path"
+import { describe, it } from "node:test"
+import { stripComments } from "../../scripts/copy-check.mjs"
+
+const ROOT = join(import.meta.dirname, "../..")
+
+/** @param {string} dir @returns {string[]} */
+function walk(dir) {
+  return readdirSync(dir).flatMap((f) => {
+    if (f === "node_modules" || f.startsWith(".")) return []
+    const p = join(dir, f)
+    return statSync(p).isDirectory() ? walk(p) : /\.m?js$/.test(f) ? [p] : []
+  })
+}
+/** @param {string[]} dirs */
+const read = (dirs) =>
+  dirs
+    .flatMap((d) => walk(join(ROOT, d)))
+    .filter((p) => p !== import.meta.filename)
+    // 주석은 지우고 본다(주석 속 낱말로 잘못 걸리지 않게)
+    .map((p) => ({
+      file: relative(ROOT, p),
+      src: stripComments(readFileSync(p, "utf8")),
+    }))
+
+/** @typedef {{ file: string, src: string }} F */
+
+/** ① @param {F[]} files */
+export function portViolations(files) {
+  /** @type {string[]} */
+  const bad = []
+  for (const { file, src } of files)
+    for (const m of src.matchAll(/spawn\([^)]*src\/server\/main\.js/g)) {
+      const before = src.slice(0, m.index)
+      const checkAt = before.lastIndexOf("await assertPortFree(")
+      if (checkAt < 0 || /** @type {number} */ (m.index) - checkAt > 600)
+        bad.push(file)
+    }
+  return bad
+}
+
+/** ② @param {F[]} files */
+export function testPortViolations(files) {
+  /** @type {string[]} */
+  const bad = []
+  /** @type {Map<number, string>} */
+  const seen = new Map()
+  for (const { file, src } of files)
+    for (const m of src.matchAll(/\bport:\s*(\d{2,5})\b/g)) {
+      const p = Number(m[1])
+      if (p < 4320 || p > 4339) bad.push(`${file}: 포트 ${p} 범위 밖`)
+      const other = seen.get(p)
+      if (other && other !== file)
+        bad.push(`${file}: 포트 ${p} ${other}와 겹침`)
+      seen.set(p, file)
+    }
+  return bad
+}
+
+/** ③ @param {F[]} files */
+export function fixedWaitViolations(files) {
+  const WAIT =
+    /\bsetTimeout\s*\(|\bwaitForTimeout\s*\(|from\s+["']node:timers\/promises["']|\bsleep\s*\(/
+  return files
+    .filter(
+      ({ file, src }) => !file.endsWith("helpers/until.mjs") && WAIT.test(src),
+    )
+    .map(({ file }) => file)
+}
+
+/** ④ @param {F[]} files */
+export function browserViolations(files) {
+  return files
+    .filter(
+      ({ file, src }) =>
+        !file.endsWith("e2e/browser.mjs") &&
+        /\.newPage\s*\(|puppeteer\.launch\s*\(/.test(src),
+    )
+    .map(({ file }) => file)
+}
+
+/** ⑤ @param {F[]} files */
+export function axeViolations(files) {
+  const OWN =
+    /from\s+["']axe-core["']|\baxe\.source\b|\baxe\.run\s*\(|\b(const|let|var)\s+KNOWN\b/
+  return files
+    .filter(({ file, src }) => !file.endsWith("e2e/axe.mjs") && OWN.test(src))
+    .map(({ file }) => file)
+}
+
+/** ⑥ @param {F[]} files */
+export function loginSelectorViolations(files) {
+  return files
+    .filter(({ src }) => /form\[aria-label/.test(src))
+    .map(({ file }) => file)
+}
+
+/** ⑦ @param {F[]} files */
+export function unboundedExitViolations(files) {
+  return files
+    .filter(({ src }) => /\.(on|once)\(\s*["'](exit|close)["']/.test(src))
+    .map(({ file }) => file)
+}
+
+describe("시험 위생", () => {
+  const all = read(["test", "scripts"])
+  const tests = read(["test"])
+
+  it("① 서버를 띄우는 곳은 먼저 포트가 비었는지 확인", () => {
+    assert.ok(all.some((f) => /spawn\([^)]*src\/server\/main\.js/.test(f.src)))
+    assert.deepEqual(portViolations(all), [])
+  })
+  it("② 시험 포트는 4320-4339 · 파일 사이 겹치지 않음", () => {
+    assert.ok(tests.some((f) => /\bport:\s*43\d\d\b/.test(f.src)))
+    assert.deepEqual(testPortViolations(tests), [])
+  })
+  it("③ 고정 시간 기다림 없음(until 하나)", () => {
+    assert.deepEqual(fixedWaitViolations(tests), [])
+  })
+  it("④ Chrome 띄우기 · 새 쪽은 e2e/browser.mjs 한 곳", () => {
+    assert.deepEqual(browserViolations(all), [])
+  })
+  it("⑤ axe는 e2e/axe.mjs 한 곳", () => {
+    assert.deepEqual(axeViolations(all), [])
+  })
+  it("⑥ 로그인 단추를 글로 고르지 않음", () => {
+    assert.deepEqual(loginSelectorViolations(all), [])
+  })
+
+  it("⑦ 프로세스 끝남은 한도 안에서 기다림(exitOf)", () => {
+    assert.deepEqual(unboundedExitViolations(tests), [])
+  })
+
+  it("검사가 위반을 잡음(견본)", () => {
+    assert.deepEqual(
+      portViolations([
+        {
+          file: "bad.mjs",
+          src: 'spawn(process.execPath, ["src/server/main.js"])',
+        },
+        {
+          file: "ok.mjs",
+          src: 'await assertPortFree(port)\nconst p = spawn(process.execPath, ["src/server/main.js"])',
+        },
+      ]),
+      ["bad.mjs"],
+    )
+    assert.deepEqual(
+      testPortViolations([
+        { file: "a.test.mjs", src: "startServer({ port: 4320 })" },
+        { file: "b.test.mjs", src: "startServer({ port: 4320 })" },
+        { file: "c.test.mjs", src: "startServer({ port: 3000 })" },
+      ]),
+      [
+        "b.test.mjs: 포트 4320 a.test.mjs와 겹침",
+        "c.test.mjs: 포트 3000 범위 밖",
+      ],
+    )
+    assert.deepEqual(
+      fixedWaitViolations([
+        {
+          file: "a.test.mjs",
+          src: "await new Promise((r) => setTimeout(r, 500))",
+        },
+        {
+          file: "b.test.mjs",
+          src: 'import { setTimeout } from "node:timers/promises"',
+        },
+        { file: "c.test.mjs", src: "await page.waitForTimeout(300)" },
+        { file: "test/helpers/until.mjs", src: "setTimeout(r, everyMs)" },
+        { file: "ok.test.mjs", src: "await until(() => ready)" },
+      ]),
+      ["a.test.mjs", "b.test.mjs", "c.test.mjs"],
+    )
+    assert.deepEqual(
+      browserViolations([
+        { file: "a.test.mjs", src: "const p = await browser.newPage()" },
+        { file: "b.test.mjs", src: "await puppeteer.launch()" },
+        { file: "test/e2e/browser.mjs", src: "browser.newPage()" },
+      ]),
+      ["a.test.mjs", "b.test.mjs"],
+    )
+    assert.deepEqual(
+      axeViolations([
+        { file: "a.test.mjs", src: 'import axe from "axe-core"' },
+        { file: "b.test.mjs", src: "const KNOWN = []" },
+        { file: "test/e2e/axe.mjs", src: 'import axe from "axe-core"' },
+      ]),
+      ["a.test.mjs", "b.test.mjs"],
+    )
+    assert.deepEqual(
+      loginSelectorViolations([
+        { file: "bad.mjs", src: "page.click('form[aria-label=\"x\"] button')" },
+        { file: "ok.mjs", src: 'page.click(loginButton("agent-a"))' },
+      ]),
+      ["bad.mjs"],
+    )
+    assert.deepEqual(
+      unboundedExitViolations([
+        { file: "a.test.mjs", src: 'new Promise((r) => child.on("exit", r))' },
+        { file: "b.test.mjs", src: "proc.once('close', done)" },
+        { file: "ok.test.mjs", src: "await exitOf(child)" },
+      ]),
+      ["a.test.mjs", "b.test.mjs"],
+    )
+  })
+})

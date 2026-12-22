@@ -1,0 +1,74 @@
+// 시험이 서버 프로세스(src/server/main.js)를 띄우는 곳 — 여기 하나(시험 위생 ①: 띄우기 전에 포트가 비었는지)
+// 시험 포트는 4320-4339(결정 D-010). 서버 로그(JSON 한 줄씩)를 모아 event로 기다린다
+// 띄운 서버는 모두 기억해 두고 파일 끝(after)에 남은 것을 끈다 — 시험이 시간 한도로 끊기면 그 시험의 finally가 돌지 않기 때문(위반 주입 때 드러남)
+import { spawn } from "node:child_process"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { after } from "node:test"
+import { assertPortFree } from "../../scripts/lib/port-free.mjs"
+import { stopProc } from "../../scripts/lib/stop-proc.mjs"
+import { exitOf, until } from "./until.mjs"
+
+const ROOT = join(import.meta.dirname, "../..")
+
+/** @typedef {{ event: string, msg: string, [k: string]: unknown }} LogLine */
+
+/** @type {Set<() => Promise<void>>} */
+const live = new Set()
+after(async () => {
+  for (const stop of live) await stop()
+})
+
+/**
+ * @param {{ port: number, env?: Record<string, string> }} o
+ */
+export async function startServer({ port, env = {} }) {
+  await assertPortFree(port)
+  const dir = mkdtempSync(join(tmpdir(), "scs-server-"))
+  const proc = spawn(process.execPath, ["src/server/main.js"], {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      PORT: String(port),
+      HOST: "127.0.0.1",
+      SCS_DB_PATH: join(dir, "db.sqlite"),
+      ...env,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  })
+  /** @type {LogLine[]} */
+  const lines = []
+  let rest = ""
+  let stderr = ""
+  proc.stdout.setEncoding("utf8")
+  proc.stdout.on("data", (/** @type {string} */ d) => {
+    rest += d
+    const parts = rest.split("\n")
+    rest = parts.pop() ?? ""
+    for (const p of parts) if (p.trim()) lines.push(JSON.parse(p))
+  })
+  proc.stderr.on("data", (d) => (stderr += d))
+  const events = () => lines.map((l) => l.event)
+  const stop = async () => {
+    live.delete(stop)
+    await stopProc(proc)
+    rmSync(dir, { recursive: true, force: true })
+  }
+  live.add(stop)
+  return {
+    proc,
+    url: `http://127.0.0.1:${port}`,
+    lines,
+    events,
+    stderr: () => stderr,
+    /** 서버가 스스로 끝나기를 한도 안에서 기다림(종료 코드) */
+    waitExit: () => exitOf(proc, { what: "서버 프로세스 끝남" }),
+    /** @param {string} name */
+    waitEvent: (name) =>
+      until(() => events().includes(name), {
+        what: `서버 로그 ${name}`,
+      }),
+    stop,
+  }
+}
