@@ -107,10 +107,51 @@ const cssRule = {
   },
 }
 
+// 굵기 낱말(thin · medium · thick)은 테두리 · 외곽선 · 열 가름선 굵기에서만 길이다. box-shadow 같은 곳에 쓰면 선언 전체가 무효라
+// 브라우저가 조용히 버린다(css/no-invalid-properties는 값에 var()가 있으면 건너뜀 — 2026-12-24 시안 5곳이 안 보였던 꼴)
+const WIDTH_WORDS = new Set(["thin", "medium", "thick"])
+const WIDTH_PROPS = /^(border|outline|column-rule)(-|$)|^font(-size)?$/
+
+const widthKeywordRule = {
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "굵기 낱말(thin · medium · thick)은 테두리 · 외곽선 · 열 가름선 굵기에서만",
+    },
+    messages: {
+      bad: "「{{word}}」는 {{prop}}에서 길이가 아님 — 선언이 무효가 됨(테두리 · 외곽선 · 열 가름선 굵기에서만)",
+    },
+    schema: [],
+  },
+  /** @param {any} context */
+  create(context) {
+    return {
+      /** @param {any} node */
+      Identifier(node) {
+        const word = String(node.name).toLowerCase()
+        if (!WIDTH_WORDS.has(word)) return
+        const decl = context.sourceCode
+          .getAncestors(node)
+          .find((/** @type {any} */ a) => a.type === "Declaration")
+        if (!decl) return
+        const prop = String(decl.property).toLowerCase()
+        if (prop.startsWith("--") || WIDTH_PROPS.test(prop)) return
+        context.report({
+          loc: node.loc,
+          messageId: "bad",
+          data: { word, prop },
+        })
+      },
+    }
+  },
+}
+
 export default {
   meta: { name: "shop-cs-chat-local" },
   rules: {
     "no-raw-design-values": jsRule,
     "no-raw-design-values-css": cssRule,
+    "width-keyword-only-in-borders": widthKeywordRule,
   },
 }

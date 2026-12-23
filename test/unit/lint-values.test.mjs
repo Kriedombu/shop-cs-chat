@@ -58,6 +58,19 @@ describe("색 · 크기 숫자 직접 쓰기 금지", () => {
     assert.deepEqual(await ruleHits(code, "src/inbox/sample.css"), [1, 2, 3, 4])
   })
 
+  it("CSS: 굵기 낱말(thin · medium · thick)은 테두리 · 외곽선 · 열 가름선 · 글자 크기 밖에서 빨강", async () => {
+    const code = [
+      ".a { box-shadow: inset 0 0 0 thin var(--border); }",
+      ".b { box-shadow: inset medium 0 0 var(--accent); }",
+      ".c { gap: thick; }",
+      ".d { border: thin solid var(--border); border-inline-start-width: medium; }",
+      ".e { outline: thin solid var(--focus); outline-width: thick; }",
+      ".f { column-rule: thin solid var(--border); font-size: medium; }",
+      ".g { --w: thin; }",
+    ].join("\n")
+    assert.deepEqual(await ruleHits(code, "src/design/sample.css"), [1, 2, 3])
+  })
+
   it("만든 테마 · 토큰 CSS는 린트에서 뺌", async () => {
     assert.equal(
       await eslint.isPathIgnored(join(ROOT, "src/public/theme.css")),

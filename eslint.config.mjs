@@ -50,6 +50,7 @@ export default [
       // 토큰 · 테마 변수는 빌드 때 만든 CSS(src/public — git 밖)에만 있어 린터가 값을 모른다 — 모르는 변수만 넘기고 속성 · 값 검사는 그대로
       "css/no-invalid-properties": ["error", { allowUnknownVariables: true }],
       "local/no-raw-design-values-css": "error",
+      "local/width-keyword-only-in-borders": "error",
     },
   },
   {
