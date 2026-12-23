@@ -7,6 +7,7 @@ import { describe, it } from "node:test"
 import {
   FILES,
   checkEvidence,
+  checkScope,
   checkSpec,
   readTests,
 } from "../../scripts/spec-check.mjs"
@@ -21,6 +22,8 @@ const load = () =>
     ]),
   )
 const tests = () => readTests(join(ROOT, "test"))
+const layout = () =>
+  readFileSync(join(ROOT, "docs/화면-정리.md"), "utf8").normalize("NFC")
 
 /**
  * 한 문서의 글 하나를 바꾼 견본(바꿀 글이 없으면 시험이 실패 — 견본이 헛돌지 않게)
@@ -177,6 +180,37 @@ describe("요구 구체화 문서 검사", () => {
         "test/x.test.mjs": `it("${"T-"}998 없는 시험")`,
       }),
       /test\/x\.test\.mjs: T-998는 시험 목록에 없음/,
+    )
+  })
+
+  it("화면 목록과 화면 정리 단계 범위가 어긋나면 잡음 · 지금은 같음(견본)", () => {
+    const screens = load()["screens.md"]
+    assert.deepEqual(checkScope(screens, layout()), [])
+    const scope = layout()
+    const at = scope.indexOf("## 단계 범위")
+    /** 단계 범위 절 안에서만 바꾼다(같은 ID가 앞 표에도 있음) @param {RegExp} from @param {string} to */
+    const inScope = (from, to) => {
+      const out = scope.slice(0, at) + scope.slice(at).replace(from, to)
+      assert.notEqual(out, scope, `견본: 단계 범위에서 ${from}를 찾지 못함`)
+      return out
+    }
+    has(
+      checkScope(screens, inScope(/\n\| SC-3\.29 +\|[^\n]*/, "")),
+      /단계 범위: SC-3\.29가 없음/,
+    )
+    has(
+      checkScope(
+        screens,
+        inScope(
+          /\n(\| SC-22 +\|[^\n]*)/,
+          "\n$1\n| SC-99 | 없는 화면 | W4 | — |",
+        ),
+      ),
+      /단계 범위: SC-99는 화면 목록에 없음/,
+    )
+    has(
+      checkScope(screens, scope.replace("## 단계 범위", "## 다른 절")),
+      /단계 범위」 절이 없음/,
     )
   })
 })

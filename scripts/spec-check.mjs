@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 요구 구체화 문서 검사(결정 D-025) — 문서 사이 · 문서와 시험 파일 사이가 어긋나지 않는지 본다.
 //
-// 쓰는 법: node scripts/spec-check.mjs [문서 폴더 — 기본 docs/spec] [시험 폴더 — 기본 test]
+// 쓰는 법: node scripts/spec-check.mjs [문서 폴더 — 기본 docs/spec] [시험 폴더 — 기본 test] [화면 정리 — 기본 docs/화면-정리.md]
 // 종료 코드: 0 통과 · 1 어긋남 · 2 문서가 없음
 //
 // 보는 것
@@ -13,6 +13,7 @@
 //   6. 스냅샷을 다시 주는 조건 다섯(원문 5번)이 예외 E40-E44 줄로 있음
 //   7. 화면 목록이 시작 재료 2-5의 후보(+ B2에서 더한 것)를 모두 담고, 목록의 화면마다 상태 명세에 칸이 있음
 //   8. 추적표 증거 칸의 시험 파일이 있고 그 줄의 시험 ID를 담음 · 시험 파일에 적힌 시험 ID는 모두 시험 목록에 있음
+//   9. 화면 목록과 화면 정리(docs/화면-정리.md)의 「## 단계 범위」 ID가 같은 벌 — 디자인 단계가 덮을 범위와 명세가 어긋나지 않게
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
 import { pathToFileURL } from "node:url"
@@ -55,7 +56,7 @@ export const SNAPSHOT_CONDITIONS = [
   { id: "E44", key: "꼴이 틀림" },
 ]
 
-/** 시작 재료 2-5 후보 25 + B2에서 더한 SC-4.3. 디자인 D1에서 바뀌면 screens.md와 함께 고친다(장부 C-049) */
+/** 시작 재료 2-5 후보 25 + B2에서 더한 SC-4.3 + 디자인 D1 판정(C1 – C87)으로 더한 77(결정 D-026). 바뀌면 screens.md · 화면 정리 단계 범위와 함께 고친다(장부 C-049) */
 export const SCREENS = [
   "SH-1",
   "SC-1",
@@ -83,6 +84,83 @@ export const SCREENS = [
   "SC-8.3",
   "SC-9",
   "SC-10",
+  "SH-1.1",
+  "SH-1.2",
+  "SH-1.3",
+  "SH-2",
+  "SC-2.2",
+  "SC-2.3",
+  "SC-2.4",
+  "SC-2.5",
+  "SC-3.7",
+  "SC-3.8",
+  "SC-3.9",
+  "SC-3.10",
+  "SC-3.11",
+  "SC-3.12",
+  "SC-3.13",
+  "SC-3.14",
+  "SC-3.15",
+  "SC-3.16",
+  "SC-3.17",
+  "SC-3.18",
+  "SC-3.19",
+  "SC-3.20",
+  "SC-3.21",
+  "SC-3.22",
+  "SC-3.23",
+  "SC-3.24",
+  "SC-3.25",
+  "SC-3.26",
+  "SC-3.27",
+  "SC-3.28",
+  "SC-3.29",
+  "SC-4.4",
+  "SC-4.5",
+  "SC-4.6",
+  "SC-4.7",
+  "SC-4.8",
+  "SC-4.9",
+  "SC-4.10",
+  "SC-4.11",
+  "SC-4.12",
+  "SC-5.3",
+  "SC-8.4",
+  "SC-8.5",
+  "SC-8.6",
+  "SC-8.7",
+  "SC-8.8",
+  "SC-8.9",
+  "SC-8.10",
+  "SC-8.11",
+  "SC-8.12",
+  "SC-8.13",
+  "SC-8.14",
+  "SC-11",
+  "SC-11.1",
+  "SC-12",
+  "SC-13",
+  "SC-13.1",
+  "SC-14",
+  "SC-14.1",
+  "SC-14.2",
+  "SC-14.3",
+  "SC-14.4",
+  "SC-15",
+  "SC-15.1",
+  "SC-17",
+  "SC-17.1",
+  "SC-18",
+  "SC-18.1",
+  "SC-18.2",
+  "SC-18.3",
+  "SC-18.4",
+  "SC-19",
+  "SC-19.1",
+  "SC-19.2",
+  "SC-20",
+  "SC-21",
+  "SC-22",
 ]
 
 const REQ = /\bREQ-\d{2}\b/g
@@ -348,6 +426,34 @@ export function checkEvidence(readme, tests) {
   return problems
 }
 
+/**
+ * 9. 화면 목록 ↔ 디자인 단계 범위
+ * @param {string} screens screens.md 내용
+ * @param {string} layout 화면 정리 문서 내용
+ * @returns {string[]}
+ */
+export function checkScope(screens, layout) {
+  /** @type {string[]} */
+  const problems = []
+  const listSec = section(screens, "화면 목록") ?? ""
+  const scopeSec = section(layout, "단계 범위")
+  if (scopeSec === null) return ["화면 정리 「## 단계 범위」 절이 없음"]
+  const listed = new Set(
+    rows(listSec, /^(?:SH|SC)-\d+(?:\.\d+)?$/).map((c) => c[0]),
+  )
+  const scoped = rows(scopeSec, /^(?:SH|SC)-\d+(?:\.\d+)?$/).map((c) => c[0])
+  const scopedSet = new Set(scoped)
+  for (const id of scoped.filter((id, i) => scoped.indexOf(id) !== i))
+    problems.push(`화면 정리 단계 범위: ${id}가 두 번 나옴`)
+  for (const id of listed)
+    if (!scopedSet.has(id))
+      problems.push(`화면 정리 단계 범위: ${id}가 없음(화면 목록에 있음)`)
+  for (const id of scopedSet)
+    if (!listed.has(id))
+      problems.push(`화면 정리 단계 범위: ${id}는 화면 목록에 없음`)
+  return problems
+}
+
 /** @param {string} dir @returns {string[]} */
 function walk(dir) {
   if (!existsSync(dir)) return []
@@ -374,8 +480,8 @@ export function readTests(testDir) {
   return out
 }
 
-/** @param {string} dir @param {string} testDir */
-function main(dir, testDir) {
+/** @param {string} dir @param {string} testDir @param {string} layoutPath */
+function main(dir, testDir, layoutPath) {
   /** @type {Record<string, string>} */
   const docs = {}
   for (const f of FILES) {
@@ -389,6 +495,12 @@ function main(dir, testDir) {
   const problems = [
     ...checkSpec(docs),
     ...checkEvidence(docs["README.md"], readTests(testDir)),
+    ...(existsSync(layoutPath)
+      ? checkScope(
+          docs["screens.md"],
+          readFileSync(layoutPath, "utf8").normalize("NFC"),
+        )
+      : [`문서 검사: ${layoutPath}가 없음`]),
   ]
   if (problems.length) {
     console.error(`문서 검사 실패: ${problems.length}곳`)
@@ -399,4 +511,8 @@ function main(dir, testDir) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href)
-  main(process.argv[2] ?? "docs/spec", process.argv[3] ?? "test")
+  main(
+    process.argv[2] ?? "docs/spec",
+    process.argv[3] ?? "test",
+    process.argv[4] ?? "docs/화면-정리.md",
+  )
