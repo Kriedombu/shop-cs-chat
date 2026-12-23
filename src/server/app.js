@@ -47,6 +47,18 @@ export function createApp({
       "/design/_theme",
       express.static(fileURLToPath(new URL("../public", import.meta.url))),
     )
+    // 글꼴 — 데모 A와 같은 Pretendard 가변 글꼴(결정 D-029 · 패키지 pretendard)
+    app.use(
+      "/design/_font",
+      express.static(
+        fileURLToPath(
+          new URL(
+            "../../node_modules/pretendard/dist/web/variable/woff2",
+            import.meta.url,
+          ),
+        ),
+      ),
+    )
     app.use("/design", (req, res, next) => {
       res.set("Cache-Control", "no-store")
       design(req, res, next)

@@ -16,6 +16,8 @@
     "theme:check": "node scripts/theme.mjs check",
     "copy:check": "node scripts/copy-check.mjs",
     "wire:shots": "node scripts/wire-shots.mjs",
+    "sian:data": "node scripts/sian-data.mjs build",
+    "sian:check": "node scripts/sian-data.mjs check",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint --max-warnings 0 .",
     "format": "prettier --write .",
@@ -34,7 +36,8 @@
   },
   "dependencies": {
     "express": "5.3.0",
-    "kriedombu-ui": "github:Kriedombu/kriedombu-ui#v0.12.0"
+    "kriedombu-ui": "github:Kriedombu/kriedombu-ui#v0.12.0",
+    "pretendard": "1.3.9"
   },
   "devDependencies": {
     "@eslint/css": "2.0.1",
