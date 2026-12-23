@@ -15,6 +15,7 @@
     "theme:build": "node scripts/theme.mjs build",
     "theme:check": "node scripts/theme.mjs check",
     "copy:check": "node scripts/copy-check.mjs",
+    "wire:shots": "node scripts/wire-shots.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint --max-warnings 0 .",
     "format": "prettier --write .",

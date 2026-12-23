@@ -32,6 +32,11 @@ export default [
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   {
+    // 브라우저에서 도는 JS — 디자인 견본(src/design) · 찍기 스크립트의 page.evaluate 안 함수
+    files: ["src/design/**/*.js", "scripts/wire-shots.mjs"],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
+  {
     files: ["src/**/*.js"],
     plugins: { local },
     rules: { "local/no-raw-design-values": "error" },
@@ -42,6 +47,8 @@ export default [
     language: "css/css",
     rules: {
       ...css.configs.recommended.rules,
+      // 토큰 · 테마 변수는 빌드 때 만든 CSS(src/public — git 밖)에만 있어 린터가 값을 모른다 — 모르는 변수만 넘기고 속성 · 값 검사는 그대로
+      "css/no-invalid-properties": ["error", { allowUnknownVariables: true }],
       "local/no-raw-design-values-css": "error",
     },
   },
