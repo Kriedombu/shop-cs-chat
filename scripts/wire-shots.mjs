@@ -10,6 +10,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { checkRender } from "kriedombu-ui/testing"
 import { launch, openPage } from "../test/e2e/browser.mjs"
+import { layoutCheck } from "./lib/layout-check.mjs"
 import { assertPortFree } from "./lib/port-free.mjs"
 import { stopProc } from "./lib/stop-proc.mjs"
 
@@ -128,93 +129,11 @@ async function main() {
             }))
             .filter((g) => g.cols > 1 && g.n > 1 && g.n % g.cols !== 0)
             .map((g) => `${g.n}/${g.cols}`),
-          ...(() => {
-            /** @param {Element} e */
-            const seen = (e) => {
-              const r = e.getBoundingClientRect()
-              return r.width > 0 && r.height > 0
-            }
-            /** @param {Element} e */
-            const nameOf = (e) =>
-              e.querySelector(".w-n")?.textContent ?? e.className
-            /** @type {string[]} */
-            const layout = []
-            // 낱말 넘침 — 칸이 좁아 낱말 하나가 칸 폭에 안 들어감(글자가 한 자씩 꺾임). 낱말 안에서 꺾지 않게 하고 재어 봄
-            const probe = document.createElement("style")
-            probe.textContent =
-              ".w-r, .w-r * { overflow-wrap: normal !important; word-break: keep-all !important; }"
-            document.head.append(probe)
-            for (const box of document.querySelectorAll(".w-r"))
-              if (
-                [...box.querySelectorAll(":scope > .w-n, :scope > .w-b")].some(
-                  (t) => seen(t) && t.scrollWidth > t.clientWidth + 1,
-                )
-              )
-                layout.push(`낱말 넘침 ${nameOf(box)}`)
-            probe.remove()
-            // 창 자리 — 여는 영역(from)에 붙지 않은 창은 첫 화면 안 · 붙은 창은 여는 영역을 덮지 않음 · 모두 화면 폭 안
-            const from = [...document.querySelectorAll("[data-n]")].find(
-              (e) =>
-                e instanceof HTMLElement &&
-                e.style.getPropertyValue("anchor-name") === "--w-from",
-            )
-            for (const w of document.querySelectorAll(".w-win")) {
-              if (!seen(w)) continue
-              const r = w.getBoundingClientRect()
-              const anchored =
-                w.closest(".w-ov")?.hasAttribute("data-from") &&
-                from &&
-                seen(from)
-              if (r.left < -1 || r.right > innerWidth + 1)
-                layout.push(`창 화면 밖 ${w.getAttribute("aria-label")}`)
-              // 창 잘림 — 창 안 부분이 창 안 스크롤에 숨음(그림에 안 보임) · 창이 틀 아래로 넘침(덮개 밖)
-              if (w.scrollHeight > w.clientHeight + 1)
-                layout.push(`창 잘림 ${w.getAttribute("aria-label")}`)
-              const fr = w.closest(".w-frame")?.getBoundingClientRect()
-              if (fr && r.bottom > fr.bottom + 1)
-                layout.push(`창 틀 밖 ${w.getAttribute("aria-label")}`)
-              if (!anchored && r.top >= innerHeight)
-                layout.push(`창 첫 화면 밖 ${w.getAttribute("aria-label")}`)
-              if (anchored && from) {
-                const a = from.getBoundingClientRect()
-                const x = Math.min(r.right, a.right) - Math.max(r.left, a.left)
-                const y = Math.min(r.bottom, a.bottom) - Math.max(r.top, a.top)
-                if (x > 2 && y > 2)
-                  layout.push(`여는 단추 가림 ${nameOf(from)}`)
-              }
-            }
-            // 한 열 가운데 — 폭을 정한 쪽 · 포털 · 로그인 틀의 열 묶음은 좌우 여백이 같음
-            const frame = document.querySelector(".w-frame")
-            if (
-              frame instanceof HTMLElement &&
-              (frame.dataset.width ||
-                ["portal", "login"].includes(frame.dataset.frame ?? ""))
-            ) {
-              const cols = [
-                ...document.querySelectorAll(".w-frame > .w-body > .w-col"),
-              ].filter(seen)
-              const rail = document.querySelector(".w-frame > .w-rail")
-              const f = frame.getBoundingClientRect()
-              const left =
-                rail && seen(rail) ? rail.getBoundingClientRect().right : f.left
-              if (cols.length) {
-                const l = Math.min(
-                  ...cols.map((c) => c.getBoundingClientRect().left),
-                )
-                const rr = Math.max(
-                  ...cols.map((c) => c.getBoundingClientRect().right),
-                )
-                if (Math.abs(l - left - (f.right - rr)) > 2)
-                  layout.push("가운데 아님")
-              }
-            }
-            const shown =
-              [...document.querySelectorAll("[data-mark], .w-win")].some(
-                seen,
-              ) || document.querySelector(".w-frame[data-whole]") !== null
-            return { layout, shown }
-          })(),
         }))
+        // 배치(낱말 넘침 · 창 자리 · 가운데) · 강조 — 시안 검사와 같은 함수(scripts/lib/layout-check.mjs)
+        const placed = await page.evaluate(layoutCheck, {
+          mode: /** @type {const} */ ("wire"),
+        })
         const check = await checkRender(target(page), {
           maxPrimary: 2,
           font: false,
@@ -235,13 +154,13 @@ async function main() {
           errors: state.errors,
           horizontalScroll,
           orphans: state.orphans,
-          layout: state.layout,
-          shown: state.shown,
+          layout: placed.layout,
+          shown: placed.shown,
           violations: check.violations.length,
           rules: [...new Set(check.violations)],
         })
         console.log(
-          `${file} 가로 스크롤 ${horizontalScroll ? "있음" : "0"} · 검사 ${check.violations.length} · 덜 찬 줄 ${state.orphans.length} · 배치 ${state.layout.length}${state.layout.length ? ` (${state.layout.join(" · ")})` : ""}${state.missing ? " · 데이터 없음" : ""}${state.errors ? ` · 데이터 오류 ${state.errors}` : ""}`,
+          `${file} 가로 스크롤 ${horizontalScroll ? "있음" : "0"} · 검사 ${check.violations.length} · 덜 찬 줄 ${state.orphans.length} · 배치 ${placed.layout.length}${placed.layout.length ? ` (${placed.layout.join(" · ")})` : ""}${state.missing ? " · 데이터 없음" : ""}${state.errors ? ` · 데이터 오류 ${state.errors}` : ""}`,
         )
         await page.close()
       }

@@ -33,7 +33,11 @@ export default [
   },
   {
     // 브라우저에서 도는 JS — 디자인 견본(src/design) · 찍기 스크립트의 page.evaluate 안 함수
-    files: ["src/design/**/*.js", "scripts/wire-shots.mjs"],
+    files: [
+      "src/design/**/*.js",
+      "scripts/wire-shots.mjs",
+      "scripts/lib/layout-check.mjs",
+    ],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   {
