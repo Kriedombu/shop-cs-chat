@@ -54,6 +54,8 @@ body {
   border-radius: var(--kui-card-r);
   background: var(--surface);
   min-inline-size: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .w-r[data-mark] {
@@ -106,14 +108,49 @@ body {
   inline-size: 60%;
 }
 
-.w-row {
+/* 가로 묶음 — 360 인박스 · 쪽 화면은 위에서 아래로 쌓음. 위젯 · 모바일 · 창 안(360도)과 768 이상은 가로로 놓고,
+   칸이 최소 폭(--w-cell)보다 좁아지면 다음 줄로 넘김(좁은 열에서 글자가 한 자씩 꺾이지 않게) · 마지막 줄 칸은 남은 폭을 채움 */
+.w-row,
+.w-top {
+  --w-cell: calc(var(--kui-space-9) * 2);
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: var(--kui-space-3);
 }
 
-.w-row > * {
-  flex: 1 1 calc(var(--kui-space-9) * 2);
+.w-frame:is([data-frame="widget"], [data-frame="mobile"]) .w-row,
+.w-ov .w-row {
+  flex-flow: row wrap;
+}
+
+.w-frame:is([data-frame="widget"], [data-frame="mobile"]) .w-row > *,
+.w-ov .w-row > * {
+  flex: 1 1 var(--w-cell);
+}
+
+/* 바탕 화면(강조 · 창 없음) — 본문 전체가 그 화면 ID의 부분 */
+.w-frame[data-whole] > .w-body {
+  outline: medium solid var(--accent);
+  outline-offset: calc(var(--kui-space-1) * -1);
+}
+
+/* 그 폭에서만 있는 영역(widths) */
+@media (max-width: 767px) {
+  [data-widths]:not([data-widths~="360"]) {
+    display: none;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1279px) {
+  [data-widths]:not([data-widths~="768"]) {
+    display: none;
+  }
+}
+
+@media (min-width: 1280px) {
+  [data-widths]:not([data-widths~="1280"]) {
+    display: none;
+  }
 }
 
 /* 틀 — 기본(360): 위 막대 · 본문 · 아래 탭 한 줄씩 · 레일은 숨김 */
@@ -128,16 +165,9 @@ body {
 
 .w-top {
   grid-area: top;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--kui-space-3);
   padding: var(--kui-space-2) var(--kui-space-4);
   border-block-end: thin solid var(--chrome-line);
   background: var(--surface);
-}
-
-.w-top > * {
-  flex: 1 1 calc(var(--kui-space-9) * 2);
 }
 
 .w-rail {
@@ -192,11 +222,53 @@ body {
   display: flex;
 }
 
+/* 쪽 틀(page) — 열은 모두 보이고 1280 아래는 위에서 아래로 쌓음 · 1280 이상은 열 폭 비율(w) */
+.w-frame[data-frame="page"] .w-body,
+.w-frame[data-frame="portal"] .w-body,
+.w-frame[data-frame="login"] .w-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.w-frame:is([data-frame="page"], [data-frame="portal"], [data-frame="login"])
+  .w-col {
+  display: flex;
+}
+
+/* 위젯을 닫은 상태 — 쇼핑몰 페이지 · 여는 단추(강조) · 단추 옆 말풍선(열 상자) */
+.w-frame[data-frame="widget"][data-closed] .w-shop {
+  display: grid;
+}
+
+.w-frame[data-frame="widget"][data-closed] .w-launch {
+  grid-area: body;
+  align-self: end;
+  justify-self: end;
+  display: block;
+  inline-size: var(--kui-space-9);
+  block-size: var(--kui-space-9);
+  margin: var(--kui-space-5);
+  border-radius: 50%;
+  background: var(--accent);
+  outline: medium solid var(--focus);
+  outline-offset: var(--kui-space-1);
+}
+
+.w-frame[data-frame="widget"][data-closed] .w-body {
+  align-self: end;
+  justify-self: end;
+  inline-size: min(var(--kui-focus-max), calc(100% - var(--kui-space-5) * 2));
+  margin: var(--kui-space-5);
+  margin-block-end: calc(var(--kui-space-9) + var(--kui-space-5) * 2);
+  border: thin solid var(--border);
+  z-index: 1;
+}
+
 /* 한 열 페이지의 폭 */
 .w-frame[data-width="wide"] .w-col {
   inline-size: 100%;
   max-inline-size: var(--kui-wide-max);
-  justify-self: center;
+  margin-inline: auto;
   box-sizing: border-box;
 }
 
@@ -204,7 +276,7 @@ body {
 .w-frame[data-frame="login"] .w-col {
   inline-size: 100%;
   max-inline-size: var(--kui-form-max);
-  justify-self: center;
+  margin-inline: auto;
   box-sizing: border-box;
 }
 
@@ -212,23 +284,24 @@ body {
 .w-frame[data-frame="portal"] .w-col {
   inline-size: 100%;
   max-inline-size: var(--kui-column-max);
-  justify-self: center;
+  margin-inline: auto;
   box-sizing: border-box;
 }
 
 .w-frame[data-width="page"] .w-col {
   inline-size: 100%;
   max-inline-size: var(--kui-page-max);
-  justify-self: center;
+  margin-inline: auto;
   box-sizing: border-box;
 }
 
 .w-frame[data-frame="login"] .w-body {
-  align-content: center;
+  justify-content: center;
 }
 
 /* 상담원 모바일 셸 — 어느 폭에서도 폰 폭 한 열 */
 .w-frame[data-frame="mobile"] {
+  box-sizing: border-box;
   inline-size: 100%;
   max-inline-size: var(--kui-phone-max);
   justify-self: center;
@@ -264,21 +337,61 @@ body {
   background: var(--surface);
 }
 
-/* 여는 단추(위젯 — 쇼핑몰 페이지 오른쪽 아래) */
+/* 여는 단추(쇼핑몰 페이지 오른쪽 아래) — 위젯 틀 360은 창이 화면 전체라 숨김 */
 .w-launch {
   display: none;
+}
+
+/* 쪽 화면의 여는 단추가 바닥 상자를 덮지 않게 본문 아래 여백 */
+.w-frame[data-launcher]:not([data-frame="widget"]) .w-body {
+  padding-block-end: calc(var(--kui-space-9) + var(--kui-space-5) * 2);
+}
+
+.w-frame[data-launcher]:not([data-frame="widget"]) .w-launch {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  display: block;
+  inline-size: var(--kui-space-9);
+  block-size: var(--kui-space-9);
+  margin: var(--kui-space-5);
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 .w-frame[data-frame="widget"] .w-col {
   display: flex;
 }
 
-/* 위에 뜨는 창 */
+/* 위에 뜨는 창 — 창 자리는 첫 화면(쪽이 길어도 화면 높이) · 덮개는 틀 전체.
+   창 내용이 첫 화면보다 길면 창이 내용만큼 늘어남(그림에서 창 안 부분이 스크롤에 숨지 않게) */
 .w-ov {
   position: absolute;
-  inset: 0;
+  inset-block-start: 0;
+  inset-inline: 0;
+  min-block-size: min(100%, 100dvh);
   display: grid;
+  z-index: 2;
+}
+
+:is(.w-frame, .w-body):has(
+    > .w-ov:is(
+        [data-kind="dialog"],
+        [data-kind="drawer"],
+        [data-kind="palette"],
+        [data-kind="sheet"]
+      )
+  )::after {
+  content: "";
+  position: absolute;
+  inset: 0;
   background: var(--backdrop);
+  z-index: 1;
+}
+
+/* 알림은 본문 칸 안(아래 탭을 덮지 않음) */
+.w-frame > .w-ov[data-kind="toast"] {
+  grid-area: body;
 }
 
 .w-win {
@@ -301,7 +414,6 @@ body {
 
 .w-ov[data-kind="popover"],
 .w-ov[data-kind="toast"] {
-  background: transparent;
   pointer-events: none;
 }
 
@@ -325,6 +437,26 @@ body {
   padding: var(--kui-space-4);
 }
 
+/* 여는 영역(from)에 붙는 창 — 말풍선은 그 아래 · 레일이면 오른쪽 · 아래 시트는 그 위(여는 단추를 덮지 않음) */
+.w-ov[data-from] {
+  display: contents;
+}
+
+.w-ov[data-from] .w-win {
+  position: absolute;
+  position-anchor: --w-from;
+  inset-block-start: anchor(end);
+  inset-inline: 0;
+  inline-size: auto;
+  margin: var(--kui-space-2);
+  z-index: 2;
+}
+
+.w-ov[data-from][data-kind="sheet"] .w-win {
+  inset-block-start: auto;
+  inset-block-end: anchor(start);
+}
+
 .w-list {
   display: flex;
   flex-direction: column;
@@ -345,9 +477,58 @@ body {
     grid-template-areas: "rail top" "rail body";
   }
 
+  .w-frame:is([data-frame="inbox"], [data-frame="page"]) {
+    --rail: calc(var(--kui-space-9) * 1.5);
+  }
+
   .w-frame:is([data-frame="inbox"], [data-frame="page"]) .w-rail {
     display: flex;
-    inline-size: calc(var(--kui-space-9) * 1.5);
+    inline-size: var(--rail);
+  }
+
+  /* 서랍(옆 칸)은 본문 칸 안 — 위 줄을 덮지 않음 */
+  .w-frame:is([data-frame="inbox"], [data-frame="page"]) .w-body {
+    position: relative;
+  }
+
+  /* 768 이상 — 말풍선은 여는 영역 아래 · 끝(오른쪽)을 맞춤 · 넘치면 시작(왼쪽)을 맞춤 */
+  .w-ov[data-from][data-kind="popover"] .w-win {
+    inset-inline-start: auto;
+    inset-inline-end: anchor(end);
+    position-try-fallbacks: flip-inline;
+    inline-size: min(var(--kui-focus-max), 90%);
+  }
+
+  /* 레일 단추가 여는 말풍선 — 레일 바로 오른쪽(위를 맞춤 · rail-end는 아래를 맞춤) */
+  .w-ov[data-from][data-kind="popover"]:is(
+      [data-at="rail"],
+      [data-at="rail-end"]
+    )
+    .w-win {
+    inset-inline-start: anchor(end);
+    inset-inline-end: auto;
+    inset-block-start: anchor(start);
+    position-try-fallbacks: none;
+  }
+
+  .w-ov[data-from][data-kind="popover"][data-at="rail-end"] .w-win {
+    inset-block-start: auto;
+    inset-block-end: anchor(end);
+  }
+
+  /* 레일 단추가 여는 말풍선 — 레일 바로 오른쪽(위 · 아래) */
+  .w-ov[data-kind="popover"]:is([data-at="rail"], [data-at="rail-end"]) {
+    justify-items: start;
+    padding-inline-start: calc(var(--rail, 0) + var(--kui-space-2));
+  }
+
+  .w-ov[data-kind="popover"][data-at="rail"] {
+    padding-block-start: var(--kui-space-4);
+  }
+
+  .w-ov[data-kind="popover"][data-at="rail-end"] {
+    align-content: end;
+    padding-block-end: var(--kui-space-4);
   }
 
   .w-frame:is([data-frame="inbox"], [data-frame="page"]) .w-tabs {
@@ -404,6 +585,11 @@ body {
 
   .w-ov[data-kind="dialog"] .w-win {
     max-inline-size: var(--kui-form-max);
+  }
+
+  /* 넓은 처리 창(표 · 두 열 — 판정 W8-4) */
+  .w-ov[data-kind="dialog"][data-size="wide"] .w-win {
+    max-inline-size: min(var(--kui-wide-max), 60%);
   }
 
   .w-ov[data-kind="palette"] .w-win {
@@ -466,16 +652,70 @@ body {
     border-radius: var(--kui-card-r);
     z-index: 1;
   }
+
+  .w-row,
+  .w-top {
+    flex-flow: row wrap;
+  }
+
+  .w-row > *,
+  .w-top > * {
+    flex: 1 1 var(--w-cell);
+  }
+
+  /* 쪽 · 포털 틀은 인박스의 서랍 규칙을 따르지 않음 — 열을 모두 쌓아 보임 */
+  .w-frame:is([data-frame="page"], [data-frame="portal"])[data-focus]
+    .w-body
+    .w-col[data-key] {
+    display: flex;
+    position: static;
+    inline-size: auto;
+    border-inline: 0;
+    background: transparent;
+  }
 }
 
 /* 1280 — 세 열(목록 · 본문 · 옆 칸) · 레일 넓힘 */
 @media (min-width: 1280px) {
-  .w-frame:is([data-frame="inbox"], [data-frame="page"]) .w-rail {
-    inline-size: calc(var(--kui-space-9) * 3);
+  .w-frame[data-frame="page"] .w-body {
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  .w-frame[data-frame="page"] .w-col {
+    flex: var(--w, 1) 1 0;
+  }
+
+  .w-frame[data-frame="page"][data-focus]
+    .w-body
+    .w-col[data-key]
+    + .w-col[data-key] {
+    border-inline-start: thin solid var(--chrome-line);
+  }
+
+  .w-frame:is([data-frame="inbox"], [data-frame="page"]) {
+    --rail: calc(var(--kui-space-9) * 3);
+  }
+
+  /* 포털 두 열(본문 · 금액 — 판정 W12-8 권고) */
+  .w-frame[data-frame="portal"] .w-body[data-cols="2"] {
+    flex-direction: row;
+    align-items: start;
+    gap: var(--kui-space-5);
+    box-sizing: border-box;
+    inline-size: 100%;
+    max-inline-size: var(--kui-wide-max);
+    margin-inline: auto;
+  }
+
+  .w-frame[data-frame="portal"] .w-body[data-cols="2"] .w-col {
+    flex: var(--w, 1) 1 0;
+    max-inline-size: none;
+    margin-inline: 0;
   }
 
   .w-body[data-cols="3"] {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-columns: minmax(0, 2fr) minmax(0, 4fr) minmax(0, 2fr);
   }
 
   .w-body .w-col[data-key="side"],

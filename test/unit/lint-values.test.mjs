@@ -43,7 +43,7 @@ describe("색 · 크기 숫자 직접 쓰기 금지", () => {
     )
   })
 
-  it("CSS: 길이 · hex · 색 함수 · 이름 색은 빨강 · 변수 · 0 · 미디어 조건 폭 · 격자 비율(fr)은 초록", async () => {
+  it("CSS: 길이 · hex · 색 함수 · 이름 색은 빨강 · 변수 · 0 · 미디어 조건 폭 · 격자 비율(fr) · 화면 비율(dvh · svh)은 초록", async () => {
     const code = [
       ".a { padding: 12px; }",
       ".b { color: #fff; }",
@@ -53,6 +53,7 @@ describe("색 · 크기 숫자 직접 쓰기 금지", () => {
       "@media (min-width: 768px) { .f { gap: var(--kui-c-g); } }",
       ".g { line-height: 1.5; width: 100%; }",
       ".h { grid-template-columns: minmax(0, 2fr) 1fr; }",
+      ".i { min-block-size: min(100%, 100dvh); max-block-size: 100svh; }",
     ].join("\n")
     assert.deepEqual(await ruleHits(code, "src/inbox/sample.css"), [1, 2, 3, 4])
   })

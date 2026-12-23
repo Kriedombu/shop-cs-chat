@@ -52,4 +52,17 @@ export default [
       "local/no-raw-design-values-css": "error",
     },
   },
+  {
+    // 디자인 견본(와이어프레임 · 시안)은 찍기 도구의 Chrome에서만 본다 — 창을 여는 단추 곁에 붙이는 anchor positioning만 허용(제품 화면 CSS는 그대로 막음)
+    files: ["src/design/**/*.css"],
+    rules: {
+      "css/use-baseline": [
+        "error",
+        {
+          allowProperties: ["position-anchor", "position-try-fallbacks"],
+          allowFunctions: ["anchor"],
+        },
+      ],
+    },
+  },
 ]

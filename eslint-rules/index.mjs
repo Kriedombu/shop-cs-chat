@@ -1,7 +1,7 @@
 // 이 레포 린트 규칙 — 「색 · 크기 숫자 직접 쓰기 금지」(공통 디자인 규칙 4 · 0-나 9절 결정 11 · 결정 D-015)
 // 부품은 바닐라로 직접 만들되 값은 kriedombu-ui 토큰(--kui-*)과 테마 색(--accent 등) CSS 변수만 쓴다.
 //   JS: 문자열 · 템플릿 글에 색(#rgb · rgb() · hsl() · oklch() …) · 길이(12px · 1.5rem …) · 단위만 따로 쓴 글("px")
-//   CSS: 0이 아닌 길이(Dimension — 격자 비율 fr은 뺌) · 색(#hex · rgb() 등 · 이름 색). 미디어 · 컨테이너 조건의 폭(360 · 768 · 1280)은 CSS 변수를
+//   CSS: 0이 아닌 길이(Dimension — 격자 비율 fr · 화면 높이 비율 dvh · svh · lvh는 뺌) · 색(#hex · rgb() 등 · 이름 색). 미디어 · 컨테이너 조건의 폭(360 · 768 · 1280)은 CSS 변수를
 //        쓸 수 없어 됨. 만든 테마 · 토큰 CSS(src/public/theme.css · tokens.css)는 린트에서 뺀다
 
 const COLOR_FN = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(/i
@@ -9,6 +9,8 @@ const HEX = /(?<![\w&])#[0-9a-fA-F]{3,8}\b/
 const LENGTH =
   /(?<![\w-])-?\d*\.?\d+(?:px|rem|em|ex|ch|vh|vw|vmin|vmax|dvh|svh|lvh|pt|cm|mm|in)\b/
 const UNIT_ONLY = /^(?:px|rem|em|vh|vw|pt)$/
+// CSS에서 크기 값으로 보지 않는 비율 단위(격자 비율 · 화면 높이 비율)
+const RATIO_UNITS = new Set(["fr", "dvh", "svh", "lvh"])
 
 /** @param {string} text @returns {string | null} 걸린 종류 */
 export function rawKind(text) {
@@ -77,10 +79,10 @@ const cssRule = {
     return {
       /** @param {any} node */
       Dimension(node) {
-        // fr은 격자 칸의 비율(%와 같은 꼴)이라 크기 값이 아님
+        // fr은 격자 칸의 비율 · dvh · svh · lvh는 화면 높이의 비율(%와 같은 꼴)이라 크기 값이 아님
         if (
           Number(node.value) !== 0 &&
-          String(node.unit).toLowerCase() !== "fr" &&
+          !RATIO_UNITS.has(String(node.unit).toLowerCase()) &&
           !inPrelude(node)
         )
           report(node, "크기")
