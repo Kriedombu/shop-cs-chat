@@ -9,3 +9,5 @@ src/public/theme.css
 src/public/tokens.css
 .env*
 !.env.example
+# 시안 그림(pnpm sian:shots — 다시 만들 수 있음 · 결과는 docs/sian/results.json)
+.shots/

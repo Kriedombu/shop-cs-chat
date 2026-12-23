@@ -36,6 +36,7 @@ export default [
     files: [
       "src/design/**/*.js",
       "scripts/wire-shots.mjs",
+      "scripts/sian-shots.mjs",
       "scripts/lib/layout-check.mjs",
     ],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
