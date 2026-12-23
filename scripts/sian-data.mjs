@@ -15,7 +15,7 @@ const SCREENS = join(ROOT, "src/design/wire/screens.json")
 
 /** 부품 코드(parts.js · sian.js)가 스스로 넣는 아이콘 */
 const CODE_ICONS = [
-  "arrow-up-right",
+  "external-link",
   "calendar",
   "check",
   "check-check",
@@ -26,11 +26,13 @@ const CODE_ICONS = [
   "circle-alert",
   "circle-check",
   "clock",
+  "copy",
   "file",
   "image",
   "inbox",
   "info",
   "message-circle",
+  "minus",
   "search",
   "sparkles",
   "store",
@@ -178,11 +180,14 @@ function chainOf(data, s) {
 }
 
 async function make() {
-  const [md, partsText] = await Promise.all([
+  const [md, partsText, galleryText] = await Promise.all([
     readFile(SPEC, "utf8"),
     readFile(join(DIR, "parts.json"), "utf8"),
+    readFile(join(DIR, "gallery.json"), "utf8"),
   ])
   const parts = JSON.parse(partsText)
+  // 부품 대조 갤러리(gallery.json)의 부품 자료도 같은 아이콘 표를 쓴다 — 빠지면 갤러리 단추 아이콘 칸이 빈 채로 잰다
+  const gallery = JSON.parse(galleryText)
   // --with=조각.json,… — 갈래마다 따로 쓴 부품 조각을 합쳐 검사만(레포 파일은 그대로 · 만든 파일 비교는 건너뜀)
   for (const f of withFiles()) {
     const frag = JSON.parse(await readFile(f, "utf8"))
@@ -191,7 +196,11 @@ async function make() {
   }
   const states = parseStates(md)
   const names = [
-    ...new Set([...CODE_ICONS, ...iconsIn(parts, new Set())]),
+    ...new Set([
+      ...CODE_ICONS,
+      ...iconsIn(parts, new Set()),
+      ...iconsIn(gallery, new Set()),
+    ]),
   ].sort()
   /** @type {Record<string, unknown>} */
   const icons = {}

@@ -17,6 +17,7 @@
     "copy:check": "node scripts/copy-check.mjs",
     "wire:shots": "node scripts/wire-shots.mjs",
     "sian:shots": "node scripts/sian-shots.mjs",
+    "sian:compare": "node scripts/sian-compare.mjs",
     "sian:data": "node scripts/sian-data.mjs build",
     "sian:check": "node scripts/sian-data.mjs check",
     "typecheck": "tsc -p tsconfig.json",

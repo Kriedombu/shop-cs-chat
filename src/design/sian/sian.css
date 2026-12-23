@@ -38,6 +38,20 @@ body {
   --s-c4: var(--warning);
   --s-c5: var(--danger);
   --s-c6: var(--muted);
+  /* 도넛 조각 농담 — kui DonutChart(강조색 → 바탕 쪽으로 40%까지) */
+  --s-a100: var(--accent);
+  --s-a40: color-mix(in oklab, var(--accent) 40%, var(--surface));
+  --s-a45: color-mix(in oklab, var(--accent) 45%, var(--surface));
+  --s-a50: color-mix(in oklab, var(--accent) 50%, var(--surface));
+  --s-a55: color-mix(in oklab, var(--accent) 55%, var(--surface));
+  --s-a60: color-mix(in oklab, var(--accent) 60%, var(--surface));
+  --s-a65: color-mix(in oklab, var(--accent) 65%, var(--surface));
+  --s-a70: color-mix(in oklab, var(--accent) 70%, var(--surface));
+  --s-a75: color-mix(in oklab, var(--accent) 75%, var(--surface));
+  --s-a80: color-mix(in oklab, var(--accent) 80%, var(--surface));
+  --s-a85: color-mix(in oklab, var(--accent) 85%, var(--surface));
+  --s-a90: color-mix(in oklab, var(--accent) 90%, var(--surface));
+  --s-a95: color-mix(in oklab, var(--accent) 95%, var(--surface));
 }
 
 [data-sian="b"] {
@@ -82,8 +96,9 @@ body {
   gap: var(--kui-space-1);
 }
 
+/* 창 안 문단 사이 — kui dialog 본문 쌓기(--kui-k) */
 .w-win {
-  gap: var(--s-gap);
+  gap: var(--kui-k);
 }
 
 /* 이 화면 ID의 부분(mark=1일 때만 — 판정에서 켜고 끔) */
@@ -117,7 +132,7 @@ html[data-mark] [data-mark] {
     .s-kv,
     .s-listw,
     .s-chart,
-    .s-stats,
+    .s-statsw,
     .s-banner,
     .s-tablew,
     .s-stack,
@@ -233,6 +248,7 @@ html[data-mark] [data-mark] {
 .s-title[data-lv="2"] {
   font-size: var(--kui-s);
   line-height: var(--kui-s-lh);
+  font-weight: var(--kui-weight-strong);
 }
 
 .s-title[data-lv="3"] {
@@ -302,13 +318,25 @@ strong.s-text {
   max-inline-size: var(--kui-prose-max);
 }
 
+/* 글 링크 — kui TextLink text 꼴(굵기 strong · 밑줄 띄움 4 · 모서리 2). 홀로 선 링크는 누를 자리 24, 표 칸 링크는 kui cell 꼴(500 · 띄움 3) */
 .s-link {
   display: inline-flex;
   align-items: center;
   gap: var(--kui-space-1);
+  border-radius: calc(var(--kui-space-1) / 2);
   color: var(--link);
+  font-weight: var(--kui-weight-strong);
   text-decoration: underline;
-  text-underline-offset: calc(var(--kui-space-1) / 2);
+  text-underline-offset: var(--kui-space-1);
+}
+
+.s-link:not(:is(.s-text, .s-inl, .s-para, td) .s-link) {
+  min-block-size: var(--kui-space-5);
+}
+
+.s-table td .s-link {
+  font-weight: var(--kui-weight-control);
+  text-underline-offset: calc(var(--kui-space-1) * 3 / 4);
 }
 
 .s-inl {
@@ -353,17 +381,18 @@ strong.s-text {
   padding: 0 var(--kui-c-px);
   border: thin solid var(--control-line);
   border-radius: var(--kui-c-r);
-  background: var(--control-bg);
+  /* 보조 단추 바탕 — kui secondary(--default) */
+  background: var(--default);
   font-size: var(--kui-c-fs);
   line-height: var(--kui-c-lh);
   font-weight: var(--kui-weight-control);
   white-space: nowrap;
 }
 
+/* 작은 단추 — kui sm은 높이 · 좌우만 줄이고 글자 크기는 그대로 */
 .s-btn[data-sz="sm"] {
   min-block-size: var(--kui-c-h-sm);
   padding: 0 var(--kui-c-px-sm);
-  font-size: var(--kui-x);
 }
 
 .s-btn[data-v="primary"] {
@@ -383,13 +412,29 @@ strong.s-text {
   background: transparent;
 }
 
+/* 선 없는 변형은 테두리 자리도 없다(kui primary · ghost · danger · text — border-width 0) */
+.s-btn:is([data-v="primary"], [data-v="danger"], [data-v="ghost"]) {
+  border-width: 0;
+}
+
+/* 글 단추 — kui text 꼴(--kui-x · 굵기 strong · 밑줄 띄움 4) */
 .s-btn[data-v="link"] {
   min-block-size: 0;
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--link);
+  font-size: var(--kui-x);
+  line-height: var(--kui-x-lh);
+  font-weight: var(--kui-weight-strong);
   text-decoration: underline;
+  text-underline-offset: var(--kui-space-1);
+}
+
+/* kui text 꼴 위험 어조 — 회색 · 밑줄 숨김(필터 초기화 등) */
+.s-btn[data-v="link"][data-tone="danger"] {
+  color: var(--muted);
+  text-decoration-color: transparent;
 }
 
 .s-btn:disabled,
@@ -403,6 +448,15 @@ strong.s-text {
   text-overflow: ellipsis;
 }
 
+/* 단추 아이콘은 그림 속 빈자리만큼 당긴다(kui .kui-button-icon −2 · 화살표 −4) */
+.s-btn > .s-i {
+  margin-inline: calc(var(--kui-space-1) / -2);
+}
+
+.s-btn > .s-i[data-i^="chevron"] {
+  margin-inline: calc(var(--kui-space-1) * -1);
+}
+
 .s-ibtn {
   position: relative;
   display: inline-grid;
@@ -412,13 +466,15 @@ strong.s-text {
   inline-size: var(--kui-c-h);
   block-size: var(--kui-c-h);
   padding: 0;
-  border: thin solid transparent;
+  /* kui IconButton ghost — 선 자리 없음 · 본문색 */
+  border: 0 solid transparent;
   border-radius: var(--kui-c-r);
   background: transparent;
-  color: var(--muted);
+  color: var(--foreground);
 }
 
 .s-ibtn[data-v="outline"] {
+  border-width: thin;
   border-color: var(--control-line);
   background: var(--control-bg);
   color: var(--foreground);
@@ -435,10 +491,22 @@ strong.s-text {
   color: var(--foreground);
 }
 
+/* 아이콘 위 수 — kui .kui-count[data-placement="overlap"](16 · 11px · 강조 채움 · 바탕색 2px 고리 · 아이콘 오른쪽 위) */
 .s-ibtn > .s-count {
   position: absolute;
-  inset-block-start: calc(var(--kui-space-1) * -1);
-  inset-inline-end: calc(var(--kui-space-1) * -1);
+  inset-block-start: calc(50% - var(--kui-space-4));
+  inset-inline-end: calc(50% - var(--kui-space-4));
+  min-inline-size: var(--kui-space-4);
+  block-size: var(--kui-space-4);
+  padding: 0 var(--kui-space-1);
+  border-radius: calc(var(--kui-space-1) * 5 / 2);
+  background: var(--action);
+  color: var(--action-foreground);
+  font-size: calc(var(--kui-space-1) * 11 / 4);
+  line-height: var(--kui-space-4);
+  font-weight: var(--kui-weight-strong);
+  box-shadow: 0 0 0 calc(var(--kui-space-1) / 2) var(--background);
+  pointer-events: none;
 }
 
 .s-ibtn > .s-dot {
@@ -479,11 +547,14 @@ strong.s-text {
   border-inline-start-color: var(--border);
 }
 
+/* 처리 중 — kui busy-dot(16 · 글자색 호 하나) */
 .s-spin {
-  inline-size: var(--kui-space-3);
-  block-size: var(--kui-space-3);
-  border: medium solid var(--separator);
-  border-block-start-color: var(--accent);
+  flex: none;
+  box-sizing: border-box;
+  inline-size: var(--kui-space-4);
+  block-size: var(--kui-space-4);
+  border: calc(var(--kui-space-1) / 2) solid currentcolor;
+  border-inline-end-color: transparent;
   border-radius: 50%;
 }
 
@@ -557,6 +628,20 @@ strong.s-text {
   block-size: var(--kui-space-3);
 }
 
+/* kui StatusIcon 좁은 꼴 — 느낌표 · i는 폭 7(12 × 7/12) · 체크 · ×는 선 2.5 */
+.s-i[data-narrow] {
+  inline-size: calc(var(--kui-space-3) * 7 / 12);
+}
+
+.s-i:is([data-glyph="success"], [data-glyph="danger"]) {
+  stroke-width: 2.5;
+}
+
+/* 느낌표 · i의 점은 채움만(아이콘 기본 선 2가 점을 키우지 않게) */
+.s-i[data-glyph] circle {
+  stroke: none;
+}
+
 .s-badge[data-tone="info"] {
   background: var(--info-soft);
   color: var(--info-foreground);
@@ -587,7 +672,6 @@ strong.s-text {
   box-shadow: inset 0 0 0 calc(var(--kui-space-1) / 4) var(--border);
 }
 
-.s-bdot,
 .s-dot,
 .s-ldot {
   flex: none;
@@ -629,7 +713,19 @@ strong.s-text {
 .s-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--kui-space-1);
+  gap: var(--kui-space-2);
+}
+
+/* kui FilterChips — 머리 「적용된 필터」(작은 회색) · 끝 「필터 초기화」는 칩 줄과 16 띄움 */
+.s-chipl {
+  align-self: center;
+  color: var(--muted);
+  font-size: var(--kui-x);
+  line-height: var(--kui-x-lh);
+}
+
+.s-chips > .s-btn:last-child {
+  margin-inline-start: var(--kui-space-2);
 }
 
 .s-chip {
@@ -659,9 +755,38 @@ strong.s-text {
   font-weight: var(--kui-weight-strong);
 }
 
+/* 꼬리표(고르지 않고 지우지 않는 칩) — kui Tag(20 · 보조 바탕 · 선 없음 · 글 12/16) */
+.s-chip:not([data-sel], :has(> .s-ibtn)) {
+  min-block-size: calc(var(--kui-space-1) * 5);
+  padding: 0 var(--kui-ch-px);
+  border: 0;
+  border-radius: var(--kui-ch-r);
+  background: var(--surface-secondary);
+  color: var(--foreground);
+  font-size: var(--kui-space-3);
+  line-height: var(--kui-space-4);
+}
+
+/* 지우는 칩 — kui FilterChips 칩(24 · 좌우 8 · 선 --border · 바탕 없음 · 500 · 글과 × 사이 6.5) */
+.s-chip:has(> .s-ibtn) {
+  gap: calc(var(--kui-space-1) * 13 / 8);
+  min-block-size: var(--kui-space-5);
+  padding: 0 var(--kui-space-2);
+  border-color: var(--border);
+  background: transparent;
+  font-weight: var(--kui-weight-control);
+}
+
 .s-chip .s-ibtn {
-  inline-size: var(--kui-space-4);
-  block-size: var(--kui-space-4);
+  inline-size: calc(var(--kui-space-1) * 7 / 4);
+  block-size: calc(var(--kui-space-1) * 7 / 4);
+  color: inherit;
+}
+
+.s-chip .s-ibtn > .s-i {
+  inline-size: var(--kui-space-3);
+  block-size: var(--kui-space-3);
+  margin: calc(var(--kui-space-1) * -5 / 8);
 }
 
 .s-kbd {
@@ -671,15 +796,17 @@ strong.s-text {
   place-items: center;
   box-sizing: border-box;
   min-inline-size: var(--kui-space-5);
-  padding: 0 var(--kui-space-1);
-  border: thin solid var(--border);
-  border-block-end-width: medium;
+  /* kui Kbd — 높이 24 · 좌우 8 · 바탕 --default · 글 14/20 · 500 */
+  block-size: var(--kui-space-5);
+  padding: 0 var(--kui-space-2);
+  border: thin solid transparent;
   border-radius: var(--kui-ch-r);
-  background: var(--surface);
+  background: var(--default);
   color: var(--muted);
   font: inherit;
-  font-size: var(--kui-x);
-  line-height: var(--kui-x-lh);
+  font-size: calc(var(--kui-space-1) * 7 / 2);
+  line-height: var(--kui-space-5);
+  font-weight: var(--kui-weight-control);
 }
 
 /* ───── 얼굴 ───── */
@@ -690,12 +817,13 @@ strong.s-text {
   flex: none;
   inline-size: var(--kui-space-7);
   block-size: var(--kui-space-7);
-  border-radius: 50%;
-  background: var(--placeholder-1);
-  color: var(--placeholder-1-foreground);
+  /* kui Avatar — 모서리 8(동그라미 아님) · 강조 연한 바탕 · 글 --x 500 · 첫 글자 하나 */
+  border-radius: var(--kui-space-2);
+  background: var(--accent-soft);
+  color: var(--accent-soft-foreground);
   font-size: var(--kui-x);
   line-height: var(--kui-x-lh);
-  font-weight: var(--kui-weight-strong);
+  font-weight: var(--kui-weight-control);
 }
 
 .s-av[data-sz="s"] {
@@ -706,38 +834,12 @@ strong.s-text {
 .s-av[data-sz="xs"] {
   inline-size: var(--kui-space-5);
   block-size: var(--kui-space-5);
-  font-size: var(--kui-ch-fs);
 }
 
 .s-av[data-sz="l"] {
   inline-size: var(--kui-space-8);
   block-size: var(--kui-space-8);
   font-size: var(--kui-b);
-}
-
-.s-av[data-c="2"] {
-  background: var(--placeholder-2);
-  color: var(--placeholder-2-foreground);
-}
-
-.s-av[data-c="3"] {
-  background: var(--placeholder-3);
-  color: var(--placeholder-3-foreground);
-}
-
-.s-av[data-c="4"] {
-  background: var(--placeholder-4);
-  color: var(--placeholder-4-foreground);
-}
-
-.s-av[data-c="5"] {
-  background: var(--placeholder-5);
-  color: var(--placeholder-5-foreground);
-}
-
-.s-av[data-c="6"] {
-  background: var(--placeholder-6);
-  color: var(--placeholder-6-foreground);
 }
 
 .s-pres {
@@ -784,49 +886,40 @@ strong.s-text {
 }
 
 /* ───── 띠 ───── */
+/* kui Alert — 바탕은 흰 서피스 · 어조 색은 아이콘과 제목에만(--s-tone) · 안쪽 --kui-card-p · 아이콘과 글 사이 16 */
 .s-banner {
+  --s-tone: var(--info-foreground);
   display: flex;
   align-items: flex-start;
-  gap: var(--kui-space-2);
+  gap: var(--kui-space-4);
   box-sizing: border-box;
-  padding: var(--kui-space-2) var(--kui-space-3);
+  padding: var(--kui-card-p);
   border: thin solid var(--border);
   border-radius: var(--kui-card-r);
-  background: var(--info-soft);
+  background: var(--surface);
   color: var(--foreground);
 }
 
+/* 아이콘 칸 24(안쪽 4) */
 .s-banner > .s-i {
-  margin-block-start: calc(var(--kui-space-1) / 2);
-  color: var(--info-foreground);
+  margin: var(--kui-space-1);
+  color: var(--s-tone);
 }
 
 .s-banner[data-tone="success"] {
-  background: var(--success-soft);
-}
-
-.s-banner[data-tone="success"] > .s-i {
-  color: var(--success-soft-foreground);
+  --s-tone: var(--success-soft-foreground);
 }
 
 .s-banner[data-tone="warning"] {
-  background: var(--warning-soft);
-}
-
-.s-banner[data-tone="warning"] > .s-i {
-  color: var(--warning-soft-foreground);
+  --s-tone: var(--warning-soft-foreground);
 }
 
 .s-banner[data-tone="danger"] {
-  background: var(--danger-soft);
-}
-
-.s-banner[data-tone="danger"] > .s-i {
-  color: var(--danger-soft-foreground);
+  --s-tone: var(--danger-soft-foreground);
 }
 
 .s-banner[data-tone="neutral"] {
-  background: var(--surface-secondary);
+  --s-tone: var(--foreground);
 }
 
 .s-banner[data-tone="neutral"] > .s-i {
@@ -856,6 +949,7 @@ strong.s-text {
 
 .s-bt2 {
   margin: 0;
+  color: var(--s-tone);
   font-weight: var(--kui-weight-strong);
 }
 
@@ -873,6 +967,12 @@ strong.s-text {
   align-self: center;
 }
 
+/* 알림 상자 안 동작 — kui alert-actions(글 아래 8 · 사이 8/12) */
+.s-bb > .s-ba {
+  margin-block-start: var(--kui-space-2);
+  gap: var(--kui-space-2) var(--kui-space-3);
+}
+
 /* 제목 줄 끝 단추 덩이 — 남은 폭 오른쪽 끝 */
 .s-row > .s-ba[data-v="end"] {
   margin-inline-start: auto;
@@ -888,23 +988,24 @@ strong.s-text {
 }
 
 /* ───── 입력 ───── */
+/* kui Field — 라벨과 칸 사이 8 · 라벨 500 · 필수 표시 --danger(틈 2) */
 .s-field {
   display: flex;
   flex-direction: column;
-  gap: var(--kui-space-1);
+  gap: var(--kui-space-2);
   min-inline-size: 0;
 }
 
 .s-label {
   display: flex;
-  gap: var(--kui-space-1);
+  gap: calc(var(--kui-space-1) / 2);
   font-size: var(--kui-x);
   line-height: var(--kui-x-lh);
-  font-weight: var(--kui-weight-strong);
+  font-weight: var(--kui-weight-control);
 }
 
 .s-req {
-  color: var(--danger-soft-foreground);
+  color: var(--danger);
 }
 
 .s-optl {
@@ -925,9 +1026,16 @@ strong.s-text {
   color: var(--field-foreground);
 }
 
+/* 여러 줄 칸 — kui textarea 위아래 7(테두리 포함 8) */
 .s-control[data-type="textarea"] {
   align-items: flex-start;
-  padding-block: var(--kui-space-2);
+  padding-block: calc(var(--kui-space-2) - var(--kui-space-1) / 4);
+}
+
+/* 금액 칸 — kui AmountInput(오른쪽 정렬 · 고정폭 숫자) */
+.s-control[data-type="money"] input {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
 }
 
 .s-control[data-err] {
@@ -971,24 +1079,41 @@ strong.s-text {
   outline: none;
 }
 
+/* 앞 · 뒤 붙는 글 — kui 단위(--kui-i-fs · 입력과 틈 4) */
 .s-affix {
   flex: none;
   color: var(--muted);
-  font-size: var(--kui-x);
+  font-size: var(--kui-i-fs);
+  line-height: var(--kui-i-lh);
+}
+
+.s-control > input + .s-affix {
+  margin-inline-start: calc(var(--kui-space-1) * -1);
+}
+
+/* 글자 수 — kui showCount(칸 아래 오른쪽 끝 · 흐린 글) */
+.s-charc {
+  align-self: flex-end;
+  font-variant-numeric: tabular-nums;
 }
 
 .s-err {
   display: flex;
   align-items: center;
   gap: var(--kui-space-1);
-  color: var(--danger-soft-foreground);
+  color: var(--danger);
   font-size: var(--kui-x);
   line-height: var(--kui-x-lh);
 }
 
 .s-err .s-i {
-  inline-size: var(--kui-space-3);
-  block-size: var(--kui-space-3);
+  inline-size: calc(var(--kui-space-1) * 7 / 2);
+  block-size: calc(var(--kui-space-1) * 7 / 2);
+}
+
+/* 칸 아래 글(도움말 · 오류 · 글자 수) — kui 좌우 안쪽 i-px + 1 */
+.s-control ~ :is(.s-hint, .s-err) {
+  padding-inline: calc(var(--kui-i-px) + var(--kui-space-1) / 4);
 }
 
 .s-fields {
@@ -1000,30 +1125,42 @@ strong.s-text {
   gap: var(--s-gap);
 }
 
-/* 켜고 끄기 */
+/* 켜고 끄기 · 체크 — kui 고르는 줄(스위치 · 네모와 글 사이 12 · 줄 최소 24 · 표지는 첫 줄 가운데) */
 .s-toggle,
 .s-check {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--kui-space-2);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--kui-space-3);
   min-inline-size: 0;
+  min-block-size: var(--kui-space-5);
 }
 
+/* 도움말은 스위치 폭 + 틈만큼 들여씀(kui 52) */
 .s-toggle > .s-hint {
   flex-basis: 100%;
+  padding-inline-start: calc(var(--kui-space-7) + var(--kui-space-3));
 }
 
 .s-toggle {
   flex-wrap: wrap;
+  row-gap: 0;
 }
 
+.s-switch + span {
+  min-block-size: var(--kui-space-5);
+}
+
+/* kui Switch — 트랙 40×20 알약 · 꺼짐 --field-border · 손잡이 22×16 알약 */
 .s-switch {
   position: relative;
   flex: none;
   inline-size: var(--kui-space-7);
-  block-size: var(--kui-space-5);
-  border-radius: var(--kui-space-5);
-  background: var(--surface-tertiary);
+  block-size: calc(var(--kui-space-5) - var(--kui-space-1));
+  margin-block-start: calc(
+    (var(--kui-b-lh) - var(--kui-space-5) + var(--kui-space-1)) / 2
+  );
+  border-radius: var(--kui-space-9);
+  background: var(--field-border);
 }
 
 .s-switch::after {
@@ -1031,9 +1168,9 @@ strong.s-text {
   position: absolute;
   inset-block-start: calc(var(--kui-space-1) / 2);
   inset-inline-start: calc(var(--kui-space-1) / 2);
-  inline-size: calc(var(--kui-space-5) - var(--kui-space-1));
-  block-size: calc(var(--kui-space-5) - var(--kui-space-1));
-  border-radius: 50%;
+  inline-size: calc(var(--kui-space-5) - var(--kui-space-1) / 2);
+  block-size: var(--kui-space-4);
+  border-radius: var(--kui-space-9);
   background: var(--surface);
   box-shadow: var(--overlay-shadow);
 }
@@ -1043,35 +1180,110 @@ strong.s-text {
 }
 
 .s-switch[aria-checked="true"]::after {
-  inset-inline-start: calc(
-    var(--kui-space-7) - var(--kui-space-5) + var(--kui-space-1) / 2
-  );
+  inset-inline-start: var(--kui-space-4);
+  background: var(--accent-foreground);
 }
 
-.s-check input {
+/* 눈에 안 보이는 진짜 입력(읽기 프로그램 · 키보드는 그대로) */
+.s-sr {
+  position: absolute;
+  inline-size: calc(var(--kui-space-1) / 4);
+  block-size: calc(var(--kui-space-1) / 4);
   margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* kui Checkbox · Radio 표지 — 16 네모(모서리 4.5) · 원 · 선 --field-border · 고르면 강조 채움 */
+.s-box {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
   inline-size: var(--kui-space-4);
   block-size: var(--kui-space-4);
+  margin-block-start: calc((var(--kui-b-lh) - var(--kui-space-4)) / 2);
+  border: thin solid var(--field-border);
+  border-radius: calc(var(--kui-space-1) * 9 / 8);
+  background: var(--surface);
+  color: var(--accent-foreground);
+}
+
+.s-box[data-kind="radio"] {
+  border-radius: 50%;
+}
+
+.s-box > .s-i {
+  inline-size: calc(var(--kui-space-1) * 5 / 2);
+  block-size: calc(var(--kui-space-1) * 5 / 2);
+  stroke-width: 3;
+  visibility: hidden;
+}
+
+:is(:checked, :indeterminate) + .s-box {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+:is(:checked, :indeterminate) + .s-box > .s-i {
+  visibility: visible;
+}
+
+/* 라디오 흰 점 6 */
+.s-box[data-kind="radio"]::before {
+  content: "";
+  inline-size: calc(var(--kui-space-1) * 3 / 2);
+  block-size: calc(var(--kui-space-1) * 3 / 2);
+  border-radius: 50%;
+}
+
+:checked + .s-box[data-kind="radio"]::before {
+  background: currentcolor;
+}
+
+:focus-visible + .s-box {
+  outline: calc(var(--kui-space-1) / 2) solid var(--focus);
+  outline-offset: calc(var(--kui-space-1) / 2);
+}
+
+:disabled + .s-box {
+  opacity: 0.5;
+}
+
+/* 보이는 무리 이름(라디오 · 나눔 단추) — kui RadioGroup · SegmentedControl 라벨 */
+.s-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kui-space-2);
+  min-inline-size: 0;
+}
+
+.s-group > .s-seg {
+  align-self: flex-start;
 }
 
 .s-radios {
   display: flex;
   flex-direction: column;
-  gap: var(--kui-space-2);
+  gap: var(--kui-k);
 }
 
 .s-radio {
   display: flex;
   align-items: flex-start;
-  gap: var(--kui-space-2);
+  gap: var(--kui-space-3);
 }
 
+/* kui ChoiceCard — 한 열(최소 240 · auto-fill) · 사이 16 · 흰 서피스 · 선 --lite */
 .s-radios[data-v="card"] {
   display: grid;
   grid-template-columns: repeat(
-    auto-fit,
-    minmax(min(100%, calc(var(--s-cell) / 1.5)), 1fr)
+    auto-fill,
+    minmax(min(100%, calc(var(--kui-space-9) * 15 / 4)), 1fr)
   );
+  gap: var(--kui-space-4);
 }
 
 .s-radios[data-v="card"][data-dir="col"] {
@@ -1079,24 +1291,53 @@ strong.s-text {
 }
 
 .s-radios[data-v="card"] .s-radio {
-  padding: var(--kui-space-3);
-  border: thin solid var(--border);
+  padding: var(--kui-card-p);
+  border: thin solid var(--lite);
   /* 카드 라디오는 kui ChoiceCard(서피스)와 같은 카드 모서리 */
   border-radius: var(--kui-card-r);
+  background: var(--surface);
 }
 
 .s-radios[data-v="card"] .s-radio:has(input:checked) {
-  border-color: var(--sel-border);
-  background: var(--sel);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 calc(var(--kui-space-1) / 4) var(--accent);
+}
+
+.s-radios[data-v="card"] .s-rt {
+  flex: 1 1 auto;
+}
+
+.s-radios[data-v="card"] .s-rn {
+  font-weight: var(--kui-weight-strong);
+}
+
+/* 고른 표시 — 오른쪽 끝 20 원(고르면 강조 채움에 체크 12) */
+.s-radios[data-v="card"] .s-box {
+  order: 1;
+  inline-size: calc(var(--kui-space-5) - var(--kui-space-1));
+  block-size: calc(var(--kui-space-5) - var(--kui-space-1));
+  margin-block-start: calc(
+    (var(--kui-b-lh) - var(--kui-space-5) + var(--kui-space-1)) / 2
+  );
+  background: transparent;
+}
+
+.s-radios[data-v="card"] .s-box::before {
+  content: none;
+}
+
+.s-radios[data-v="card"] :checked + .s-box {
+  background: var(--accent);
+}
+
+.s-radios[data-v="card"] .s-box > .s-i {
+  inline-size: var(--kui-space-3);
+  block-size: var(--kui-space-3);
 }
 
 .s-radios[data-v="row"] {
   flex-flow: row wrap;
-  gap: var(--kui-space-4);
-}
-
-.s-radio input {
-  margin: calc(var(--kui-space-1) / 2) 0 0;
+  gap: var(--kui-k) var(--kui-space-4);
 }
 
 .s-rt {
@@ -1105,42 +1346,47 @@ strong.s-text {
   min-inline-size: 0;
 }
 
-/* 나눔 단추 */
+/* 나눔 단추 — kui SegmentedControl(틀 --surface-secondary · 단추 사이 2 · 고른 단추 --segment 바탕 + --border 선) */
 .s-seg {
   display: inline-flex;
   /* 열(flex 세로) 안에서도 단추 폭만 — 늘어나 빈 바탕이 열 끝까지 가지 않게 */
   align-self: flex-start;
+  gap: calc(var(--kui-space-1) / 2);
   max-inline-size: 100%;
   padding: calc(var(--kui-space-1) / 2);
   border-radius: var(--kui-c-r);
-  background: var(--segment);
+  background: var(--surface-secondary);
   overflow: hidden;
 }
 
 .s-segb {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--kui-space-1);
   min-block-size: calc(var(--kui-c-h) - var(--kui-space-1));
-  padding: 0 var(--kui-c-px-sm);
-  border: 0;
-  border-radius: var(--kui-c-r);
+  padding: 0 calc(var(--kui-i-px) - var(--kui-space-1) / 4);
+  border: thin solid transparent;
+  border-radius: calc(var(--kui-c-r) - var(--kui-space-1) / 2);
   background: transparent;
+  color: var(--muted);
   font-size: var(--kui-x);
+  line-height: var(--kui-x-lh);
+  font-weight: var(--kui-weight-control);
   white-space: nowrap;
 }
 
 .s-segb[aria-pressed="true"] {
-  background: var(--surface);
-  box-shadow: var(--overlay-shadow);
-  font-weight: var(--kui-weight-strong);
+  border-color: var(--border);
+  background: var(--segment);
+  color: var(--foreground);
 }
 
 /* 탭 */
 /* 넘치면 줄 안에서 가로로 넘김(kui 탭 목록과 같음 — 둘째 줄로 꺾지 않음) */
 .s-tabs {
   display: flex;
-  gap: var(--kui-space-4);
+  gap: 0;
   border-block-end: thin solid var(--separator);
   overflow-x: auto;
   overflow-y: hidden;
@@ -1156,41 +1402,65 @@ strong.s-text {
   flex: 1 1 auto;
 }
 
+/* kui Tabs — 줄 폭을 탭마다 고르게 나눔 · 글 가운데 */
+.s-tabs[data-v="line"] > .s-tab {
+  flex: 1 0 0;
+  justify-content: center;
+}
+
+/* kui Tab — 좌우 i-px · 밑줄 2 · 굵기 500(고른 탭도 같음) */
 .s-tab {
   display: inline-flex;
   align-items: center;
   gap: var(--kui-space-1);
   min-block-size: var(--kui-c-h);
-  padding: 0;
+  padding: 0 var(--kui-i-px);
   border: 0;
-  border-block-end: medium solid transparent;
+  border-block-end: calc(var(--kui-space-1) / 2) solid transparent;
   background: transparent;
   color: var(--muted);
   font-size: var(--kui-b);
+  line-height: var(--kui-b-lh);
+  font-weight: var(--kui-weight-control);
   white-space: nowrap;
 }
 
 .s-tab[aria-selected="true"] {
   border-block-end-color: var(--foreground);
   color: var(--foreground);
-  font-weight: var(--kui-weight-strong);
 }
 
+/* kui StatusTabs — 높이 24 · 사이 8 · 선 --lite · 흰 바탕 · 고른 탭 강조 연한 바탕 + 강조 선 · 600 */
 .s-tabs[data-v="pill"] {
-  gap: var(--kui-space-1);
+  gap: var(--kui-space-2);
   border: 0;
 }
 
 .s-tabs[data-v="pill"] .s-tab {
-  min-block-size: var(--kui-c-h-sm);
-  padding: 0 var(--kui-c-px-sm);
-  border: 0;
+  min-block-size: var(--kui-space-5);
+  padding: 0 var(--kui-space-2);
+  border: thin solid var(--lite);
   border-radius: var(--kui-c-r);
+  background: var(--surface);
+  color: var(--foreground);
   font-size: var(--kui-x);
+  line-height: var(--kui-x-lh);
+  font-weight: normal;
 }
 
 .s-tabs[data-v="pill"] .s-tab[aria-selected="true"] {
-  background: var(--sel);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: var(--kui-weight-strong);
+}
+
+/* 탭 안 수는 배지가 아니라 이름 뒤 같은 글(kui StatusTabs와 같음) */
+.s-tabs .s-count {
+  min-inline-size: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
 }
 
 /* ───── 메뉴 · 레일 ───── */
@@ -1212,8 +1482,7 @@ strong.s-text {
   list-style: none;
 }
 
-.s-mh,
-.s-navh {
+.s-mh {
   margin: 0;
   padding: var(--kui-space-1) var(--kui-space-2);
   color: var(--muted);
@@ -1222,21 +1491,39 @@ strong.s-text {
   font-weight: var(--kui-weight-strong);
 }
 
+/* kui SideNav 묶음 제목 — 12/24 · 500 · 아래 4 */
+.s-navh {
+  margin: 0 0 var(--kui-space-1);
+  padding: 0 var(--kui-space-2);
+  color: var(--muted);
+  font-size: calc(var(--kui-space-1) * 3);
+  line-height: var(--kui-space-5);
+  font-weight: var(--kui-weight-control);
+}
+
+/* kui Menu 항목 — 위아래 4 · 좌우 i-px · 틈 c-g · 아이콘은 글색 · 고른 항목은 이름 굵게(바탕 없음) */
 .s-mi {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: var(--kui-space-2);
+  gap: var(--kui-c-g);
   min-block-size: var(--kui-c-h);
-  padding: 0 var(--kui-space-2);
+  padding: var(--kui-space-1) var(--kui-i-px);
   border-radius: var(--kui-c-r);
+  font-size: var(--kui-i-fs);
+  line-height: var(--kui-i-lh);
 }
 
 .s-mi[data-sel] {
-  background: var(--sel);
+  background: none;
+}
+
+.s-mi[data-sel] .s-mn {
+  font-weight: var(--kui-weight-strong);
 }
 
 .s-mi[data-tone="danger"] {
-  color: var(--danger-soft-foreground);
+  color: var(--danger);
 }
 
 .s-mi[aria-disabled="true"] {
@@ -1244,7 +1531,7 @@ strong.s-text {
 }
 
 .s-mi > .s-i {
-  color: var(--muted);
+  color: inherit;
 }
 
 .s-mt {
@@ -1261,7 +1548,7 @@ strong.s-text {
 }
 
 .s-msep {
-  margin: var(--kui-space-1) 0;
+  margin: calc(var(--kui-space-1) * 3 / 2) 0 var(--kui-space-1);
   border-block-start: thin solid var(--separator);
 }
 
@@ -1278,25 +1565,45 @@ strong.s-text {
   gap: calc(var(--kui-space-1) / 2);
 }
 
+/* kui SideNav 항목 — 줄 40(밀도와 관계없음) · 좌우 12 · 틈 12 · 모서리 8 · 아이콘 20 · 14/20 · 500 */
 .s-navi {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--kui-space-2);
-  min-block-size: var(--kui-c-h);
-  padding: 0 var(--kui-space-2);
-  border-radius: var(--kui-c-r);
+  gap: var(--kui-space-3);
+  min-block-size: var(--kui-space-7);
+  padding: 0 var(--kui-space-3);
+  border-radius: var(--kui-space-2);
   color: var(--nav-foreground);
+  font-size: calc(var(--kui-space-1) * 7 / 2);
+  line-height: calc(var(--kui-space-1) * 5);
+  font-weight: var(--kui-weight-control);
   text-decoration: none;
 }
 
 .s-navi > .s-i {
+  inline-size: calc(var(--kui-space-1) * 5);
+  block-size: calc(var(--kui-space-1) * 5);
   color: var(--nav-icon);
 }
 
 .s-navi[aria-current="page"] {
   background: var(--nav-active);
-  color: var(--foreground);
-  font-weight: var(--kui-weight-strong);
+  color: var(--accent-soft-foreground);
+}
+
+.s-navi[aria-current="page"] > .s-i {
+  color: inherit;
+}
+
+/* 지금 자리 띠 — 레일 끝(레일 안쪽 8)에 2px 강조 · 위아래 8 띄움 */
+.w-rail .s-navi[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset-block: var(--kui-space-2);
+  inset-inline-start: calc(var(--kui-space-2) * -1);
+  inline-size: calc(var(--kui-space-1) / 2);
+  background: var(--accent);
 }
 
 .s-navt {
@@ -1350,7 +1657,8 @@ strong.s-text {
 .s-chart {
   display: flex;
   flex-direction: column;
-  gap: var(--kui-space-2);
+  /* kui Panel 머리와 본문 사이(--kui-k) */
+  gap: var(--kui-k);
   min-inline-size: 0;
   margin: 0;
 }
@@ -1365,17 +1673,26 @@ strong.s-text {
 
 .s-cht {
   flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--kui-space-1);
   min-inline-size: 0;
 }
 
+/* kui Panel 제목 --kui-s · 그래프(ChartFrame) · 달력 머리는 --kui-b */
 .s-ctitle {
   display: flex;
   align-items: center;
   gap: var(--kui-space-1);
   margin: 0;
+  font-size: var(--kui-s);
+  line-height: var(--kui-s-lh);
+  font-weight: var(--kui-weight-strong);
+}
+
+:is(.s-chart, .s-cal) .s-ctitle {
   font-size: var(--kui-b);
   line-height: var(--kui-b-lh);
-  font-weight: var(--kui-weight-strong);
 }
 
 .s-tools {
@@ -1402,8 +1719,8 @@ strong.s-text {
   display: grid;
   /* 값 열이 최소 60% · 키 열은 내용 폭까지 — 좁은 옆 패널에서 값(번호 · 메일)이 중간에서 꺾이지 않게 */
   grid-template-columns: minmax(min-content, max-content) minmax(60%, 1fr);
-  column-gap: var(--kui-space-3);
-  row-gap: var(--kui-space-1);
+  column-gap: 0;
+  row-gap: 0;
   margin: 0;
 }
 
@@ -1411,7 +1728,11 @@ strong.s-text {
   display: contents;
 }
 
+/* kui DetailList lined — 줄마다 위아래 8 + 아래 가름선 · 이름 뒤 12 · 끝 줄 선 없음 */
 .s-kv dt {
+  padding-block: var(--kui-space-2);
+  padding-inline-end: var(--kui-space-3);
+  border-block-end: var(--s-line);
   color: var(--muted);
   font-size: var(--kui-x);
   line-height: var(--kui-b-lh);
@@ -1420,7 +1741,13 @@ strong.s-text {
 .s-kv dd {
   margin: 0;
   min-inline-size: 0;
+  padding-block: var(--kui-space-2);
+  border-block-end: var(--s-line);
   font-variant-numeric: tabular-nums;
+}
+
+.s-kvr:last-child > * {
+  border-block-end: 0;
 }
 
 .s-kv[data-v="stack"] dl {
@@ -1437,6 +1764,11 @@ strong.s-text {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .s-kv dt {
+    padding-block-end: 0;
+    border-block-end: 0;
+  }
+
   .s-kv dd {
     margin-block-end: var(--kui-space-1);
   }
@@ -1446,10 +1778,20 @@ strong.s-text {
   margin-block-end: var(--kui-space-1);
 }
 
+.s-kv[data-v="stack"] dt {
+  padding-block-end: 0;
+  border-block-end: 0;
+}
+
 /* 판 꼴 — B는 테두리 카드, A · C는 평면(위 선) · 창 · 위젯 · 모바일 안은 셋 모두 평면 */
 :is(.s-card, .s-kv, .s-listw, .s-tlw, .s-cal, .s-chart, .s-stats > .s-stat) {
-  padding-block-start: var(--kui-space-2);
+  padding-block-start: var(--kui-card-p);
   border-block-start: var(--s-line);
+}
+
+/* 머리 없는 목록은 위 선에 첫 줄이 바로 붙음(kui List plain — 줄 안쪽만) */
+.s-listw:not(:has(> .s-ch)) {
+  padding-block-start: 0;
 }
 
 [data-sian="c"] :is(.s-kv, .s-tlw) {
@@ -1457,12 +1799,33 @@ strong.s-text {
   padding-block-start: 0;
 }
 
+/* C — 선 없는 키-값(kui DetailList bare — 사이 16 · 줄 사이 6) */
+[data-sian="c"] .s-kv dl {
+  column-gap: var(--kui-space-4);
+  row-gap: calc(var(--kui-space-1) * 3 / 2);
+}
+
+[data-sian="c"] .s-kv :is(dt, dd) {
+  padding: 0;
+  border: 0;
+}
+
+/* B 판 선 — kui Panel(--separator) */
 [data-sian="b"]
   :is(.s-card, .s-kv, .s-listw, .s-tlw, .s-cal, .s-chart, .s-stats > .s-stat) {
   padding: var(--kui-card-p);
-  border: thin solid var(--border);
+  border: thin solid var(--separator);
   border-radius: var(--kui-card-r);
   background: var(--surface);
+}
+
+/* B 목록 — kui List card(겉선 --border · 줄 위아래 12 · 좌우 --card-p) */
+[data-sian="b"] .s-listw.s-listw {
+  border-color: var(--border);
+}
+
+[data-sian="b"] .s-listw:not(:has(> .s-ch)) {
+  padding-block: 0;
 }
 
 :is(
@@ -1473,7 +1836,7 @@ strong.s-text {
     .s-kv
   )
   :is(.s-card, .s-kv, .s-listw, .s-tlw, .s-cal, .s-chart) {
-  padding: var(--kui-space-2) 0 0;
+  padding: var(--kui-card-p) 0 0;
   border: 0;
   border-block-start: var(--s-line);
   border-radius: 0;
@@ -1526,7 +1889,7 @@ strong.s-text {
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  gap: calc(var(--kui-space-1) / 2);
+  gap: var(--kui-space-1);
   min-inline-size: 0;
 }
 
@@ -1545,8 +1908,35 @@ strong.s-text {
   font-weight: var(--kui-weight-control);
 }
 
+/* 안 읽음 — kui ListRow(600 + 앞 6px 점) */
 .s-li[data-unread] .s-ln {
-  font-weight: var(--kui-weight-title);
+  font-weight: var(--kui-weight-strong);
+}
+
+.s-li[data-unread] .s-ln::before {
+  content: "";
+  display: inline-block;
+  inline-size: calc(var(--kui-space-1) * 3 / 2);
+  block-size: calc(var(--kui-space-1) * 3 / 2);
+  margin-inline-end: var(--kui-space-2);
+  border-radius: 50%;
+  background: var(--foreground);
+  vertical-align: middle;
+}
+
+/* 목록 폭 560 아래 — 뒤 값(시각)이 설명 아래 줄로(kui @container kui max-width 559.98) */
+.s-listw {
+  container: sianList / inline-size;
+}
+
+@container sianList (max-width: 559.98px) {
+  .s-lt {
+    display: contents;
+  }
+
+  .s-lm {
+    order: 1;
+  }
 }
 
 .s-lm {
@@ -1664,21 +2054,32 @@ strong.s-text {
 }
 
 /* ───── 표 ───── */
+/* kui DataTable flush — 위아래 --separator 선(판 · 창 안에서는 선 없음) */
 .s-tablew {
   min-inline-size: 0;
+  border-block: var(--s-line);
+}
+
+:is(.s-card, .w-win) .s-tablew {
+  border-block: 0;
 }
 
 .s-table {
   inline-size: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: var(--kui-row-fs);
   line-height: var(--kui-row-lh);
   font-variant-numeric: tabular-nums;
 }
 
+/* kui 줄 높이 --kui-row-h(상자 높이 · 위아래 안쪽 0) · 머리 바탕 --surface-secondary · 머리 아래 --separator */
 .s-table th {
-  padding: var(--kui-row-py) var(--kui-row-px);
-  border-block-end: thin solid var(--border);
+  box-sizing: border-box;
+  block-size: var(--kui-row-h);
+  padding: 0 var(--kui-row-px);
+  border-block-end: thin solid var(--separator);
+  background: var(--surface-secondary);
   color: var(--th-foreground);
   font-size: var(--kui-x);
   line-height: var(--kui-x-lh);
@@ -1688,7 +2089,9 @@ strong.s-text {
 }
 
 .s-table td {
-  padding: var(--kui-row-py) var(--kui-row-px);
+  box-sizing: border-box;
+  block-size: var(--kui-row-h);
+  padding: 0 var(--kui-row-px);
   border-block-end: var(--s-line);
   vertical-align: middle;
   max-inline-size: calc(var(--s-cell) * 1.2);
@@ -1714,12 +2117,17 @@ strong.s-text {
   overflow-x: auto;
 }
 
+.s-table tbody tr:last-child td {
+  border-block-end: 0;
+}
+
 .s-table tbody tr[aria-current="true"] {
   background: var(--sel);
 }
 
+/* B — kui DataTable card(상자 안쪽 0 · 칸 좌우만) */
 [data-sian="b"] .s-tablew {
-  padding: var(--kui-space-1) var(--kui-card-p);
+  padding: 0;
   border: thin solid var(--border);
   border-radius: var(--kui-card-r);
   background: var(--surface);
@@ -1749,10 +2157,16 @@ strong.s-text {
     border-block-end: thin solid var(--border);
   }
 
+  /* B 상자는 안쪽 0이라 쌓은 줄이 칸 좌우 안쪽을 가짐 */
+  [data-sian="b"] .s-table tr {
+    padding-inline: var(--kui-row-px);
+  }
+
   .s-table td {
     display: flex;
     justify-content: space-between;
     gap: var(--kui-space-3);
+    block-size: auto;
     padding: calc(var(--kui-space-1) / 2) 0;
     border: 0;
     max-inline-size: none;
@@ -1791,6 +2205,7 @@ strong.s-text {
   margin: 0;
   color: var(--muted);
   font-size: var(--kui-x);
+  line-height: var(--kui-x-lh);
 }
 
 .s-day::before,
@@ -1847,6 +2262,12 @@ strong.s-text {
   font-weight: var(--kui-weight-strong);
 }
 
+/* A · 위젯 — kui ConversationMessage 이름(400 · 흐린 글) */
+:is([data-sian="a"] .s-msgs, .s-msgs[data-v="widget"]) .s-mm strong {
+  font-weight: normal;
+  color: var(--muted);
+}
+
 .s-bub {
   display: flex;
   flex-direction: column;
@@ -1885,7 +2306,18 @@ strong.s-text {
 
 /* A — 양쪽 가름 말풍선: 손님 = 채움 없는 글 + 얼굴 왼쪽 · 상담원 = 옅은 채움 오른쪽 */
 [data-sian="a"] .s-msgs:not([data-v="widget"]) > .s-msg {
-  max-inline-size: min(85%, var(--kui-text-max));
+  max-inline-size: min(80%, var(--kui-text-max));
+}
+
+/* A 손님 말풍선 — kui(--surface-secondary · 8×12 · 말하는 쪽 위 모서리 0) */
+[data-sian="a"]
+  .s-msgs:not([data-v="widget"])
+  > .s-msg[data-who="guest"]
+  .s-bub {
+  padding: var(--kui-space-2) var(--kui-space-3);
+  border-radius: var(--kui-card-r);
+  border-start-start-radius: 0;
+  background: var(--surface-secondary);
 }
 
 [data-sian="a"]
@@ -1912,7 +2344,9 @@ strong.s-text {
   .s-bub {
   padding: var(--kui-space-2) var(--kui-space-3);
   border-radius: var(--kui-card-r);
+  border-start-end-radius: 0;
   background: var(--accent-soft);
+  color: var(--accent-soft-foreground);
 }
 
 [data-sian="a"]
@@ -1958,15 +2392,11 @@ strong.s-text {
 
 /* C — 말풍선 없는 줄: 얼굴 + 이름 · 시각 + 글 · 체계 줄은 기울인 회색 */
 [data-sian="c"] .s-msgs {
-  gap: var(--kui-space-2);
+  gap: var(--kui-space-1);
 }
 
 [data-sian="c"] .s-msg {
   padding: var(--kui-space-1) 0;
-}
-
-[data-sian="c"] .s-mb {
-  gap: 0;
 }
 
 [data-sian="c"] .s-sys {
@@ -2006,10 +2436,13 @@ strong.s-text {
 .s-msgs[data-v="widget"] > .s-msg .s-bub {
   padding: var(--kui-space-2) var(--kui-space-3);
   border-radius: var(--kui-card-r);
+  border-start-start-radius: 0;
   background: var(--surface-secondary);
 }
 
 .s-msgs[data-v="widget"] > .s-msg[data-who="guest"] .s-bub {
+  border-start-start-radius: var(--kui-card-r);
+  border-start-end-radius: 0;
   background: var(--action);
   color: var(--action-foreground);
   /* 진한 말풍선 안 흐린 글(파일 이름 · 크기 등)도 읽히게 */
@@ -2024,10 +2457,11 @@ strong.s-text {
 .s-typing {
   display: flex;
   align-items: center;
-  gap: var(--kui-space-2);
+  gap: var(--kui-c-g);
   margin: 0;
   color: var(--muted);
   font-size: var(--kui-x);
+  line-height: var(--kui-x-lh);
 }
 
 .s-dots {
@@ -2048,30 +2482,38 @@ strong.s-text {
   flex-direction: column;
 }
 
+/* kui Timeline dots — 표지 8 강조(표지 열 16) · 열 사이 12 · 잇는 선 2px --border(왼 7 · 위 18 · 아래 4) · 끝 항목 아래 0 */
 .s-tl li {
   position: relative;
   display: flex;
-  gap: var(--kui-space-2);
+  gap: var(--kui-space-3);
   padding-block-end: var(--kui-space-3);
+}
+
+.s-tl li:last-child {
+  padding-block-end: 0;
 }
 
 .s-tl li:not(:last-child)::before {
   content: "";
   position: absolute;
-  inset-block: var(--kui-space-4) 0;
-  inset-inline-start: calc(var(--kui-space-2) / 2 + var(--kui-space-1) / 2);
-  border-inline-start: thin solid var(--separator);
+  inset-block: calc(
+      (var(--kui-b-lh) + var(--kui-space-2)) / 2 + var(--kui-space-1)
+    )
+    var(--kui-space-1);
+  inset-inline-start: calc(var(--kui-space-1) * 7 / 4);
+  border-inline-start: calc(var(--kui-space-1) / 2) solid var(--border);
 }
 
 .s-tlm {
   flex: none;
   display: grid;
   place-items: center;
-  inline-size: var(--kui-space-3);
-  block-size: var(--kui-space-3);
-  margin-block-start: var(--kui-space-1);
-  border-radius: 50%;
-  background: var(--surface-tertiary);
+  inline-size: var(--kui-space-2);
+  block-size: var(--kui-space-2);
+  margin: calc((var(--kui-b-lh) - var(--kui-space-2)) / 2) var(--kui-space-1) 0;
+  border-radius: var(--kui-space-1);
+  background: var(--accent);
 }
 
 .s-tl li[data-tone="success"] .s-tlm {
@@ -2104,6 +2546,7 @@ strong.s-text {
   inline-size: var(--kui-space-5);
   block-size: var(--kui-space-5);
   margin-block-start: 0;
+  margin-inline: 0;
 }
 
 .s-tlm:has(.s-i) .s-i {
@@ -2126,6 +2569,7 @@ strong.s-text {
 .s-tlb {
   display: flex;
   flex-direction: column;
+  gap: var(--kui-space-1);
   min-inline-size: 0;
 }
 
@@ -2135,81 +2579,98 @@ strong.s-text {
 
 .s-steps {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--kui-space-2) var(--kui-space-3);
+  gap: var(--kui-space-2);
 }
 
+/* kui Stepper 막대 꼴 — 칸 폭 같게 · 막대 4(모서리 2 · 바탕 --lite · 끝남 · 지금 글색 채움 · 실패 --danger) · 이름 위 8 */
 .s-steps li {
-  display: flex;
-  align-items: center;
-  gap: var(--kui-space-1);
+  flex: 1 1 0;
+  min-inline-size: 0;
   color: var(--muted);
   font-size: var(--kui-x);
   line-height: var(--kui-x-lh);
 }
 
+.s-steps li:is([data-st="done"], [data-st="fail"]) {
+  color: var(--foreground);
+}
+
 .s-steps li[data-st="now"] {
+  min-inline-size: auto;
   color: var(--foreground);
   font-weight: var(--kui-weight-strong);
 }
 
-.s-steps li[data-st="done"] {
-  color: var(--foreground);
+.s-stb {
+  display: block;
+  block-size: var(--kui-space-1);
+  border-radius: calc(var(--kui-space-1) / 2);
+  background: var(--lite);
 }
 
-.s-stm {
-  display: grid;
-  place-items: center;
-  flex: none;
-  inline-size: var(--kui-space-5);
-  block-size: var(--kui-space-5);
-  border: thin solid var(--border);
-  border-radius: 50%;
-  font-size: var(--kui-ch-fs);
+.s-steps li:is([data-st="done"], [data-st="now"]) .s-stb {
+  background: var(--foreground);
 }
 
-.s-steps li[data-st="done"] .s-stm {
-  border-color: var(--success);
-  background: var(--success-soft);
-  color: var(--success-soft-foreground);
-}
-
-.s-steps li[data-st="now"] .s-stm {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-foreground);
-}
-
-.s-steps li[data-st="fail"] .s-stm {
-  border-color: var(--danger);
-  background: var(--danger-soft);
-  color: var(--danger-soft-foreground);
-}
-
-.s-stm .s-i {
-  inline-size: var(--kui-space-3);
-  block-size: var(--kui-space-3);
+.s-steps li[data-st="fail"] .s-stb {
+  background: var(--danger);
 }
 
 .s-stt {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--kui-space-1);
+  min-inline-size: 0;
+  min-block-size: var(--kui-space-5);
+  margin-block-start: var(--kui-space-2);
+}
+
+.s-stt > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.s-stt > .s-i {
+  inline-size: calc(var(--kui-space-1) * 7 / 2);
+  block-size: calc(var(--kui-space-1) * 7 / 2);
+}
+
+/* 단계 아래 글(시각 등)은 이름 아래 줄 */
+.s-stt > .s-hint {
+  flex-basis: 100%;
 }
 
 /* ───── 수 칸 · 그래프 ───── */
+/* kui StatTiles — 1열 · 560 이상 2열 · 900 이상 4열(감싸개 폭 기준 — kui-grid-box) */
+.s-statsw {
+  min-inline-size: 0;
+  container: sianStats / inline-size;
+}
+
 .s-stats {
   display: grid;
-  grid-template-columns: repeat(
-    auto-fit,
-    minmax(min(100%, calc(var(--s-cell) / 1.5)), 1fr)
-  );
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-gap);
+}
+
+@container sianStats (min-width: 560px) {
+  .s-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container sianStats (min-width: 900px) {
+  .s-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .s-stat {
   display: flex;
   flex-direction: column;
-  gap: calc(var(--kui-space-1) / 2);
+  gap: var(--kui-space-1);
   min-inline-size: 0;
 }
 
@@ -2219,6 +2680,10 @@ strong.s-text {
   font-size: var(--kui-x);
   line-height: var(--kui-x-lh);
   color: var(--muted);
+}
+
+.s-sl {
+  color: var(--foreground);
 }
 
 .s-sv {
@@ -2243,27 +2708,67 @@ strong.s-text {
   gap: var(--kui-space-1);
 }
 
+/* kui ChartFrame + Bars — 위 12 · 막대 칸 188 · 25/50/75/100 점선 눈금 · 바닥 선 --border · 세로 축 글 */
+.s-plot:has(> .s-cols) {
+  padding-block-start: var(--kui-space-3);
+}
+
+.s-plot:has(> .s-yax) {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: var(--kui-space-2);
+}
+
+.s-plot:has(> .s-yax) > .s-axis {
+  grid-column: 2;
+}
+
+/* 세로 축 — 눈금 글 가운데가 점선에 오게(위아래 글 줄 반씩 넘침) */
+.s-yax {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: space-between;
+  block-size: calc(var(--kui-space-1) * 47 + var(--kui-x-lh));
+  margin-block: calc(var(--kui-x-lh) / -2);
+  color: var(--muted);
+  font-size: var(--kui-x);
+  line-height: var(--kui-x-lh);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
 .s-cols {
+  --s-dash: linear-gradient(to right, var(--border) 50%, transparent 0);
   display: flex;
   align-items: flex-end;
   gap: var(--kui-space-1);
-  block-size: calc(var(--kui-space-9) * 2);
-  border-block-end: thin solid var(--separator);
+  block-size: calc(var(--kui-space-1) * 47);
+  border-block-end: thin solid var(--border);
+  background:
+    var(--s-dash) 0 0,
+    var(--s-dash) 0 25%,
+    var(--s-dash) 0 50%,
+    var(--s-dash) 0 75%;
+  background-size: calc(var(--kui-space-1) * 3 / 2) calc(var(--kui-space-1) / 4);
+  background-repeat: repeat-x;
 }
 
 .s-col {
   flex: 1 1 0;
   display: flex;
   align-items: flex-end;
+  justify-content: center;
   gap: calc(var(--kui-space-1) / 2);
   block-size: 100%;
 }
 
+/* 막대 — 폭 min(28, 칸 60%) 가운데 · 위 모서리 5 */
 .s-col i {
-  flex: 1 1 0;
+  flex: 0 1 calc(var(--kui-space-1) * 7);
+  max-inline-size: 60%;
   block-size: calc(var(--s-v) * 1%);
-  border-start-start-radius: var(--kui-ch-r);
-  border-start-end-radius: var(--kui-ch-r);
+  border-start-start-radius: calc(var(--kui-space-1) * 5 / 4);
+  border-start-end-radius: calc(var(--kui-space-1) * 5 / 4);
   background: var(--s-c1);
 }
 
@@ -2300,21 +2805,50 @@ strong.s-text {
   justify-content: space-between;
   color: var(--muted);
   font-size: var(--kui-x);
+  line-height: var(--kui-x-lh);
 }
 
+/* 막대 아래 가로 축 — 막대 칸마다 가운데 */
+.s-cols + .s-axis {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--kui-space-1);
+  padding-block-start: var(--kui-space-1);
+  text-align: center;
+}
+
+/* kui DonutChart — 고리 156 · 안 지름 69% · 그림 칸 176(위아래 10).
+   고리 색은 ::before에 그려 가림(mask)이 가운데 글을 지우지 않게 */
 .s-ring {
+  position: relative;
   display: grid;
   place-items: center;
-  inline-size: calc(var(--kui-space-9) * 2);
+  inline-size: calc(var(--kui-space-1) * 39);
   aspect-ratio: 1;
+  margin-block: calc(var(--kui-space-1) * 5 / 2);
   margin-inline: auto;
   border-radius: 50%;
+}
+
+.s-ring::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
   background: var(--s-ring);
-  mask: radial-gradient(circle, transparent 55%, var(--foreground) 56%);
+  mask: radial-gradient(
+    circle closest-side,
+    transparent 69%,
+    var(--foreground) 70%
+  );
 }
 
 .s-ringv {
-  font-weight: var(--kui-weight-title);
+  position: relative;
+  font-size: calc(var(--kui-space-1) * 5);
+  font-weight: var(--kui-weight-strong);
+  font-variant-numeric: tabular-nums;
 }
 
 /* 가로 막대 — 줄마다 라벨 · 막대 · 값 칸을 같은 열에(subgrid) — 값 글 폭이 달라도 막대 시작 · 끝이 맞음 */
@@ -2346,22 +2880,50 @@ strong.s-text {
   font-variant-numeric: tabular-nums;
 }
 
+/* kui 범례 — 격자 180 · 사이 4/24 · 줄 24 · 견본 10(모서리 3) · 값 600 · 비율 흐린 글 */
 .s-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--kui-space-1) var(--kui-space-3);
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, calc(var(--kui-space-1) * 45)), 1fr)
+  );
+  gap: var(--kui-space-1) var(--kui-space-5);
   font-size: var(--kui-x);
-  color: var(--muted);
+  line-height: var(--kui-x-lh);
+  color: var(--foreground);
+}
+
+.s-legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--kui-space-2);
+  min-block-size: var(--kui-space-5);
+  padding: 0 var(--kui-space-2);
+  border-radius: var(--kui-ch-r);
 }
 
 .s-legend li::before {
   content: "";
+  flex: none;
   display: inline-block;
-  inline-size: var(--kui-space-2);
-  block-size: var(--kui-space-2);
-  margin-inline-end: var(--kui-space-1);
-  border-radius: var(--kui-ch-r);
-  background: var(--s-c1);
+  inline-size: calc(var(--kui-space-1) * 5 / 2);
+  block-size: calc(var(--kui-space-1) * 5 / 2);
+  margin-inline-end: 0;
+  border-radius: calc(var(--kui-space-1) * 3 / 4);
+  background: var(--s-sw, var(--s-c1));
+}
+
+.s-lgv {
+  margin-inline-start: auto;
+  font-weight: var(--kui-weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.s-lgs {
+  min-inline-size: calc(var(--kui-space-1) * 9);
+  text-align: end;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .s-legend li[data-s="2"]::before {
@@ -2386,44 +2948,103 @@ strong.s-text {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: var(--kui-space-2);
+  gap: var(--kui-k) var(--kui-space-4);
+  min-inline-size: 0;
+  container: sianPager / inline-size;
 }
 
 .s-pgb {
   display: flex;
   align-items: center;
-  gap: calc(var(--kui-space-1) / 2);
+  gap: var(--kui-space-1);
 }
 
+/* kui Pagination — 쪽 단추 32 원 · 14/20 · 500 · 지금 쪽 강조 채움 */
 .s-pg {
-  min-inline-size: var(--kui-c-h-sm);
-  block-size: var(--kui-c-h-sm);
+  min-inline-size: var(--kui-c-h);
+  block-size: var(--kui-c-h);
   padding: 0 var(--kui-space-1);
   border: 0;
-  border-radius: var(--kui-c-r);
+  border-radius: calc(var(--kui-c-h) / 2);
   background: transparent;
-  font-size: var(--kui-x);
+  font-size: var(--kui-c-fs);
+  line-height: var(--kui-c-lh);
+  font-weight: var(--kui-weight-control);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 앞 · 뒤 — 글 + 아이콘(좌우 c-px · 아이콘 −6) */
+.s-pg[data-nav] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kui-c-g);
+  padding-inline: var(--kui-c-px);
+}
+
+.s-pg[data-nav] > .s-i {
+  margin-inline: calc(var(--kui-space-1) * -3 / 2);
+}
+
+.s-pgap,
+.s-pgnow {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: var(--kui-c-h);
+  block-size: var(--kui-c-h);
+  font-size: var(--kui-c-fs);
+  font-variant-numeric: tabular-nums;
+}
+
+.s-pgap {
+  color: var(--muted);
+}
+
+.s-pgnow {
+  display: none;
+  padding: 0 var(--kui-space-2);
 }
 
 .s-pg[aria-current="page"] {
-  background: var(--sel);
+  background: var(--accent);
+  color: var(--accent-foreground);
   font-weight: var(--kui-weight-strong);
 }
 
+/* 좁은 쪽 넘김(640 아래) — kui 「이전 · 2 / 7 · 다음」 */
+@container sianPager (max-width: 639.98px) {
+  .s-pg:not([data-nav]),
+  .s-pgap {
+    display: none;
+  }
+
+  .s-pgnow {
+    display: inline-grid;
+  }
+}
+
+/* kui EmptyState box — 왼쪽 정렬 · 안쪽 24 */
 .s-empty {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--kui-space-2);
-  padding: var(--kui-space-7) var(--kui-space-4);
+  padding: var(--kui-space-5);
   border: thin dashed var(--empty-border);
   border-radius: var(--kui-card-r);
-  text-align: center;
+  text-align: start;
 }
 
-/* 판(카드 · 표 상자) 안의 빈 안내는 점선 상자 없이(kui EmptyState line 꼴 — 판 안 판이 되지 않게) */
+/* 판(카드 · 표 상자) 안의 빈 안내는 점선 상자 없이(kui EmptyState line 꼴 — 안쪽 0 · 제목 12/16 · 400 · 흐린 글) */
 :is(.s-card, .s-tablew, .s-listw, .s-kv, .s-win) > .s-empty {
+  padding: 0;
   border: none;
+}
+
+:is(.s-card, .s-tablew, .s-listw, .s-kv, .s-win) > .s-empty .s-emt {
+  font-size: var(--kui-x);
+  line-height: var(--kui-x-lh);
+  font-weight: normal;
+  color: var(--muted);
 }
 
 .s-emi {
@@ -2443,29 +3064,28 @@ strong.s-text {
 
 .s-emt {
   margin: 0;
+  font-size: var(--kui-s);
+  line-height: var(--kui-s-lh);
   font-weight: var(--kui-weight-strong);
 }
 
+/* kui Skeleton lines — 줄 높이 b-lh · 모서리 4 · 바탕 --default · 사이 --kui-k · 끝 줄만 60% */
 .s-skel {
   display: flex;
   flex-direction: column;
-  gap: var(--kui-space-2);
-  padding-block: var(--kui-space-1);
+  gap: var(--kui-k);
+  padding-block: 0;
 }
 
 .s-skel i {
   display: block;
-  block-size: var(--kui-space-3);
-  border-radius: var(--kui-ch-r);
-  background: var(--surface-tertiary);
+  block-size: var(--kui-b-lh);
+  border-radius: var(--kui-space-1);
+  background: var(--default);
 }
 
-.s-skel i:nth-child(3n + 2) {
-  inline-size: 80%;
-}
-
-.s-skel i:nth-child(3n) {
-  inline-size: 55%;
+.s-skel i:last-child:not(:first-child) {
+  inline-size: 60%;
 }
 
 .s-skel:is([data-v="items"], [data-v="table"], [data-v="messages"]) i {
@@ -2497,6 +3117,18 @@ strong.s-text {
 .s-prod[data-v="tile"] .s-img {
   inline-size: 100%;
   aspect-ratio: 4 / 3;
+}
+
+/* 가로 상품 줄 — kui ProductCard horizontal(그림 96 · 모서리 6 · 위 맞춤 — 줄 높이로 늘지 않게) */
+.s-prod:not([data-v="tile"]) > .s-img {
+  inline-size: calc(var(--kui-space-9) * 1.5);
+  align-self: flex-start;
+  border-radius: calc(var(--kui-card-r) * 0.75);
+}
+
+/* 값 다음 배지는 8 띄움(사이 4 + 4) */
+.s-pb > .s-price + .s-badge {
+  margin-block-start: var(--kui-space-1);
 }
 
 /* 상품 칸 안 배지는 제 폭 · 칸끼리 위 맞춤(배지 없는 칸이 가운데로 뜨지 않게) */
@@ -2543,7 +3175,7 @@ strong.s-text {
 .s-pb {
   display: flex;
   flex-direction: column;
-  gap: calc(var(--kui-space-1) / 2);
+  gap: var(--kui-space-1);
   min-inline-size: 0;
 }
 
@@ -2558,27 +3190,37 @@ strong.s-text {
 
 .s-price {
   margin: 0;
-  font-weight: var(--kui-weight-strong);
+  /* kui Price — --kui-weight-title */
+  font-weight: var(--kui-weight-title);
   font-variant-numeric: tabular-nums;
 }
 
+/* kui FileList 항목 — 평면 줄(위아래 8 · 줄 사이 --separator 위 선 · 테두리 없음) · 오류는 메타 글 --danger */
 .s-file {
   display: flex;
   align-items: center;
   gap: var(--kui-space-2);
-  padding: var(--kui-space-2);
-  border: thin solid var(--border);
-  /* 파일 줄은 카드꼴 — 카드와 같은 모서리(kui 렌더 검사 「서피스 모서리 하나」) */
-  border-radius: var(--kui-card-r);
+  padding: var(--kui-space-2) 0;
   min-inline-size: 0;
 }
 
-.s-file[data-st="err"] {
-  border-color: var(--danger);
+.s-file + .s-file {
+  border-block-start: thin solid var(--separator);
+}
+
+.s-stack[data-v="tight"]:has(> .s-file) {
+  gap: 0;
+}
+
+.s-file[data-st="err"] .s-hint {
+  color: var(--danger);
 }
 
 .s-fb {
   flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--kui-space-1);
   min-inline-size: 0;
 }
 
@@ -2589,33 +3231,88 @@ strong.s-text {
   white-space: nowrap;
 }
 
+/* 파일 막대 — kui 파일 진행(4 · 모서리 2 · 트랙 --lite · 채움 글색) */
 .s-prog {
   display: block;
   block-size: var(--kui-space-1);
-  border-radius: var(--kui-ch-r);
+  border-radius: calc(var(--kui-space-1) / 2);
   background: linear-gradient(
     to right,
-    var(--accent) calc(var(--s-v) * 1%),
-    var(--surface-tertiary) 0
+    var(--foreground) calc(var(--s-v) * 1%),
+    var(--lite) 0
   );
 }
 
+/* 홀로 선 진행 막대 — kui ProgressBar(8 · 모서리 4 · 트랙 --default · 라벨 14/20 본문색 + 오른쪽 %) */
 .s-progw {
   display: flex;
   flex-direction: column;
-  gap: var(--kui-space-1);
+  gap: var(--kui-k);
 }
 
+.s-progw > .s-prog {
+  block-size: var(--kui-space-2);
+  border-radius: var(--kui-space-1);
+  background: linear-gradient(
+    to right,
+    var(--accent) calc(var(--s-v) * 1%),
+    var(--default) 0
+  );
+}
+
+.s-progl {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--kui-k);
+  margin: 0;
+  font-size: var(--kui-b);
+  line-height: var(--kui-b-lh);
+  font-variant-numeric: tabular-nums;
+}
+
+/* kui CodeBlock — 테두리 --border · 모서리 8 · 본문 --kui-b · 고정폭 글꼴 묶음 */
 .s-code {
   margin: 0;
   padding: var(--kui-space-3);
-  border-radius: var(--kui-c-r);
+  border: thin solid var(--border);
+  border-radius: var(--kui-card-r);
   background: var(--surface-secondary);
-  font-family: monospace;
-  font-size: var(--kui-x);
-  line-height: var(--kui-x-lh);
+  font-family: SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--kui-b);
+  line-height: var(--kui-b-lh);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* 머리 줄(언어 + 복사 단추)이 있는 코드 덩이 */
+.s-codew {
+  display: grid;
+  min-inline-size: 0;
+  border: thin solid var(--border);
+  border-radius: var(--kui-card-r);
+  background: var(--surface-secondary);
+}
+
+.s-codeh {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kui-space-2);
+  padding: var(--kui-space-1) var(--kui-space-1) 0 var(--kui-space-3);
+}
+
+.s-codel {
+  font-family: SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--kui-x);
+  line-height: var(--kui-x-lh);
+  color: var(--muted);
+}
+
+.s-codew > .s-code {
+  padding: var(--kui-space-1) var(--kui-space-3) var(--kui-space-3);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .s-logo {
@@ -2625,23 +3322,46 @@ strong.s-text {
   font-weight: var(--kui-weight-title);
 }
 
-/* 달력 */
+/* 달력 — kui Calendar(폭 252 · 칸 36 · 사이 0 · 날짜 --kui-i-fs · 요일 12/16 500 · 머리와 격자 사이 16 · 제목 500) */
+.s-cal {
+  gap: var(--kui-space-4);
+}
+
+.s-cal .s-ctitle {
+  font-weight: var(--kui-weight-control);
+}
+
 .s-calg {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: calc(var(--kui-space-1) / 2);
+  gap: 0;
+  inline-size: min(100%, calc(var(--kui-space-1) * 63));
   text-align: center;
-  font-size: var(--kui-x);
+  font-size: var(--kui-i-fs);
+  line-height: var(--kui-i-lh);
 }
 
 .s-calw {
+  margin-block-end: var(--kui-space-1);
+  padding-block-end: var(--kui-space-2);
   color: var(--muted);
+  font-size: var(--kui-x);
+  line-height: var(--kui-x-lh);
+  font-weight: var(--kui-weight-control);
 }
 
 .s-cald {
-  padding: var(--kui-space-1) 0;
+  display: grid;
+  place-items: center;
+  block-size: calc(var(--kui-space-1) * 9);
+  padding: 0;
   border-radius: var(--kui-c-r);
   font-variant-numeric: tabular-nums;
+}
+
+/* 앞 · 뒤 달 날짜 — 흐린 숫자 */
+.s-cald[data-out] {
+  color: var(--muted);
 }
 
 .s-cald[data-tone="danger"] {
@@ -2660,7 +3380,7 @@ strong.s-text {
 }
 
 .s-cald[aria-current="date"] {
-  box-shadow: inset 0 0 0 calc(var(--kui-space-1) / 4) var(--foreground);
+  box-shadow: inset 0 0 0 calc(var(--kui-space-1) / 4) var(--field-border);
 }
 
 /* 평가 · 이모지 */
@@ -2723,22 +3443,156 @@ strong.s-text {
   box-shadow: var(--overlay-shadow);
 }
 
-/* 창 바닥 단추 줄은 오른쪽 끝(kui 창 바닥과 같음 · 주 단추가 맨 오른쪽) */
-.s-win > .s-row:last-child:has(> .s-btn) {
-  justify-content: flex-end;
+/* kui 창 — 테두리 없이 그림자만 · 대화 상자 모서리 --kui-dlg-r */
+.w-ov[data-kind] .w-win.s-win {
+  border: 0;
 }
 
+.w-ov:not([data-from]) .s-win {
+  position: relative;
+}
+
+.w-ov[data-kind="dialog"] .w-win.s-win {
+  border-radius: var(--kui-dlg-r);
+}
+
+/* 창 머리 × 단추 — 28 · 위 · 끝 8에 붙음(머리 줄 높이에 넣지 않음) · 본문색 */
+.s-win
+  > :is(.s-row, .s-hrow):has(> :is(.s-title, .s-titlew)):has(
+    > .s-ibtn:last-child
+  ) {
+  padding-inline-end: calc(var(--kui-space-7) - var(--kui-dlg));
+}
+
+.s-win
+  > :is(.s-row, .s-hrow):has(> :is(.s-title, .s-titlew))
+  > .s-ibtn:last-child {
+  position: absolute;
+  inset-block-start: var(--kui-space-2);
+  inset-inline-end: var(--kui-space-2);
+  inline-size: calc(var(--kui-space-1) * 7);
+  block-size: calc(var(--kui-space-1) * 7);
+  color: var(--foreground);
+}
+
+/* 제목 → 본문 8 */
+.w-ov:not([data-kind="popover"])
+  .s-win
+  > :is(.s-row, .s-hrow):has(> :is(.s-title, .s-titlew))
+  + * {
+  margin-block-start: calc(var(--kui-space-2) - var(--kui-k));
+}
+
+/* 창 바닥 단추 줄은 오른쪽 끝(kui 창 바닥과 같음 · 주 단추가 맨 오른쪽) · 본문 → 바닥 20 */
+.s-win > :is(.s-row, .s-hrow):last-child:has(> .s-btn) {
+  justify-content: flex-end;
+  margin-block-start: calc(var(--kui-space-1) * 5 - var(--kui-k));
+}
+
+/* 서랍 · 시트 바닥 — 단추가 칸을 반씩 나눔 · 서랍 바닥은 맨 아래 */
+.w-ov:is([data-kind="drawer"], [data-kind="sheet"])
+  .s-win
+  > :is(.s-row, .s-hrow):last-child:has(> .s-btn)
+  > .s-btn {
+  flex: 1 1 0;
+}
+
+.w-ov[data-kind="drawer"]
+  .s-win
+  > :is(.s-row, .s-hrow):last-child:has(> .s-btn) {
+  margin-block-start: auto;
+}
+
+@media (min-width: 768px) {
+  .w-ov[data-kind="drawer"] .w-win.s-win {
+    max-inline-size: calc(var(--kui-space-9) * 6);
+  }
+}
+
+/* kui BottomSheet — 틀 폭 전체 · 아래 붙음 · 위 모서리만 둥금 · 안쪽 --kui-gut(손잡이 없음) */
+.w-ov[data-kind="sheet"]:not([data-from]) {
+  padding: 0;
+}
+
+.w-ov[data-kind="sheet"] .w-win.s-win {
+  padding: var(--kui-gut);
+  border-radius: var(--kui-dlg-r) var(--kui-dlg-r) 0 0;
+}
+
+.w-ov[data-kind="sheet"]
+  .s-win
+  > :is(.s-row, .s-hrow):has(> :is(.s-title, .s-titlew)):has(
+    > .s-ibtn:last-child
+  ) {
+  padding-inline-end: calc(var(--kui-space-7) - var(--kui-gut));
+}
+
+/* kui Popover — 안쪽 --kui-card-p · 사이 4 · 내용 폭(최대 320) · 본문 --kui-x */
+.w-ov[data-kind="popover"] .w-win.s-win {
+  gap: var(--kui-space-1);
+  inline-size: fit-content;
+  max-inline-size: min(100%, calc(var(--kui-space-9) * 5));
+  padding: var(--kui-card-p);
+}
+
+.w-ov[data-kind="popover"] .s-win > .s-para {
+  font-size: var(--kui-x);
+  line-height: var(--kui-x-lh);
+}
+
+.w-ov[data-kind="popover"] .s-win > .s-para + .s-para {
+  margin-block-start: calc(var(--kui-space-1) * -1);
+}
+
+/* kui Toaster card — 흰 서피스 · 모서리 8 · 안쪽 12/44/12/16 · 사이 6 · 원 없는 체크(24 칸) · 제목 500 성공색 · 설명 14/20 흐린 글 · × 28 */
 .s-toast {
   flex-direction: row;
-  align-items: center;
-  gap: var(--kui-space-2);
-  padding: var(--kui-space-3) var(--kui-space-4);
-  background: var(--inverse);
-  color: var(--inverse-foreground);
+  align-items: flex-start;
+  gap: calc(var(--kui-space-1) * 1.5);
+  padding: var(--kui-space-3) calc(var(--kui-space-1) * 11) var(--kui-space-3)
+    var(--kui-space-4);
+  border-radius: var(--kui-card-r);
+  background: var(--surface);
+  color: var(--foreground);
 }
 
-.s-toast p {
+.w-ov[data-kind="toast"] .w-win.s-toast {
+  position: relative;
+  inline-size: min(100%, calc(var(--kui-space-1) * 115));
+  max-inline-size: none;
+}
+
+.s-toast > .s-i {
+  box-sizing: content-box;
+  padding: var(--kui-space-1);
+  color: var(--success-soft-foreground);
+}
+
+.s-toastc {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.s-toastc > p {
   margin: 0;
+  font-size: calc(var(--kui-space-1) * 3.5);
+  line-height: calc(var(--kui-space-1) * 5);
+}
+
+.s-toastc > :first-child {
+  color: var(--success-soft-foreground);
+  font-weight: var(--kui-weight-control);
+}
+
+.s-toast > .s-ibtn {
+  position: absolute;
+  inset-block-start: var(--kui-space-2);
+  inset-inline-end: var(--kui-space-2);
+  inline-size: calc(var(--kui-space-1) * 7);
+  block-size: calc(var(--kui-space-1) * 7);
+  border: 0;
 }
 
 /* ───── 셸 꼴 ───── */
@@ -2866,10 +3720,15 @@ strong.s-text {
   color: var(--accent-soft-foreground);
 }
 
+/* kui StatusIcon · 토스트 아이콘 — 원 없는 체크 · 선 두께 2.5 */
+:is(.s-toast > .s-i, .s-glyph[data-tone] .s-i) {
+  stroke-width: 2.5;
+}
+
 /* 설정 양식(쪽 틀) — 칸은 한 열 최대 폭(판정 W7-9 · 표 · 목록은 그대로 열 폭) */
 .w-frame[data-frame="page"]
   .w-col
-  > :is(.s-field, .s-fields, .s-radios, .s-toggle, .s-check, .s-seg) {
+  > :is(.s-field, .s-fields, .s-radios, .s-toggle, .s-check, .s-seg, .s-group) {
   max-inline-size: var(--kui-form-max);
 }
 

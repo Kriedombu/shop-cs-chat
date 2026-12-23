@@ -1,0 +1,1475 @@
+{
+  "$comment": "부품 대조 갤러리 — 직접 만든 시안 부품과 kriedombu-ui 같은 역할 부품을 같은 폭 · 같은 글로 나란히 찍어 간격을 잰다(공통 디자인 규칙 4 · 결정 D-029). part는 parts.js 꼴, kui는 짝 부품 이름(kui 쪽 기준 앱이 같은 글로 그림). 짝이 없는 꼴은 kui가 null · overlays는 창 틀 하나 — kind(창 꼴)와 parts(창 안 부품 · kui 기준 앱과 같은 글)로 갤러리 창 보기(gallery.html?ov=<id>)에 그린다. 알림(toast)은 t · d. parts가 없는 꼴(kui 짝 없음)은 screen(그 꼴이 처음 나오는 시안 화면)에서 잰다 · sel은 우리 쪽 잴 본체(역할 칸 안 첫 일치 — 없으면 칸의 첫 부품). kui 쪽 본체는 기준 앱 measure-sel.json · templates는 템플릿 대조(화면 정리의 원형 W마다 고른 kui 템플릿 — 원형의 화면 목록은 docs/화면-정리.md에서 읽음): example은 기준 앱 예제 쪽(패키지 dist/examples — 화면 정리가 고른 꼴과 다른 예제는 기준 앱의 변형 쪽), regions는 영역 짝(ours 우리 틀 선택자 · kui 예제 data-slot 선택자 — null이면 그 쪽에 없는 영역)",
+  "roles": [
+    {
+      "id": "page-head",
+      "name": "쪽 머리",
+      "w": 640,
+      "kui": "PageHead",
+      "part": {
+        "k": "title",
+        "t": "전체 대화",
+        "sub": "두 쇼핑몰의 문의를 한곳에서 답합니다",
+        "lv": 1
+      },
+      "sel": ".s-title"
+    },
+    {
+      "id": "section-head",
+      "name": "절 머리",
+      "w": 360,
+      "kui": "SectionHead",
+      "part": {
+        "k": "title",
+        "t": "주문 정보",
+        "lv": 2
+      }
+    },
+    {
+      "id": "text-link",
+      "name": "글 링크",
+      "w": 360,
+      "kui": "TextLink",
+      "part": {
+        "k": "link",
+        "t": "주문 상세 보기",
+        "ext": true
+      }
+    },
+    {
+      "id": "btn-primary",
+      "name": "주 단추",
+      "w": 360,
+      "kui": "Button primary",
+      "part": {
+        "k": "button",
+        "t": "답장 보내기",
+        "v": "primary",
+        "i": "send"
+      }
+    },
+    {
+      "id": "btn-secondary",
+      "name": "보조 단추",
+      "w": 360,
+      "kui": "Button secondary",
+      "part": {
+        "k": "button",
+        "t": "담당 넘기기",
+        "v": "secondary",
+        "i": "user-round-plus"
+      }
+    },
+    {
+      "id": "btn-ghost",
+      "name": "옅은 단추",
+      "w": 360,
+      "kui": "Button tertiary",
+      "part": {
+        "k": "button",
+        "t": "메모 남기기",
+        "v": "ghost",
+        "i": "sticky-note"
+      }
+    },
+    {
+      "id": "btn-danger",
+      "name": "위험 단추",
+      "w": 360,
+      "kui": "Button danger",
+      "part": {
+        "k": "button",
+        "t": "대화 닫기",
+        "v": "danger"
+      }
+    },
+    {
+      "id": "btn-small",
+      "name": "작은 단추",
+      "w": 360,
+      "kui": "Button sm",
+      "part": {
+        "k": "button",
+        "t": "다시 시도",
+        "v": "secondary",
+        "sz": "sm",
+        "i": "rotate-cw"
+      }
+    },
+    {
+      "id": "btn-busy",
+      "name": "기다리는 단추",
+      "w": 360,
+      "kui": "Button isPending",
+      "part": {
+        "k": "button",
+        "t": "보내는 중",
+        "v": "primary",
+        "busy": true
+      }
+    },
+    {
+      "id": "icon-btn",
+      "name": "아이콘 단추",
+      "w": 360,
+      "kui": "IconButton",
+      "part": {
+        "k": "icon",
+        "t": "더 보기",
+        "i": "ellipsis"
+      }
+    },
+    {
+      "id": "icon-count",
+      "name": "개수 붙은 아이콘",
+      "w": 360,
+      "kui": "IconButton + CountBadgeAnchor",
+      "part": {
+        "k": "icon",
+        "t": "알림",
+        "i": "bell",
+        "n": 3
+      },
+      "sel": ".s-ibtn"
+    },
+    {
+      "id": "btn-group",
+      "name": "단추 줄",
+      "w": 360,
+      "kui": "ButtonGroup",
+      "part": {
+        "k": "buttons",
+        "items": [
+          {
+            "k": "button",
+            "t": "취소",
+            "v": "secondary"
+          },
+          {
+            "k": "button",
+            "t": "저장",
+            "v": "primary"
+          }
+        ]
+      }
+    },
+    {
+      "id": "badge-status",
+      "name": "상태 배지",
+      "w": 360,
+      "kui": "StatusBadge",
+      "part": {
+        "k": "badge",
+        "t": "답변 대기",
+        "tone": "warning",
+        "dot": true
+      }
+    },
+    {
+      "id": "badge-done",
+      "name": "완료 배지",
+      "w": 360,
+      "kui": "StatusBadge",
+      "part": {
+        "k": "badge",
+        "t": "해결됨",
+        "tone": "success",
+        "i": "circle-check"
+      }
+    },
+    {
+      "id": "tag",
+      "name": "꼬리표",
+      "w": 360,
+      "kui": "Tag",
+      "part": {
+        "k": "chips",
+        "items": [
+          {
+            "t": "배송"
+          },
+          {
+            "t": "교환"
+          },
+          {
+            "t": "단골"
+          }
+        ]
+      },
+      "sel": ".s-chip"
+    },
+    {
+      "id": "filter-chips",
+      "name": "거르기 칩",
+      "w": 360,
+      "kui": "FilterChips",
+      "part": {
+        "k": "chips",
+        "items": [
+          {
+            "t": "채널: 위젯",
+            "x": true
+          },
+          {
+            "t": "상태: 열림",
+            "x": true
+          }
+        ],
+        "label": "적용된 필터",
+        "clear": "필터 초기화"
+      },
+      "sel": ".s-chip"
+    },
+    {
+      "id": "avatar",
+      "name": "아바타",
+      "w": 360,
+      "kui": "Avatar",
+      "part": {
+        "k": "avatar",
+        "t": "김하늘",
+        "sz": "m"
+      }
+    },
+    {
+      "id": "kbd",
+      "name": "단축키",
+      "w": 360,
+      "kui": "Kbd",
+      "part": {
+        "k": "kbd",
+        "t": "Ctrl K"
+      }
+    },
+    {
+      "id": "alert",
+      "name": "알림 상자",
+      "w": 640,
+      "kui": "Alert warning",
+      "part": {
+        "k": "banner",
+        "tone": "warning",
+        "t": "마켓 전송이 늦어지고 있습니다",
+        "d": "채널 응답이 5분째 없습니다. 보낸 답은 대기열에 남아 있습니다.",
+        "v": "inline"
+      }
+    },
+    {
+      "id": "band",
+      "name": "안내 띠",
+      "w": 640,
+      "kui": "Alert info",
+      "part": {
+        "k": "banner",
+        "tone": "info",
+        "t": "데모 자료로 보고 있습니다",
+        "d": "바꾼 내용은 매일 밤 처음으로 돌아갑니다.",
+        "v": "band"
+      }
+    },
+    {
+      "id": "field-text",
+      "name": "글 칸",
+      "w": 360,
+      "kui": "Field",
+      "part": {
+        "k": "field",
+        "label": "손님 이름",
+        "v": "김하늘",
+        "hint": "주문서 이름과 같게 적습니다"
+      },
+      "sel": ".s-control"
+    },
+    {
+      "id": "field-error",
+      "name": "오류 칸",
+      "w": 360,
+      "kui": "Field errorMessage",
+      "part": {
+        "k": "field",
+        "label": "주문 번호",
+        "v": "A-2024",
+        "err": "이 번호의 주문을 찾지 못했습니다",
+        "req": true
+      },
+      "sel": ".s-control"
+    },
+    {
+      "id": "field-textarea",
+      "name": "여러 줄 칸",
+      "w": 360,
+      "kui": "TextArea showCount",
+      "part": {
+        "k": "field",
+        "type": "textarea",
+        "label": "답장",
+        "ph": "손님에게 보낼 답을 적습니다",
+        "rows": 3,
+        "count": "0 / 1,000"
+      },
+      "sel": ".s-control"
+    },
+    {
+      "id": "field-select",
+      "name": "고르기 칸",
+      "w": 360,
+      "kui": "Select",
+      "part": {
+        "k": "field",
+        "type": "select",
+        "label": "담당 팀",
+        "v": "배송 문의팀"
+      },
+      "sel": ".s-control"
+    },
+    {
+      "id": "field-search",
+      "name": "검색 칸",
+      "w": 360,
+      "kui": "SearchField",
+      "part": {
+        "k": "field",
+        "type": "search",
+        "ph": "이름 · 주문 번호 · 메시지 검색",
+        "i": "search"
+      },
+      "sel": ".s-control"
+    },
+    {
+      "id": "field-date",
+      "name": "날짜 칸",
+      "w": 360,
+      "kui": "DateField",
+      "part": {
+        "k": "field",
+        "type": "date",
+        "label": "콜백 날짜",
+        "v": "2026-12-24"
+      },
+      "sel": ".s-control"
+    },
+    {
+      "id": "field-money",
+      "name": "금액 칸",
+      "w": 360,
+      "kui": "AmountInput",
+      "part": {
+        "k": "field",
+        "type": "money",
+        "label": "환불 금액",
+        "v": "39,000",
+        "suf": "원"
+      },
+      "sel": ".s-control"
+    },
+    {
+      "id": "toggle",
+      "name": "켜고 끄기",
+      "w": 360,
+      "kui": "Switch",
+      "part": {
+        "k": "toggle",
+        "t": "근무 시간 밖 자동 답변",
+        "d": "근무 시간이 아니면 안내 글을 먼저 보냅니다",
+        "on": true
+      }
+    },
+    {
+      "id": "check",
+      "name": "체크 칸",
+      "w": 360,
+      "kui": "Checkbox",
+      "part": {
+        "k": "check",
+        "t": "손님에게 처리 결과 알리기",
+        "on": true
+      }
+    },
+    {
+      "id": "radios",
+      "name": "하나 고르기",
+      "w": 360,
+      "kui": "RadioGroup",
+      "part": {
+        "k": "radios",
+        "label": "배정 방식",
+        "items": [
+          {
+            "t": "차례대로",
+            "d": "들어온 순서대로 돌아가며 맡깁니다",
+            "sel": true
+          },
+          {
+            "t": "적게 맡은 상담원부터",
+            "d": "열린 대화가 가장 적은 상담원에게 맡깁니다"
+          }
+        ]
+      },
+      "sel": ".s-radio"
+    },
+    {
+      "id": "radios-card",
+      "name": "카드 고르기",
+      "w": 360,
+      "kui": "ChoiceCard",
+      "part": {
+        "k": "radios",
+        "v": "card",
+        "label": "환불 수단",
+        "items": [
+          {
+            "t": "원래 결제 수단",
+            "d": "카드 취소는 3-5일 걸립니다",
+            "sel": true
+          },
+          {
+            "t": "적립금",
+            "d": "바로 쓸 수 있습니다"
+          }
+        ]
+      },
+      "sel": ".s-radio"
+    },
+    {
+      "id": "seg",
+      "name": "나눔 단추",
+      "sel": ".s-seg",
+      "w": 360,
+      "kui": "SegmentedControl",
+      "part": {
+        "k": "seg",
+        "label": "기간",
+        "items": ["오늘", "7일", "30일"],
+        "sel": 1
+      }
+    },
+    {
+      "id": "tabs",
+      "name": "밑줄 탭",
+      "w": 640,
+      "kui": "Tabs",
+      "part": {
+        "k": "tabs",
+        "label": "대화 거르기",
+        "items": [
+          {
+            "t": "전체",
+            "n": 128
+          },
+          {
+            "t": "내 담당",
+            "n": 12
+          },
+          {
+            "t": "답변 대기",
+            "n": 7
+          }
+        ]
+      }
+    },
+    {
+      "id": "status-tabs",
+      "name": "상태 탭",
+      "w": 640,
+      "kui": "StatusTabs",
+      "part": {
+        "k": "tabs",
+        "v": "pill",
+        "label": "처리 단계",
+        "items": [
+          {
+            "t": "접수",
+            "n": 4
+          },
+          {
+            "t": "수거 중",
+            "n": 2
+          },
+          {
+            "t": "환불 대기",
+            "n": 1
+          }
+        ]
+      },
+      "sel": ".s-tab"
+    },
+    {
+      "id": "menu",
+      "name": "메뉴",
+      "w": 360,
+      "kui": "Menu",
+      "part": {
+        "k": "menu",
+        "items": [
+          {
+            "t": "담당 넘기기",
+            "i": "user-round-plus"
+          },
+          {
+            "t": "꼬리표 달기",
+            "i": "tag"
+          },
+          {
+            "sep": true
+          },
+          {
+            "t": "대화 닫기",
+            "i": "circle-x",
+            "tone": "danger"
+          }
+        ]
+      },
+      "sel": ".s-mi"
+    },
+    {
+      "id": "side-nav",
+      "name": "옆 메뉴",
+      "w": 256,
+      "kui": "SideNav",
+      "part": {
+        "k": "nav",
+        "title": "인박스",
+        "items": [
+          {
+            "t": "전체 대화",
+            "i": "inbox",
+            "n": 128,
+            "sel": true
+          },
+          {
+            "t": "내 담당",
+            "i": "user-round",
+            "n": 12
+          },
+          {
+            "t": "처리 건",
+            "i": "package",
+            "n": 5
+          },
+          {
+            "t": "통계",
+            "i": "chart-column"
+          }
+        ]
+      },
+      "sel": ".s-navi"
+    },
+    {
+      "id": "detail-list",
+      "name": "키-값",
+      "w": 360,
+      "kui": "DetailList",
+      "part": {
+        "k": "kv",
+        "items": [
+          ["주문 번호", "A-240117-0032"],
+          ["결제 금액", "39,000원"],
+          ["배송 상태", "배송 중", "info"]
+        ]
+      },
+      "sel": ".s-kv dt"
+    },
+    {
+      "id": "panel",
+      "name": "판",
+      "w": 360,
+      "kui": "Panel",
+      "part": {
+        "k": "card",
+        "title": "손님",
+        "sub": "단골 · 주문 14건",
+        "body": "최근 30일 문의 3건 · 마지막 주문 12월 17일"
+      }
+    },
+    {
+      "id": "list",
+      "name": "줄 목록",
+      "w": 360,
+      "kui": "List + ListRow",
+      "part": {
+        "k": "list",
+        "items": [
+          {
+            "t": "김하늘",
+            "meta": "3분 전",
+            "d": "주문한 지 닷새째인데 아직 배송 준비 중으로 나옵니다",
+            "av": {
+              "k": "avatar",
+              "t": "김하늘",
+              "sz": "s"
+            },
+            "unread": true
+          },
+          {
+            "t": "박서준",
+            "meta": "12분 전",
+            "d": "교환 신청한 니트 수거는 언제 오나요?",
+            "av": {
+              "k": "avatar",
+              "t": "박서준",
+              "sz": "s"
+            }
+          },
+          {
+            "t": "이도윤",
+            "meta": "1시간 전",
+            "d": "감사합니다. 잘 받았습니다",
+            "av": {
+              "k": "avatar",
+              "t": "이도윤",
+              "sz": "s"
+            }
+          }
+        ]
+      },
+      "sel": ".s-li"
+    },
+    {
+      "id": "conversation",
+      "name": "메시지 흐름",
+      "w": 640,
+      "kui": "Conversation + ConversationMessage",
+      "part": {
+        "k": "messages",
+        "items": [
+          {
+            "who": "day",
+            "t": "12월 24일 목요일"
+          },
+          {
+            "who": "guest",
+            "name": "김하늘",
+            "t": "주문한 지 닷새째인데 아직 배송 준비 중으로 나옵니다. 언제 받을 수 있을까요?",
+            "at": "오후 2:03"
+          },
+          {
+            "who": "agent",
+            "name": "이상담",
+            "t": "기다리게 해 드려 죄송합니다. 창고에서 오늘 출고 예정이라 내일 받으실 수 있습니다.",
+            "at": "오후 2:05",
+            "st": "read"
+          },
+          {
+            "who": "system",
+            "t": "이상담 님이 담당을 맡았습니다",
+            "at": "오후 2:05"
+          }
+        ]
+      },
+      "sel": ".s-bub"
+    },
+    {
+      "id": "timeline",
+      "name": "시간 줄",
+      "w": 360,
+      "kui": "Timeline",
+      "part": {
+        "k": "timeline",
+        "items": [
+          {
+            "t": "교환 접수",
+            "at": "12월 20일 10:12"
+          },
+          {
+            "t": "수거 기사 배정",
+            "at": "12월 21일 09:40"
+          },
+          {
+            "t": "수거 완료",
+            "at": "12월 22일 15:03",
+            "tone": "success"
+          }
+        ]
+      },
+      "sel": ".s-tl > li"
+    },
+    {
+      "id": "stepper",
+      "name": "단계 띠",
+      "w": 640,
+      "kui": "Stepper",
+      "part": {
+        "k": "steps",
+        "label": "처리 단계",
+        "items": ["접수", "수거", "입고 확인", "환불"],
+        "cur": 1
+      },
+      "sel": ".s-steps > li"
+    },
+    {
+      "id": "stat-tiles",
+      "name": "지표 칸",
+      "w": 640,
+      "kui": "StatTiles",
+      "part": {
+        "k": "stats",
+        "items": [
+          {
+            "label": "첫 응답 평균",
+            "v": "2분 40초",
+            "d": "지난주보다 12% 빠름",
+            "tone": "success"
+          },
+          {
+            "label": "해결률",
+            "v": "91%",
+            "d": "지난주와 같음"
+          },
+          {
+            "label": "열린 대화",
+            "v": "37",
+            "d": "지난주보다 5건 많음",
+            "tone": "warning"
+          }
+        ]
+      },
+      "sel": ".s-stat"
+    },
+    {
+      "id": "bars",
+      "name": "막대 그래프",
+      "w": 640,
+      "kui": "Bars",
+      "part": {
+        "k": "chart",
+        "type": "bars",
+        "title": "시간대별 문의",
+        "data": [20, 45, 80, 100, 70, 55, 30],
+        "x": ["9시", "10시", "11시", "12시", "13시", "14시", "15시"],
+        "alt": "12시에 가장 많습니다"
+      },
+      "sel": ".s-plot"
+    },
+    {
+      "id": "donut",
+      "name": "고리 그래프",
+      "w": 360,
+      "kui": "DonutChart",
+      "part": {
+        "k": "chart",
+        "type": "ring",
+        "title": "채널별 비중",
+        "data": [
+          {
+            "t": "위젯",
+            "v": 55
+          },
+          {
+            "t": "마켓",
+            "v": 30
+          },
+          {
+            "t": "메일",
+            "v": 15
+          }
+        ],
+        "center": "128건"
+      },
+      "sel": ".s-ring"
+    },
+    {
+      "id": "data-table",
+      "name": "표",
+      "w": 720,
+      "kui": "DataTable",
+      "cols": [
+        {
+          "k": "col",
+          "h": "처리 번호",
+          "v": ["RT-0032", "RT-0031", "RT-0029"]
+        },
+        {
+          "k": "col",
+          "h": "손님",
+          "v": ["김하늘", "박서준", "이도윤"]
+        },
+        {
+          "k": "col",
+          "h": "단계",
+          "v": [
+            {
+              "k": "badge",
+              "t": "수거 중",
+              "tone": "info"
+            },
+            {
+              "k": "badge",
+              "t": "환불 대기",
+              "tone": "warning"
+            },
+            {
+              "k": "badge",
+              "t": "끝남",
+              "tone": "success"
+            }
+          ]
+        },
+        {
+          "k": "col",
+          "h": "금액",
+          "num": true,
+          "v": ["39,000원", "128,000원", "9,900원"]
+        }
+      ],
+      "sel": ".s-table tbody tr"
+    },
+    {
+      "id": "pagination",
+      "name": "쪽 넘김",
+      "sel": ".s-pg",
+      "w": 640,
+      "kui": "Pagination",
+      "part": {
+        "k": "pager",
+        "t": "전체 128건",
+        "pages": ["1", "2", "3", "4", "5", "6", "7"],
+        "cur": "2",
+        "prev": "앞 쪽",
+        "next": "다음 쪽",
+        "label": "쪽 넘김"
+      }
+    },
+    {
+      "id": "empty",
+      "name": "빈 안내",
+      "w": 360,
+      "kui": "EmptyState",
+      "part": {
+        "k": "empty",
+        "t": "답변 대기 대화가 없습니다",
+        "d": "새 문의가 오면 여기에 먼저 보입니다",
+        "i": "inbox"
+      }
+    },
+    {
+      "id": "skeleton",
+      "name": "자리 표시",
+      "w": 360,
+      "kui": "Skeleton lines",
+      "part": {
+        "k": "skeleton",
+        "l": 3
+      }
+    },
+    {
+      "id": "product",
+      "name": "상품 카드",
+      "w": 320,
+      "kui": "ProductCard + Price",
+      "part": {
+        "k": "product",
+        "t": "울 혼방 니트 가디건",
+        "opt": "오트밀 · M",
+        "price": "39,000원",
+        "badge": {
+          "k": "badge",
+          "tone": "neutral",
+          "t": "재고 3"
+        }
+      }
+    },
+    {
+      "id": "file",
+      "name": "파일 줄",
+      "w": 360,
+      "kui": "FileList",
+      "part": {
+        "k": "file",
+        "t": "수거_사진_1.jpg",
+        "d": "1.2MB",
+        "st": "done"
+      }
+    },
+    {
+      "id": "progress",
+      "name": "진행 막대",
+      "w": 360,
+      "kui": "ProgressBar",
+      "part": {
+        "k": "progress",
+        "t": "올리는 중",
+        "v": 64
+      },
+      "sel": ".s-prog"
+    },
+    {
+      "id": "busy",
+      "name": "쓰는 중 표시",
+      "w": 360,
+      "kui": "BusyMark",
+      "part": {
+        "k": "typing",
+        "t": "손님이 쓰는 중"
+      },
+      "sel": ".s-dots"
+    },
+    {
+      "id": "status-icon",
+      "name": "상태 아이콘",
+      "w": 360,
+      "kui": "StatusIcon",
+      "part": {
+        "k": "glyph",
+        "t": "전송됨",
+        "i": "check",
+        "tone": "success"
+      }
+    },
+    {
+      "id": "code",
+      "name": "코드 덩이",
+      "w": 640,
+      "kui": "CodeBlock",
+      "part": {
+        "k": "code",
+        "t": "<script src=\"/widget.js\" data-shop=\"shop-a\" defer></script>",
+        "lang": "html",
+        "copy": "복사"
+      }
+    },
+    {
+      "id": "divider",
+      "name": "가름선",
+      "w": 360,
+      "kui": "Divider",
+      "part": {
+        "k": "sep",
+        "t": "새 메시지"
+      }
+    },
+    {
+      "id": "rating",
+      "name": "만족도 고르기",
+      "w": 360,
+      "kui": null,
+      "part": {
+        "k": "rating",
+        "label": "상담은 어떠셨나요?",
+        "items": ["1", "2", "3", "4", "5"],
+        "labels": ["아쉬움", "좋음"]
+      }
+    },
+    {
+      "id": "emoji",
+      "name": "이모지 고르기",
+      "w": 360,
+      "kui": null,
+      "part": {
+        "k": "emoji",
+        "items": ["👍", "🙏", "😊", "🎉", "❤️", "👀"]
+      }
+    },
+    {
+      "id": "calendar",
+      "name": "달력",
+      "w": 360,
+      "kui": "DateField withCalendar(열린 달력)",
+      "part": {
+        "k": "calendar",
+        "title": "2026년 12월",
+        "tools": [
+          { "k": "icon", "i": "chevron-left", "t": "이전 달" },
+          { "k": "icon", "i": "chevron-right", "t": "다음 달" }
+        ],
+        "week": ["일", "월", "화", "수", "목", "금", "토"],
+        "lead": 2,
+        "days": 31,
+        "today": 24,
+        "marks": {
+          "24": "danger",
+          "25": "danger",
+          "31": "danger"
+        }
+      },
+      "sel": ".s-cal"
+    }
+  ],
+  "overlays": [
+    {
+      "id": "dialog",
+      "name": "창",
+      "kui": "FormDialog",
+      "screen": "SC-6",
+      "w": 1280,
+      "kind": "dialog",
+      "parts": [
+        {
+          "k": "row",
+          "items": [
+            {
+              "k": "title",
+              "lv": 2,
+              "t": "담당 넘기기"
+            },
+            {
+              "k": "icon",
+              "i": "x",
+              "t": "닫기"
+            }
+          ]
+        },
+        {
+          "k": "para",
+          "t": "이 대화를 배송 문의팀 박상담 님에게 넘깁니다."
+        },
+        {
+          "k": "para",
+          "t": "넘긴 뒤에도 메모와 지난 대화는 그대로 남습니다."
+        },
+        {
+          "k": "row",
+          "v": "end",
+          "items": [
+            {
+              "k": "button",
+              "v": "secondary",
+              "t": "취소"
+            },
+            {
+              "k": "button",
+              "v": "primary",
+              "t": "넘기기"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "popover",
+      "name": "팝오버",
+      "kui": "Popover",
+      "screen": "SH-1.3",
+      "w": 1280,
+      "kind": "popover",
+      "parts": [
+        {
+          "k": "title",
+          "lv": 2,
+          "t": "김하늘 손님"
+        },
+        {
+          "k": "para",
+          "t": "단골 · 주문 14건 · 최근 30일 문의 3건"
+        },
+        {
+          "k": "para",
+          "t": "마지막 주문은 12월 17일 울 혼방 니트 가디건입니다."
+        }
+      ]
+    },
+    {
+      "id": "palette",
+      "name": "명령 팔레트",
+      "kui": null,
+      "screen": "SH-1.1",
+      "w": 1280
+    },
+    {
+      "id": "drawer",
+      "name": "서랍",
+      "kui": "Drawer",
+      "screen": "SC-4.2",
+      "w": 1280,
+      "kind": "drawer",
+      "parts": [
+        {
+          "k": "row",
+          "items": [
+            {
+              "k": "title",
+              "lv": 2,
+              "t": "주문 상세"
+            },
+            {
+              "k": "icon",
+              "i": "x",
+              "t": "닫기"
+            }
+          ]
+        },
+        {
+          "k": "para",
+          "t": "주문 번호 A-240117-0032 · 결제 금액 39,000원"
+        },
+        {
+          "k": "para",
+          "t": "창고에서 오늘 출고 예정이라 내일 도착합니다."
+        },
+        {
+          "k": "row",
+          "v": "end",
+          "items": [
+            {
+              "k": "button",
+              "v": "secondary",
+              "t": "닫기"
+            },
+            {
+              "k": "button",
+              "v": "primary",
+              "t": "교환 접수"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sheet",
+      "name": "아래 시트",
+      "kui": "BottomSheet",
+      "screen": "SC-8.13",
+      "w": 360,
+      "kind": "sheet",
+      "parts": [
+        {
+          "k": "row",
+          "items": [
+            {
+              "k": "title",
+              "lv": 2,
+              "t": "상담은 어떠셨나요?"
+            },
+            {
+              "k": "icon",
+              "i": "x",
+              "t": "닫기"
+            }
+          ]
+        },
+        {
+          "k": "para",
+          "t": "남겨 주신 평가는 상담 품질을 높이는 데만 씁니다."
+        },
+        {
+          "k": "para",
+          "t": "평가는 한 번만 보낼 수 있습니다."
+        },
+        {
+          "k": "row",
+          "v": "end",
+          "items": [
+            {
+              "k": "button",
+              "v": "secondary",
+              "t": "나중에"
+            },
+            {
+              "k": "button",
+              "v": "primary",
+              "t": "보내기"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "toast",
+      "name": "알림 토스트",
+      "kui": "Toaster",
+      "screen": "SC-13",
+      "w": 1280,
+      "kind": "toast",
+      "t": "답장을 보냈습니다",
+      "d": "손님이 읽으면 대화 목록의 표시가 바뀝니다."
+    }
+  ],
+  "templates": [
+    {
+      "id": "W1",
+      "kui": "PlainFrame + FocusPage(가운데)",
+      "example": "/examples/focus-page-center",
+      "regions": [
+        {
+          "n": "가운데 패널",
+          "ours": ".w-col[data-key=\"main\"]",
+          "kui": "[data-slot=focus-main]"
+        }
+      ]
+    },
+    {
+      "id": "W2",
+      "kui": "AdminFrame",
+      "example": "/examples/overview-page",
+      "regions": [
+        {
+          "n": "옆 메뉴",
+          "ours": ".w-rail",
+          "kui": "[data-slot=side-nav]"
+        },
+        {
+          "n": "상단 바",
+          "ours": ".w-top",
+          "kui": "[data-slot=top-bar]"
+        },
+        {
+          "n": "본문",
+          "ours": ".w-body",
+          "kui": "main"
+        }
+      ]
+    },
+    {
+      "id": "W3",
+      "kui": "AdminFrame + ListDetailPage",
+      "example": "/examples/list-detail-page",
+      "regions": [
+        {
+          "n": "옆 메뉴",
+          "ours": ".w-rail",
+          "kui": "[data-slot=side-nav]"
+        },
+        {
+          "n": "상단 바",
+          "ours": ".w-top",
+          "kui": "[data-slot=top-bar]"
+        },
+        {
+          "n": "본문",
+          "ours": ".w-body",
+          "kui": "main"
+        },
+        {
+          "n": "목록",
+          "ours": ".w-col[data-key=\"list\"]",
+          "kui": "[data-slot=list-detail-list]"
+        },
+        {
+          "n": "상세",
+          "ours": ".w-col[data-key=\"main\"]",
+          "kui": "[data-slot=list-detail-panel]"
+        },
+        {
+          "n": "상세 옆(주문 패널)",
+          "ours": ".w-col[data-key=\"side\"]",
+          "kui": null
+        }
+      ]
+    },
+    {
+      "id": "W4",
+      "kui": "AdminFrame + ListPage",
+      "example": "/examples/admin-list-page",
+      "regions": [
+        {
+          "n": "옆 메뉴",
+          "ours": ".w-rail",
+          "kui": "[data-slot=side-nav]"
+        },
+        {
+          "n": "상단 바",
+          "ours": ".w-top",
+          "kui": "[data-slot=top-bar]"
+        },
+        {
+          "n": "본문",
+          "ours": ".w-body",
+          "kui": "main"
+        },
+        {
+          "n": "거르기",
+          "ours": null,
+          "kui": "[data-slot=list-filter]"
+        },
+        {
+          "n": "목록 본문",
+          "ours": ".w-col[data-key=\"main\"]",
+          "kui": "[data-slot=page-body]"
+        },
+        {
+          "n": "구역 메뉴",
+          "ours": ".w-col[data-key=\"list\"]",
+          "kui": null
+        }
+      ]
+    },
+    {
+      "id": "W5",
+      "kui": "AdminFrame + DetailPage",
+      "example": "/examples/detail-page",
+      "regions": [
+        {
+          "n": "옆 메뉴",
+          "ours": ".w-rail",
+          "kui": "[data-slot=side-nav]"
+        },
+        {
+          "n": "상단 바",
+          "ours": ".w-top",
+          "kui": "[data-slot=top-bar]"
+        },
+        {
+          "n": "본문",
+          "ours": ".w-body",
+          "kui": "main"
+        },
+        {
+          "n": "본문",
+          "ours": ".w-col[data-key=\"main\"]",
+          "kui": "[data-slot=page-main]"
+        },
+        {
+          "n": "사이드",
+          "ours": ".w-col[data-key=\"side\"]",
+          "kui": "[data-slot=page-aside]"
+        }
+      ]
+    },
+    {
+      "id": "W6",
+      "kui": "AdminFrame + ListPage",
+      "example": "/examples/admin-list-page",
+      "regions": [
+        {
+          "n": "옆 메뉴",
+          "ours": ".w-rail",
+          "kui": "[data-slot=side-nav]"
+        },
+        {
+          "n": "상단 바",
+          "ours": ".w-top",
+          "kui": "[data-slot=top-bar]"
+        },
+        {
+          "n": "본문",
+          "ours": ".w-body",
+          "kui": "main"
+        },
+        {
+          "n": "거르기",
+          "ours": null,
+          "kui": "[data-slot=list-filter]"
+        },
+        {
+          "n": "목록 본문",
+          "ours": ".w-col[data-key=\"main\"]",
+          "kui": "[data-slot=page-body]"
+        }
+      ]
+    },
+    {
+      "id": "W7",
+      "kui": "AdminFrame + FormPage(한 열)",
+      "example": "/examples/form-page-one",
+      "regions": [
+        {
+          "n": "옆 메뉴",
+          "ours": ".w-rail",
+          "kui": "[data-slot=side-nav]"
+        },
+        {
+          "n": "상단 바",
+          "ours": ".w-top",
+          "kui": "[data-slot=top-bar]"
+        },
+        {
+          "n": "본문",
+          "ours": ".w-body",
+          "kui": "main"
+        },
+        {
+          "n": "양식 본문",
+          "ours": ".w-col[data-key=\"main\"]",
+          "kui": "[data-slot=page-main]"
+        },
+        {
+          "n": "구역 메뉴",
+          "ours": ".w-col[data-key=\"list\"]",
+          "kui": null
+        }
+      ]
+    },
+    {
+      "id": "W10",
+      "kui": "SiteFrame + ListPage",
+      "example": "/examples/list-page",
+      "regions": [
+        {
+          "n": "머리",
+          "ours": ".w-top",
+          "kui": "[data-slot=site-header]"
+        },
+        {
+          "n": "거르기",
+          "ours": null,
+          "kui": "[data-slot=list-filter]"
+        },
+        {
+          "n": "목록 본문",
+          "ours": ".w-col[data-key=\"main\"]",
+          "kui": "[data-slot=page-body]"
+        }
+      ]
+    },
+    {
+      "id": "W11",
+      "kui": "AdminFrame + OverviewPage",
+      "example": "/examples/overview-page",
+      "regions": [
+        {
+          "n": "옆 메뉴",
+          "ours": ".w-rail",
+          "kui": "[data-slot=side-nav]"
+        },
+        {
+          "n": "상단 바",
+          "ours": ".w-top",
+          "kui": "[data-slot=top-bar]"
+        },
+        {
+          "n": "본문",
+          "ours": ".w-body",
+          "kui": "main"
+        },
+        {
+          "n": "패널 본문",
+          "ours": ".w-col[data-key=\"main\"]",
+          "kui": "[data-slot=page-main]"
+        },
+        {
+          "n": "구역 메뉴",
+          "ours": ".w-col[data-key=\"list\"]",
+          "kui": null
+        }
+      ]
+    },
+    {
+      "id": "W12",
+      "kui": "PlainFrame + FocusPage(가운데)",
+      "example": "/examples/focus-page-center",
+      "regions": [
+        {
+          "n": "위 줄",
+          "ours": ".w-top",
+          "kui": null
+        },
+        {
+          "n": "가운데 한 열",
+          "ours": ".w-col[data-key=\"main\"]",
+          "kui": "[data-slot=focus-main]"
+        }
+      ]
+    },
+    {
+      "id": "W13",
+      "kui": "AdminFrame 좁은 꼴",
+      "example": "/examples/overview-page",
+      "regions": [
+        {
+          "n": "상단 바",
+          "ours": ".w-top",
+          "kui": "[data-slot=top-bar]"
+        },
+        {
+          "n": "본문",
+          "ours": ".w-body",
+          "kui": "main"
+        },
+        {
+          "n": "아래 탭",
+          "ours": ".w-tabs",
+          "kui": null
+        }
+      ]
+    }
+  ]
+}

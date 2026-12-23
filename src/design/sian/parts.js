@@ -67,14 +67,45 @@ export function icon(name) {
   return svg
 }
 
-const TONE_ICON = /** @type {Record<string, string>} */ ({
-  info: "info",
-  success: "circle-check",
-  warning: "triangle-alert",
-  danger: "circle-alert",
-  accent: "sparkles",
-  neutral: "info",
-})
+/**
+ * kui StatusIcon — 원 · 세모 없는 체크 · × · 느낌표 · i(그림은 kui 원문과 같음). 좁은 꼴(narrow)은 느낌표 · i 둘레를 깎아 폭 7/12
+ * @param {string} kind success · danger · warning · 그 밖(i) @param {boolean} [narrow]
+ */
+export function glyph(kind, narrow = false) {
+  if (kind === "success" || kind === "danger") {
+    const g = icon(kind === "success" ? "check" : "x")
+    g.dataset.glyph = kind
+    return g
+  }
+  const svg = document.createElementNS(SVG, "svg")
+  svg.setAttribute("class", "s-i")
+  svg.setAttribute("aria-hidden", "true")
+  svg.dataset.glyph = kind === "warning" ? "warning" : "info"
+  const w = (14 * 7) / 12
+  if (narrow) svg.dataset.narrow = ""
+  svg.setAttribute("viewBox", narrow ? `${7 - w / 2} 0 ${w} 14` : "0 0 14 14")
+  const line = document.createElementNS(SVG, "path")
+  line.setAttribute("d", kind === "warning" ? "M7 2.5v5.2" : "M7 6.3v5.2")
+  line.setAttribute("stroke", "currentColor")
+  line.setAttribute("stroke-width", "2")
+  line.setAttribute("stroke-linecap", "round")
+  const dot = document.createElementNS(SVG, "circle")
+  dot.setAttribute("cx", "7")
+  dot.setAttribute("cy", kind === "warning" ? "11" : "3")
+  dot.setAttribute("r", "1.2")
+  dot.setAttribute("fill", "currentColor")
+  svg.append(line, dot)
+  return svg
+}
+
+/**
+ * kui 도넛 — 어조 없는 조각은 강조색 100%에서 40%까지 고르게(바탕 쪽으로). 색은 sian.css 사다리 --s-a40 – --s-a100(5 간격)에서 — 5 배수가 아니면 가까운 칸(조각 4개까지는 딱 맞음)
+ * @param {number} k @param {number} n
+ */
+function shade(k, n) {
+  const pct = n > 1 ? 100 - (60 * k) / (n - 1) : 100
+  return `var(--s-a${Math.round(pct / 5) * 5})`
+}
 
 /** 글 칸(문자열 · 부품 · 부품 목록) @param {any} v @returns {Node} */
 function content(v) {
@@ -94,6 +125,7 @@ function button(p) {
   b.type = "button"
   b.dataset.v = p.v ?? "secondary"
   if (p.sz) b.dataset.sz = p.sz
+  if (p.tone) b.dataset.tone = p.tone
   if (p.i) b.append(icon(p.i))
   if (p.t) b.append(el("span", "s-bt", p.t))
   if (p.n !== undefined) b.append(el("span", "s-count", p.n))
@@ -130,8 +162,9 @@ function badge(p) {
   const s = el("span", "s-badge")
   s.dataset.tone = p.tone ?? "neutral"
   if (p.v) s.dataset.v = p.v
+  // kui StatusBadge — 아이콘을 주면 그것, 아니면 중립이 아닌 어조에 상태 글리프(좁은 꼴 12)
   if (p.i) s.append(icon(p.i))
-  else if (p.dot) s.append(el("span", "s-bdot"))
+  else if ((p.tone ?? "neutral") !== "neutral") s.append(glyph(p.tone, true))
   s.append(el("span", "", p.t))
   return s
 }
@@ -140,10 +173,10 @@ function badge(p) {
 function avatar(p) {
   const s = el("span", "s-av")
   s.dataset.sz = p.sz ?? "m"
-  s.dataset.c = String(p.c ?? hue(p.t ?? ""))
   s.setAttribute("aria-hidden", "true")
+  // kui Avatar — 강조 연한 바탕 하나 · 이름 첫 글자 하나(사람마다 다른 바탕은 kui에 없음)
   if (p.i) s.append(icon(p.i))
-  else s.append(el("span", "", (p.t ?? "").slice(0, p.sz === "s" ? 1 : 2)))
+  else s.append(el("span", "", [...(p.t ?? "").trim()][0] ?? ""))
   if (p.dot) {
     const d = el("span", "s-pres")
     d.dataset.st = p.dot
@@ -175,7 +208,8 @@ function field(p) {
   if (p.err) box.dataset.err = ""
   if (p.dis) box.dataset.dis = ""
   if (p.focus) box.dataset.focus = ""
-  const lead = { search: "search", date: "calendar", time: "clock" }[
+  // 달력 단추는 kui DateField처럼 칸 끝(아래 입력 다음)
+  const lead = { search: "search", time: "clock" }[
     /** @type {"search"} */ (p.type)
   ]
   if (p.i ?? lead) box.append(icon(p.i ?? lead))
@@ -194,14 +228,16 @@ function field(p) {
   if (p.dis) input.disabled = true
   if (p.err) input.setAttribute("aria-invalid", "true")
   box.append(input)
+  if (p.type === "date" && !p.i) box.append(icon("calendar"))
   if (p.suf) box.append(el("span", "s-affix", p.suf))
   if (p.type === "select") box.append(icon("chevron-down"))
   if (p.kbd) box.append(el("kbd", "s-kbd", p.kbd))
-  if (p.count) box.append(el("span", "s-affix", p.count))
   wrap.append(box)
+  // 글자 수 · 결과 수 — kui showCount · SearchField 결과처럼 칸 아래 오른쪽 끝
+  if (p.count) wrap.append(el("span", "s-hint s-charc", p.count))
   if (p.err) {
     const e = el("span", "s-err")
-    e.append(icon("circle-alert"), el("span", "", p.err))
+    e.append(icon("x"), el("span", "", p.err))
     wrap.append(e)
   } else if (p.hint) wrap.append(el("span", "s-hint", p.hint))
   return wrap
@@ -225,27 +261,53 @@ function toggle(p) {
 /** @param {Part} p */
 function check(p) {
   const wrap = el("label", "s-check")
-  const box = /** @type {HTMLInputElement} */ (el("input"))
+  const box = /** @type {HTMLInputElement} */ (el("input", "s-sr"))
   box.type = p.radio ? "radio" : "checkbox"
   box.checked = Boolean(p.on)
   if (p.mixed) box.indeterminate = true
   if (p.dis) box.disabled = true
   if (!p.t) box.setAttribute("aria-label", p.label ?? "")
-  wrap.append(box)
+  wrap.append(box, mark(p.radio ? "radio" : "check", p.mixed))
   if (p.t) wrap.append(el("span", "", p.t))
   return wrap
+}
+
+/** kui Checkbox · Radio 표지(진짜 입력은 s-sr로 숨기고 그 뒤에 그림) @param {"check" | "radio" | "card"} kind @param {boolean} [mixed] */
+function mark(kind, mixed) {
+  const m = el("span", "s-box")
+  m.dataset.kind = kind === "check" ? "check" : "radio"
+  m.setAttribute("aria-hidden", "true")
+  if (kind === "check") m.append(icon(mixed ? "minus" : "check"))
+  else if (kind === "card") m.append(icon("check"))
+  return m
+}
+
+let groupId = 0
+
+/** 보이는 무리 이름(kui RadioGroup · SegmentedControl 라벨 — hideLabel이면 숨은 이름만) @param {HTMLElement} box @param {Part} p @returns {HTMLElement} */
+function labelled(box, p) {
+  if (!p.label) return box
+  if (p.hideLabel) {
+    box.setAttribute("aria-label", p.label)
+    return box
+  }
+  const g = el("div", "s-group")
+  const lab = el("span", "s-label", p.label)
+  lab.id = `s-g${++groupId}`
+  box.setAttribute("aria-labelledby", lab.id)
+  g.append(lab, box)
+  return g
 }
 
 /** @param {Part} p */
 function radios(p) {
   const wrap = el("div", "s-radios")
   wrap.setAttribute("role", "radiogroup")
-  if (p.label) wrap.setAttribute("aria-label", p.label)
   wrap.dataset.v = p.v ?? "list"
   if (p.dir) wrap.dataset.dir = p.dir
   for (const it of p.items ?? []) {
     const lab = el("label", "s-radio")
-    const box = /** @type {HTMLInputElement} */ (el("input"))
+    const box = /** @type {HTMLInputElement} */ (el("input", "s-sr"))
     box.type = "radio"
     box.name = p.label ?? "r"
     box.checked = Boolean(it.sel)
@@ -253,18 +315,17 @@ function radios(p) {
     const txt = el("span", "s-rt")
     txt.append(el("span", "s-rn", it.t))
     if (it.d) txt.append(el("span", "s-hint", it.d))
-    lab.append(box, txt)
+    lab.append(box, mark(p.v === "card" ? "card" : "radio"), txt)
     if (it.badge) lab.append(part(it.badge))
     wrap.append(lab)
   }
-  return wrap
+  return labelled(wrap, p)
 }
 
 /** @param {Part} p */
 function seg(p) {
   const wrap = el("div", "s-seg")
   wrap.setAttribute("role", "group")
-  if (p.label) wrap.setAttribute("aria-label", p.label)
   ;(p.items ?? []).forEach((/** @type {any} */ t, /** @type {number} */ i) => {
     const b = /** @type {HTMLButtonElement} */ (el("button", "s-segb"))
     b.type = "button"
@@ -274,7 +335,7 @@ function seg(p) {
     b.setAttribute("aria-pressed", i === (p.sel ?? 0) ? "true" : "false")
     wrap.append(b)
   })
-  return wrap
+  return labelled(wrap, p)
 }
 
 /** @param {Part} p */
@@ -548,12 +609,13 @@ function steps(p) {
     const li = el("li", "")
     li.dataset.st = it.st ?? (i < cur ? "done" : i === cur ? "now" : "todo")
     if (li.dataset.st === "now") li.setAttribute("aria-current", "step")
-    const m = el("span", "s-stm")
-    if (li.dataset.st === "done") m.append(icon("check"))
-    else if (li.dataset.st === "fail") m.append(icon("x"))
-    else m.append(el("span", "", i + 1))
-    li.append(m)
+    // kui Stepper 막대 꼴 — 막대 + 이름(끝남 앞 체크 · 실패 앞 ×)
+    const bar = el("i", "s-stb")
+    bar.setAttribute("aria-hidden", "true")
+    li.append(bar)
     const b = el("span", "s-stt")
+    if (li.dataset.st === "done") b.append(icon("check"))
+    else if (li.dataset.st === "fail") b.append(icon("x"))
     b.append(el("span", "", it.t))
     if (it.d) b.append(el("span", "s-hint", it.d))
     li.append(b)
@@ -564,7 +626,10 @@ function steps(p) {
 
 /** @param {Part} p */
 function stats(p) {
+  // 감싸개는 열 수를 고르는 크기 컨테이너(kui kui-grid-box)
+  const outer = el("div", "s-statsw")
   const wrap = el("div", "s-stats")
+  outer.append(wrap)
   for (const it of p.items ?? []) {
     const s = el("div", "s-stat")
     s.append(el("p", "s-sl", it.label))
@@ -576,14 +641,15 @@ function stats(p) {
     }
     wrap.append(s)
   }
-  return wrap
+  return outer
 }
 
 /** 그래프 — 막대 · 줄 · 고리를 CSS 높이 비율로(값은 0 – 100 비율) @param {Part} p */
 function chart(p) {
   const fig = el("figure", "s-chart")
   fig.dataset.type = p.type ?? "bars"
-  head(fig, p)
+  // 요약 줄 — kui ChartFrame summary(접근 이름 글을 머리 아래에 보임)
+  head(fig, { ...p, sub: p.sub ?? p.alt })
   const plot = el("div", "s-plot")
   plot.setAttribute("role", "img")
   plot.setAttribute("aria-label", p.alt ?? p.title ?? "")
@@ -594,7 +660,7 @@ function chart(p) {
       (/** @type {any} */ d, /** @type {number} */ i) => {
         const from = acc
         acc += Number(d.v)
-        return `var(--s-c${(i % 6) + 1}) ${from}% ${acc}%`
+        return `${shade(i, (p.data ?? []).length)} ${from}% ${acc}%`
       },
     )
     ring.style.setProperty("--s-ring", `conic-gradient(${stops.join(", ")})`)
@@ -632,6 +698,16 @@ function chart(p) {
       plot.append(ax)
     }
   } else {
+    // 세로 축 눈금(0 · 25 · 50 · 75 · 100 — 가장 큰 값이 100을 넘으면 그 값까지)
+    const top = Math.max(
+      100,
+      ...(p.data ?? []).flat().map((/** @type {any} */ x) => Number(x)),
+    )
+    const yax = el("div", "s-yax")
+    yax.setAttribute("aria-hidden", "true")
+    for (const f of [0, 0.25, 0.5, 0.75, 1])
+      yax.append(el("span", "", Math.round(top * f)))
+    plot.append(yax)
     const cols = el("div", "s-cols")
     for (const v of p.data ?? []) {
       const c = el("span", "s-col")
@@ -655,8 +731,28 @@ function chart(p) {
   if (p.legend) {
     const lg = el("ul", "s-legend")
     p.legend.forEach((/** @type {string} */ t, /** @type {number} */ i) => {
-      const li = el("li", "", t)
-      li.dataset.s = String(i + 1)
+      const li = el("li", "")
+      if (p.type === "ring")
+        li.style.setProperty("--s-sw", shade(i, p.legend.length))
+      else li.dataset.s = String(i + 1)
+      li.append(el("span", "", t))
+      lg.append(li)
+    })
+    fig.append(lg)
+  } else if (
+    p.type === "ring" &&
+    (p.data ?? []).some((/** @type {any} */ d) => d.t)
+  ) {
+    // 고리 범례 — kui DonutChart 범례(이름 · 값 · 비율)
+    const lg = el("ul", "s-legend")
+    ;(p.data ?? []).forEach((/** @type {any} */ d, /** @type {number} */ i) => {
+      const li = el("li", "")
+      li.style.setProperty("--s-sw", shade(i, (p.data ?? []).length))
+      li.append(
+        el("span", "", d.t ?? ""),
+        el("b", "s-lgv", d.n ?? d.v),
+        el("span", "s-lgs", `${d.v}%`),
+      )
       lg.append(li)
     })
     fig.append(lg)
@@ -670,15 +766,51 @@ function pager(p) {
   nav.setAttribute("aria-label", p.label ?? "")
   nav.append(el("span", "s-hint", p.t))
   const btns = el("div", "s-pgb")
-  btns.append(iconButton({ k: "icon", i: "chevron-left", t: p.prev ?? "" }))
-  for (const n of p.pages ?? []) {
+  // 앞 · 뒤 — kui 글 + 아이콘 단추
+  const prev = el("button", "s-pg")
+  prev.dataset.nav = "prev"
+  prev.append(icon("chevron-left"), el("span", "", p.prev ?? ""))
+  btns.append(prev)
+  const items = pageWindow((p.pages ?? []).map(String), String(p.cur))
+  for (const n of items) {
+    if (n === "…") {
+      const gap = el("span", "s-pgap", n)
+      gap.setAttribute("aria-hidden", "true")
+      btns.append(gap)
+      continue
+    }
     const b = el("button", "s-pg", n)
-    if (String(n) === String(p.cur)) b.setAttribute("aria-current", "page")
+    if (n === String(p.cur)) b.setAttribute("aria-current", "page")
     btns.append(b)
   }
-  btns.append(iconButton({ k: "icon", i: "chevron-right", t: p.next ?? "" }))
+  // 좁은 폭(640 아래)에서만 보이는 「지금 / 끝」
+  btns.append(el("span", "s-pgnow", `${p.cur} / ${items.at(-1) ?? ""}`))
+  const next = el("button", "s-pg")
+  next.dataset.nav = "next"
+  next.append(el("span", "", p.next ?? ""), icon("chevron-right"))
+  btns.append(next)
   nav.append(btns)
   return nav
+}
+
+/** kui pageWindow(지금, 끝, 1) — 첫 · 끝 · 지금 ±1만 남기고 빈자리는 「…」(자료에 「…」가 이미 있으면 그대로) @param {string[]} pages @param {string} cur */
+function pageWindow(pages, cur) {
+  if (pages.includes("…")) return pages
+  const n = pages.length
+  const at = pages.indexOf(cur) + 1 || 1
+  const keep = [...new Set([1, at - 1, at, at + 1, n])]
+    .filter((x) => x >= 1 && x <= n)
+    .sort((a, b) => a - b)
+  /** @type {string[]} */
+  const out = []
+  let last = 0
+  for (const x of keep) {
+    if (x - last === 2) out.push(pages[x - 2])
+    else if (x - last > 2) out.push("…")
+    out.push(pages[x - 1])
+    last = x
+  }
+  return out
 }
 
 /** @param {Part} p */
@@ -705,7 +837,8 @@ function banner(p) {
   if (p.v) wrap.dataset.v = p.v
   // 쪽 폭 띠(band)는 카드가 아니라 쪽 머리 줄 — 서피스 슬롯(alert)을 달지 않고 서피스 아닌 이름으로(모서리 0)
   if (p.v === "band") wrap.dataset.slot = "sian-band"
-  wrap.append(icon(p.i ?? TONE_ICON[p.tone ?? "info"]))
+  // kui Alert — 상태 글리프 16(원 · 세모 없이)
+  wrap.append(p.i ? icon(p.i) : glyph(p.tone ?? "info"))
   const b = el("div", "s-bb")
   b.append(el("p", "s-bt2", p.t))
   if (p.d) b.append(el("p", "s-bd", p.d))
@@ -713,7 +846,8 @@ function banner(p) {
   if (p.act) {
     const f = el("div", "s-ba")
     for (const x of p.act) f.append(part(x))
-    wrap.append(f)
+    // kui Alert는 동작을 글 아래(내용 칸 안)에 둔다 — 쪽 폭 띠(band)만 글 옆
+    ;(p.v === "band" ? wrap : b).append(f)
   }
   if (p.close) wrap.append(iconButton({ k: "icon", i: "x", t: p.close }))
   return wrap
@@ -754,14 +888,25 @@ function calendar(p) {
   const grid = el("div", "s-calg")
   grid.setAttribute("role", "grid")
   for (const d of p.week ?? []) grid.append(el("span", "s-calw", d))
-  for (let i = 0; i < (p.lead ?? 0); i++) grid.append(el("span", ""))
-  for (let d = 1; d <= (p.days ?? 31); d++) {
+  // 앞 · 뒤 달 날짜는 흐린 숫자(kui Calendar) — 앞은 지난달 끝(prev — 기본 30일)
+  const lead = p.lead ?? 0
+  const days = p.days ?? 31
+  /** @param {number} d */
+  const out = (d) => {
     const c = el("span", "s-cald", d)
-    const mark = p.marks?.[String(d)]
-    if (mark) c.dataset.tone = mark
+    c.dataset.out = ""
+    return c
+  }
+  for (let i = 0; i < lead; i++) grid.append(out((p.prev ?? 30) - lead + 1 + i))
+  for (let d = 1; d <= days; d++) {
+    const c = el("span", "s-cald", d)
+    const tone = p.marks?.[String(d)]
+    if (tone) c.dataset.tone = tone
     if (d === p.today) c.setAttribute("aria-current", "date")
     grid.append(c)
   }
+  const tail = (7 - ((lead + days) % 7)) % 7
+  for (let d = 1; d <= tail; d++) grid.append(out(d))
   wrap.append(grid)
   return wrap
 }
@@ -899,7 +1044,8 @@ export const KINDS = {
     a.setAttribute("href", "#")
     if (p.i) a.append(icon(p.i))
     a.append(el("span", "", p.t))
-    if (p.ext) a.append(icon("arrow-up-right"))
+    // kui TextLink isExternal — 글 뒤 바깥 링크 아이콘
+    if (p.ext) a.append(icon("external-link"))
     return a
   },
   button,
@@ -913,6 +1059,8 @@ export const KINDS = {
   badge,
   chips: (p) => {
     const w = el("div", "s-chips")
+    // kui FilterChips — 앞에 「적용된 필터」 · 뒤에 「필터 초기화」(지울 수 있는 칩 줄)
+    if (p.label) w.append(el("span", "s-chipl", p.label))
     for (const it of p.items ?? []) {
       const c = el("span", "s-chip")
       if (it.tone) c.dataset.tone = it.tone
@@ -926,6 +1074,8 @@ export const KINDS = {
       if (it.x) c.append(iconButton({ k: "icon", i: "x", t: it.x }))
       w.append(c)
     }
+    if (p.clear)
+      w.append(button({ k: "button", v: "link", tone: "danger", t: p.clear }))
     return w
   },
   avatar,
@@ -974,14 +1124,29 @@ export const KINDS = {
   code: (p) => {
     const pre = el("pre", "s-code")
     pre.append(el("code", "", p.t))
-    return pre
+    if (!p.lang) return pre
+    // kui CodeBlock — 머리 줄(언어 + 복사 단추)
+    const w = el("div", "s-codew")
+    const h = el("div", "s-codeh")
+    h.append(el("span", "s-codel", p.lang))
+    if (p.copy)
+      h.append(
+        button({ k: "button", v: "secondary", sz: "sm", i: "copy", t: p.copy }),
+      )
+    w.append(h, pre)
+    return w
   },
   emoji,
   rating,
   file,
   progress: (p) => {
     const w = el("div", "s-progw")
-    if (p.t) w.append(el("p", "s-hint", p.t))
+    // kui ProgressBar 라벨 줄 — 이름 + 오른쪽 비율
+    if (p.t) {
+      const l = el("p", "s-progl")
+      l.append(el("span", "", p.t), el("span", "", `${p.v ?? 0}%`))
+      w.append(l)
+    }
     const bar = el("span", "s-prog")
     bar.style.setProperty("--s-v", String(p.v ?? 0))
     bar.setAttribute("role", "progressbar")
@@ -1037,6 +1202,88 @@ export const KINDS = {
     s.append(icon(p.i ?? "image"))
     return s
   },
+}
+
+/**
+ * 창 겉의 kriedombu-ui 슬롯 이름 — 창 · 서랍은 서피스 아닌 겉(「창 › 경고」만 허용 — KUI_OVERLAYS) · 말풍선 · 명령 메뉴 · 알림은 서피스가 아닌 kui 슬롯(popover · toast).
+ * 대화 상자는 입력 칸이 있으면 form-dialog, 없으면 confirm-dialog. 시안 화면 · 부품 대조 갤러리가 함께 쓴다
+ * @param {string} kind @param {HTMLElement} win
+ */
+export function winSlot(kind, win) {
+  const slot = /** @type {Record<string, string>} */ ({
+    drawer: "drawer",
+    sheet: "bottom-sheet",
+    popover: "popover",
+    palette: "popover",
+    toast: "toast",
+  })[kind]
+  if (slot) win.dataset.slot = slot
+  else if (kind === "dialog")
+    win.dataset.slot = win.querySelector(
+      ".s-field, .s-fields, .s-radios, .s-check",
+    )
+      ? "form-dialog"
+      : "confirm-dialog"
+}
+
+/** 성공 알림 창(아래 · kui Toaster card) — 시안 화면 · 부품 대조 갤러리가 함께 쓴다 @param {string} t @param {string} [d] 설명 줄 @param {string} [close] 닫기 단추 이름 */
+export function toastWin(t, d, close) {
+  const wrap = el("div", "w-ov")
+  wrap.dataset.kind = "toast"
+  const win = el("section", "w-win s-win s-toast")
+  win.setAttribute("role", "status")
+  win.setAttribute("aria-label", t)
+  win.dataset.slot = "toast"
+  const c = el("div", "s-toastc")
+  c.append(el("p", "", t))
+  if (d) c.append(el("p", "s-hint", d))
+  win.append(icon("check"), c)
+  if (close) win.append(iconButton({ k: "icon", i: "x", t: close }))
+  wrap.append(win)
+  return wrap
+}
+
+/**
+ * 표 본체(머리 · 줄) — 열 부품 묶음(col: h 칸 이름 글 또는 부품 · v 줄 값 · num 숫자 · narrow 좁은 칸 · sel 고른 줄 번호). 시안 화면 · 부품 대조 갤러리가 함께 쓴다
+ * @param {Part[]} specs @param {string[]} names 칸 이름이 없을 때 쓸 이름(영역 이름) @returns {HTMLElement}
+ */
+export function tableOf(specs, names) {
+  const t = el("table", "s-table")
+  const thead = el("thead")
+  const tr = el("tr")
+  specs.forEach((sp, j) => {
+    // 칸 이름은 글 또는 부품(예: 모두 고르기 체크)
+    const h = sp.h ?? names[j] ?? ""
+    const th = el("th", "", typeof h === "object" ? undefined : h)
+    if (h && typeof h === "object") th.append(part(h))
+    th.setAttribute("scope", "col")
+    if (sp.num) th.dataset.num = ""
+    if (sp.narrow) th.dataset.narrow = ""
+    tr.append(th)
+  })
+  thead.append(tr)
+  const tbody = el("tbody")
+  const n = Math.max(...specs.map((sp) => (sp.v ?? []).length))
+  // 고른 줄 — 열 부품의 sel(줄 번호)이 있을 때만
+  const sel = specs.find((sp) => typeof sp.sel === "number")?.sel
+  for (let i = 0; i < n; i++) {
+    const r = el("tr")
+    if (i === sel) r.setAttribute("aria-current", "true")
+    specs.forEach((sp, j) => {
+      const td = el("td")
+      // 머리가 부품(모두 고르기 칸)이면 쌓은 카드의 칸 이름은 비움 — 글이 아님
+      const h = sp.h
+      td.dataset.h = h && typeof h === "object" ? "" : (h ?? names[j] ?? "")
+      if (sp.num) td.dataset.num = ""
+      const v = sp.v?.[i]
+      if (v && typeof v === "object") td.append(part(v))
+      else td.textContent = v ?? ""
+      r.append(td)
+    })
+    tbody.append(r)
+  }
+  t.append(thead, tbody)
+  return t
 }
 
 /** 부품 하나 그리기 — 모르는 꼴은 표시해 찍기 검사가 막게 @param {Part} p @returns {Element} */

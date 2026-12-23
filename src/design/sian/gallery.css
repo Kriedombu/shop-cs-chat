@@ -1,0 +1,43 @@
+/* 부품 대조 갤러리 — 역할 이름 아래 그 폭의 칸 하나(잴 본체는 칸의 첫 부품) */
+#gallery {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kui-space-6);
+  padding: var(--kui-space-6);
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.g-title {
+  margin: 0;
+  font-size: var(--kui-t);
+  line-height: var(--kui-t-lh);
+}
+
+.g-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kui-space-2);
+}
+
+.g-name {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--kui-x);
+  line-height: var(--kui-x-lh);
+}
+
+/* 칸은 kui 기준 앱의 section과 같은 블록 상자 — 줄 안 부품(단추 · 단축키 · 배지)은 제 폭, 블록 부품은 칸 폭(늘이지 않음) */
+.g-role {
+  display: block;
+  inline-size: calc(var(--g-w) * var(--kui-space-1) / 4);
+}
+
+/* 창 보기(?ov=) — 화면 하나를 채운 틀 하나(창 자리 · 폭 규칙은 시안 화면과 같음) */
+#gallery[data-ov] {
+  padding: 0;
+}
+
+.g-ovf {
+  min-block-size: 100dvh;
+}

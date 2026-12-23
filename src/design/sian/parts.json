@@ -6,7 +6,11 @@
     "absent": "이 화면에 없는 상태입니다 — 명세:",
     "long": "넘침 — 20자 라벨 · 2,000자 메시지 · 대화 1,000건 · 9,999,999원 · 긴 상품 이름 · 긴 쇼핑몰 이름(공통 디자인 규칙 6)",
     "part": "부품",
-    "icon": "아이콘"
+    "icon": "아이콘",
+    "gallery": "부품 대조 — 시안 부품을 역할마다 kriedombu-ui 짝과 같은 폭 · 같은 글로",
+    "ovMissing": "창 보기 자료 없음",
+    "unknown": "모르는 꼴",
+    "noIcon": "아이콘 없음"
   },
   "sian": {
     "a": {
@@ -42,7 +46,8 @@
     "retry": "다시 시도",
     "login": "세션이 끝났습니다. 다시 로그인해 주십시오.",
     "launcher": "상담 창 열기",
-    "toLogin": "로그인으로"
+    "toLogin": "로그인으로",
+    "close": "닫기"
   },
   "shop": [
     {
@@ -2585,31 +2590,19 @@
       "when": ["성공 + 경고"]
     },
     "종류 고르기": {
-      "k": "stack",
-      "v": "tight",
+      "k": "radios",
+      "label": "종류",
+      "v": "row",
       "items": [
         {
-          "k": "text",
-          "strong": true,
-          "size": "x",
-          "t": "종류"
+          "t": "교환"
         },
         {
-          "k": "radios",
-          "label": "종류",
-          "v": "row",
-          "items": [
-            {
-              "t": "교환"
-            },
-            {
-              "t": "반품",
-              "sel": true
-            },
-            {
-              "t": "환불"
-            }
-          ]
+          "t": "반품",
+          "sel": true
+        },
+        {
+          "t": "환불"
         }
       ]
     },
@@ -2648,31 +2641,19 @@
       }
     },
     "배송비 청구 고르기": {
-      "k": "stack",
-      "v": "tight",
+      "k": "radios",
+      "label": "반품 배송비",
+      "v": "row",
       "items": [
         {
-          "k": "text",
-          "strong": true,
-          "size": "x",
-          "t": "반품 배송비"
+          "t": "손님에게 청구"
         },
         {
-          "k": "radios",
-          "label": "반품 배송비",
-          "v": "row",
-          "items": [
-            {
-              "t": "손님에게 청구"
-            },
-            {
-              "t": "환불금에서 차감",
-              "sel": true
-            },
-            {
-              "t": "받지 않음 (0원)"
-            }
-          ]
+          "t": "환불금에서 차감",
+          "sel": true
+        },
+        {
+          "t": "받지 않음 (0원)"
         }
       ]
     },
@@ -3830,28 +3811,16 @@
       }
     },
     "보상 종류": {
-      "k": "stack",
-      "v": "tight",
+      "k": "radios",
+      "label": "보상 종류",
+      "v": "row",
       "items": [
         {
-          "k": "text",
-          "strong": true,
-          "size": "x",
-          "t": "보상 종류"
+          "t": "적립금",
+          "sel": true
         },
         {
-          "k": "radios",
-          "label": "보상 종류",
-          "v": "row",
-          "items": [
-            {
-              "t": "적립금",
-              "sel": true
-            },
-            {
-              "t": "쿠폰"
-            }
-          ]
+          "t": "쿠폰"
         }
       ],
       "when": ["데모 상태"]
@@ -16530,7 +16499,8 @@
               "t": "게시판",
               "d": "게시판 글"
             }
-          ]
+          ],
+          "hideLabel": true
         }
       ]
     },
@@ -16567,7 +16537,8 @@
               "t": "전이 표 밖",
               "d": "전이 표에 없는 상태 바꾸기를 보냅니다."
             }
-          ]
+          ],
+          "hideLabel": true
         }
       ]
     },
@@ -17421,7 +17392,9 @@
               "t": "절대 안 됩니다",
               "x": "절대 안 됩니다 지우기"
             }
-          ]
+          ],
+          "label": "적용된 필터",
+          "clear": "필터 초기화"
         },
         {
           "k": "row",
@@ -17468,7 +17441,9 @@
                 "t": "절대 안 됩니다",
                 "x": "절대 안 됩니다 지우기"
               }
-            ]
+            ],
+            "label": "적용된 필터",
+            "clear": "필터 초기화"
           }
         ]
       },
@@ -17528,7 +17503,9 @@
                   "t": "절대 안 됩니다",
                   "x": "절대 안 됩니다 지우기"
                 }
-              ]
+              ],
+              "label": "적용된 필터",
+              "clear": "필터 초기화"
             },
             {
               "k": "field",
@@ -17559,7 +17536,9 @@
               "t": "보상",
               "x": "보상 지우기"
             }
-          ]
+          ],
+          "label": "적용된 필터",
+          "clear": "필터 초기화"
         },
         {
           "k": "row",
@@ -18295,7 +18274,19 @@
             "25": "danger",
             "31": "danger"
           },
-          "today": 24
+          "today": 24,
+          "tools": [
+            {
+              "k": "icon",
+              "i": "chevron-left",
+              "t": "이전 달"
+            },
+            {
+              "k": "icon",
+              "i": "chevron-right",
+              "t": "다음 달"
+            }
+          ]
         },
         {
           "k": "chips",
@@ -18312,7 +18303,9 @@
               "t": "12월 31일 · 연말 휴무",
               "x": "지우기"
             }
-          ]
+          ],
+          "label": "적용된 필터",
+          "clear": "필터 초기화"
         },
         {
           "k": "row",
@@ -18340,7 +18333,19 @@
               "lead": 2,
               "days": 31,
               "marks": {},
-              "today": 24
+              "today": 24,
+              "tools": [
+                {
+                  "k": "icon",
+                  "i": "chevron-left",
+                  "t": "이전 달"
+                },
+                {
+                  "k": "icon",
+                  "i": "chevron-right",
+                  "t": "다음 달"
+                }
+              ]
             },
             {
               "k": "text",
@@ -18391,7 +18396,8 @@
               "t": "적게 맡은 쪽",
               "d": "처리 중인 문의가 가장 적은 상담원에게 맡깁니다."
             }
-          ]
+          ],
+          "hideLabel": true
         }
       ]
     },
@@ -18693,7 +18699,8 @@
               "t": "검수",
               "d": "검수를 마치면 환불합니다."
             }
-          ]
+          ],
+          "hideLabel": true
         }
       ]
     },
@@ -18717,19 +18724,12 @@
       "k": "stack",
       "title": "1. 스크립트 한 줄 붙이기",
       "sub": "쇼핑몰 모든 페이지의 </body> 바로 앞에 붙입니다.",
-      "tools": [
-        {
-          "k": "button",
-          "v": "secondary",
-          "t": "복사",
-          "i": "copy",
-          "sz": "sm"
-        }
-      ],
       "items": [
         {
           "k": "code",
-          "t": "<script src=\"https://inbox.example/embed.js\" data-widget=\"w-7f3a9c\" async></script>"
+          "t": "<script src=\"https://inbox.example/embed.js\" data-widget=\"w-7f3a9c\" async></script>",
+          "lang": "html",
+          "copy": "복사"
         }
       ]
     },
@@ -18828,7 +18828,9 @@
       "items": [
         {
           "k": "code",
-          "t": "widgetFrame.contentWindow.postMessage(\n  { v: 1, type: \"scs:open\" },\n  \"https://inbox.example\"\n)"
+          "t": "widgetFrame.contentWindow.postMessage(\n  { v: 1, type: \"scs:open\" },\n  \"https://inbox.example\"\n)",
+          "lang": "js",
+          "copy": "복사"
         },
         {
           "k": "toggle",
@@ -18866,7 +18868,9 @@
               "t": "http://localhost:4312",
               "x": "http://localhost:4312 지우기"
             }
-          ]
+          ],
+          "label": "적용된 필터",
+          "clear": "필터 초기화"
         },
         {
           "k": "row",
@@ -18901,7 +18905,9 @@
                   "t": "http://localhost:4312",
                   "x": "http://localhost:4312 지우기"
                 }
-              ]
+              ],
+              "label": "적용된 필터",
+              "clear": "필터 초기화"
             },
             {
               "k": "row",
@@ -18937,7 +18943,9 @@
                   "t": "http://localhost:4312",
                   "x": "http://localhost:4312 지우기"
                 }
-              ]
+              ],
+              "label": "적용된 필터",
+              "clear": "필터 초기화"
             },
             {
               "k": "row",
@@ -19003,7 +19011,8 @@
               "k": "seg",
               "label": "보임 · 숨김",
               "items": ["보임", "숨김"],
-              "sel": 1
+              "sel": 1,
+              "hideLabel": true
             },
             {
               "k": "icon",
@@ -19024,7 +19033,8 @@
               "k": "seg",
               "label": "보임 · 숨김",
               "items": ["보임", "숨김"],
-              "sel": 1
+              "sel": 1,
+              "hideLabel": true
             },
             {
               "k": "icon",
@@ -19045,7 +19055,8 @@
               "k": "seg",
               "label": "보임 · 숨김",
               "items": ["보임", "숨김"],
-              "sel": 0
+              "sel": 0,
+              "hideLabel": true
             },
             {
               "k": "icon",
@@ -19127,7 +19138,9 @@
       "items": [
         {
           "k": "code",
-          "t": "<script src=\"https://inbox.example/embed.js\"\n  data-widget=\"w-7f3a9c\"\n  data-member=\"M-1042\"\n  data-member-sig=\"<쇼핑몰 서버가 만든 HMAC 서명>\"\n  async></script>"
+          "t": "<script src=\"https://inbox.example/embed.js\"\n  data-widget=\"w-7f3a9c\"\n  data-member=\"M-1042\"\n  data-member-sig=\"<쇼핑몰 서버가 만든 HMAC 서명>\"\n  async></script>",
+          "lang": "html",
+          "copy": "복사"
         },
         {
           "k": "text",
@@ -23238,40 +23251,16 @@
           "k": "row",
           "items": [
             {
-              "k": "stack",
-              "v": "tight",
-              "items": [
-                {
-                  "k": "text",
-                  "tone": "muted",
-                  "size": "x",
-                  "t": "위치"
-                },
-                {
-                  "k": "seg",
-                  "label": "위치",
-                  "items": ["왼쪽 아래", "오른쪽 아래"],
-                  "sel": 1
-                }
-              ]
+              "k": "seg",
+              "label": "위치",
+              "items": ["왼쪽 아래", "오른쪽 아래"],
+              "sel": 1
             },
             {
-              "k": "stack",
-              "v": "tight",
-              "items": [
-                {
-                  "k": "text",
-                  "tone": "muted",
-                  "size": "x",
-                  "t": "단추 크기"
-                },
-                {
-                  "k": "seg",
-                  "label": "단추 크기",
-                  "items": ["작게", "보통", "크게"],
-                  "sel": 1
-                }
-              ]
+              "k": "seg",
+              "label": "단추 크기",
+              "items": ["작게", "보통", "크게"],
+              "sel": 1
             }
           ]
         }
@@ -23325,7 +23314,8 @@
               "i": "monitor"
             }
           ],
-          "sel": 2
+          "sel": 2,
+          "hideLabel": true
         }
       ]
     },
@@ -23390,7 +23380,8 @@
           "i": "smartphone"
         }
       ],
-      "sel": 0
+      "sel": 0,
+      "hideLabel": true
     },
     "SC-18/미리보기": {
       "k": "card",

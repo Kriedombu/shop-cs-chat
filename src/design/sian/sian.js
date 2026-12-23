@@ -4,7 +4,15 @@
 // 주소: sian.html?id=SC-3&s=a&state=로딩&theme=dark&mark=1 — 찍기 도구는 window.sianRender(같은 칸)로 다시 그린다(새로 불러오지 않음)
 
 import { layout } from "../lib/layout.js"
-import { el, icon, part, setIcons } from "./parts.js"
+import {
+  el,
+  icon,
+  part,
+  setIcons,
+  tableOf,
+  toastWin,
+  winSlot,
+} from "./parts.js"
 
 /** @typedef {import("../lib/layout.js").Region} Region @typedef {import("../lib/layout.js").Overlay} Overlay
  * @typedef {import("../lib/layout.js").Screen} Screen @typedef {import("../lib/layout.js").Shell} Shell
@@ -251,42 +259,12 @@ function table(cols, ctx) {
     wrap.append(part({ k: "empty", t: q[0] ?? D.parts.copy.empty, d: q[1] }))
     return wrap
   }
-  const t = el("table", "s-table")
-  const thead = el("thead")
-  const tr = el("tr")
-  cols.forEach((c, j) => {
-    // 칸 이름은 글 또는 부품(예: 모두 고르기 체크)
-    const h = specs[j].h ?? c.n
-    const th = el("th", "", typeof h === "object" ? undefined : h)
-    if (h && typeof h === "object") th.append(part(h))
-    th.setAttribute("scope", "col")
-    if (specs[j].num) th.dataset.num = ""
-    if (specs[j].narrow) th.dataset.narrow = ""
-    tr.append(th)
-  })
-  thead.append(tr)
-  const tbody = el("tbody")
-  const n = Math.max(...specs.map((p) => (p.v ?? []).length))
-  // 고른 줄 — 열 부품의 sel(줄 번호)이 있을 때만
-  const sel = specs.find((p) => typeof p.sel === "number")?.sel
-  for (let i = 0; i < n; i++) {
-    const r = el("tr")
-    if (i === sel) r.setAttribute("aria-current", "true")
-    cols.forEach((c, j) => {
-      const td = el("td")
-      // 머리가 부품(모두 고르기 칸)이면 쌓은 카드의 칸 이름은 비움 — 글이 아님
-      const h = specs[j].h
-      td.dataset.h = h && typeof h === "object" ? "" : (h ?? c.n)
-      if (specs[j].num) td.dataset.num = ""
-      const v = specs[j].v?.[i]
-      if (v && typeof v === "object") td.append(part(v))
-      else td.textContent = v ?? ""
-      r.append(td)
-    })
-    tbody.append(r)
-  }
-  t.append(thead, tbody)
-  wrap.append(t)
+  wrap.append(
+    tableOf(
+      specs,
+      cols.map((c) => c.n),
+    ),
+  )
   return wrap
 }
 
@@ -483,34 +461,7 @@ function overlay(o, ctx, ok) {
   if (ok && ctx.focus === "overlay")
     win.append(part({ k: "banner", tone: "success", t: ok }))
   regions(o.regions, inner, win)
-  // kriedombu-ui 창 슬롯 이름 — 창 · 서랍은 서피스 아닌 겉(「창 › 경고」만 허용 — KUI_OVERLAYS) · 말풍선 · 명령 메뉴 · 알림은 서피스가 아닌 kui 슬롯(popover · toast)
-  const slot = /** @type {Record<string, string>} */ ({
-    drawer: "drawer",
-    sheet: "bottom-sheet",
-    popover: "popover",
-    palette: "popover",
-    toast: "toast",
-  })[o.kind]
-  if (slot) win.dataset.slot = slot
-  else if (o.kind === "dialog")
-    win.dataset.slot = win.querySelector(
-      ".s-field, .s-fields, .s-radios, .s-check",
-    )
-      ? "form-dialog"
-      : "confirm-dialog"
-  wrap.append(win)
-  return wrap
-}
-
-/** 성공 알림 창(아래) @param {string} t */
-function toast(t) {
-  const wrap = el("div", "w-ov")
-  wrap.dataset.kind = "toast"
-  const win = el("section", "w-win s-win s-toast")
-  win.setAttribute("role", "status")
-  win.setAttribute("aria-label", t)
-  win.dataset.slot = "toast"
-  win.append(icon("circle-check"), el("p", "", t))
+  winSlot(o.kind, win)
   wrap.append(win)
   return wrap
 }
@@ -679,7 +630,8 @@ function frameOf(s, ctx, errors, notice) {
   }
   const flat = lay.frame === "widget" || lay.frame === "mobile"
   if (s.overlay) (flat ? body : frame).append(overlay(s.overlay, ctx, ok))
-  else if (ok) (flat ? body : frame).append(toast(ok))
+  else if (ok)
+    (flat ? body : frame).append(toastWin(ok, undefined, D.parts.copy.close))
   if (s.overlay?.from) {
     const name = s.overlay.from
     const hit = [...frame.querySelectorAll("[data-n]")].find(
