@@ -257,9 +257,31 @@ async function main() {
   const moreNames = new Set(
     (parts.groups ?? []).map((/** @type {any} */ g) => g.more).filter(Boolean),
   )
-  for (const g of parts.groups ?? [])
+  for (const g of parts.groups ?? []) {
     for (const n of [...g.regions, ...(g.more ? [g.more] : [])])
       if (!allNames.has(n)) problems.push(`묶음 줄에 없는 영역 ${n}`)
+    // 첫 줄을 고른 줄로 그리는 화면(사슬) — 없는 화면 ID면 늘 고르지 않음이 되어 조용히 틀림
+    if (
+      g.cur !== undefined &&
+      !data.screens.some((/** @type {any} */ s) => s.id === g.cur)
+    )
+      problems.push(`묶음 줄 cur에 없는 화면 ID ${g.cur}`)
+  }
+  // 지금 구역 표 — 화면 ID · 메뉴 이름 · 항목 이름이 실제로 있어야 함(틀리면 조용히 늘 기본 구역)
+  const here = parts.here ?? { menus: [], screens: {} }
+  const hereItems = new Set(
+    here.menus.flatMap((/** @type {string} */ m) =>
+      (parts.parts[m]?.items ?? []).map((/** @type {any} */ it) => it.t),
+    ),
+  )
+  for (const m of here.menus)
+    if (!parts.parts[m]) problems.push(`지금 구역 표에 없는 메뉴 ${m}`)
+  for (const [id, t] of Object.entries(here.screens)) {
+    if (!data.screens.some((/** @type {any} */ s) => s.id === id))
+      problems.push(`지금 구역 표에 없는 화면 ID ${id}`)
+    if (!hereItems.has(t))
+      problems.push(`지금 구역 표에 없는 항목 ${id} → ${t}`)
+  }
   for (const key of Object.keys(parts.parts)) {
     const at = key.indexOf("/")
     if (

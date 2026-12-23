@@ -129,12 +129,37 @@ html[data-mark] [data-mark] {
   flex: 1 1 var(--s-cell);
 }
 
+/* 판(카드 · 차트 · 표 …)끼리 나란하면 위 끝 · 높이를 맞춘다 */
+.s-row
+  > :is(
+    .s-card,
+    .s-kv,
+    .s-listw,
+    .s-chart,
+    .s-tablew,
+    .s-tlw,
+    .s-prod,
+    .s-cal,
+    .s-empty
+  ) {
+  align-self: stretch;
+}
+
 .s-row > .s-field {
   flex: 1 1 calc(var(--s-cell) / 1.5);
 }
 
 .s-row > .s-field[data-type="search"] {
   flex: 2 1 calc(var(--s-cell) / 1.5);
+}
+
+.s-row > .s-field[data-type="select"] {
+  flex-basis: calc(var(--s-cell) / 2);
+}
+
+/* 부품 가로 줄 안 입력 칸(요일별 시간 등) — 좁은 폭에서 한 줄씩 꺾이지 않게 늘고 줄어듦 */
+.s-hrow > .s-field {
+  flex: 1 1 calc(var(--kui-space-9) * 1.5);
 }
 
 /* 쪽 머리 줄 — 제목은 왼쪽에서 늘어남 · 동작은 오른쪽 */
@@ -155,6 +180,21 @@ html[data-mark] [data-mark] {
   justify-content: space-between;
 }
 
+/* 양 끝 줄이 꺾여도 끝 부품(보내기 등)은 오른쪽 */
+.s-row[data-v="between"] > :last-child:not(:first-child),
+.s-hrow[data-v="between"] > :last-child:not(:first-child) {
+  margin-inline-start: auto;
+}
+
+/* 제목 옆 배지(모의 표시 등)는 제목에 붙고 · 나머지 동작이 오른쪽으로 */
+:is(.s-row, .s-hrow) > :is(.s-title, .s-titlew):has(+ .s-badge) {
+  flex: 0 1 auto;
+}
+
+:is(.s-row, .s-hrow) > :is(.s-title, .s-titlew) + .s-badge {
+  margin-inline-end: auto;
+}
+
 .s-row[data-v="fill"] > *,
 .s-hrow[data-v="fill"] > * {
   flex: 1 1 0;
@@ -169,6 +209,11 @@ html[data-mark] [data-mark] {
 
 .s-stack[data-v="tight"] {
   gap: var(--kui-space-1);
+}
+
+/* 쌓기 안 단추 · 배지 · 링크는 제 폭(열 폭 전체로 늘지 않음) */
+.s-stack > :is(.s-btn, .s-btns, .s-badge, .s-link, .s-ibtn) {
+  align-self: flex-start;
 }
 
 /* ───── 글 ───── */
@@ -379,6 +424,12 @@ strong.s-text {
   color: var(--foreground);
 }
 
+.s-ibtn[data-v="primary"] {
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--action-foreground);
+}
+
 .s-ibtn[aria-pressed="true"] {
   background: var(--sel);
   color: var(--foreground);
@@ -420,6 +471,12 @@ strong.s-text {
   border-start-start-radius: 0;
   border-end-start-radius: 0;
   border-inline-start: thin solid var(--action-foreground);
+}
+
+/* 보조(테두리) 단추를 붙이면 나눔 선은 테두리 색 — 흰 선은 채움 단추에서만 보임 */
+.s-btns[data-v="attached"]
+  > .s-btn:not([data-v="primary"], [data-v="danger"]):last-child {
+  border-inline-start-color: var(--border);
 }
 
 .s-spin {
@@ -464,6 +521,32 @@ strong.s-text {
   white-space: nowrap;
 }
 
+/* 채움 배지(solid) — 톤마다 채움 색 */
+.s-badge[data-v="solid"] {
+  background: var(--inverse);
+  color: var(--inverse-foreground);
+}
+
+.s-badge[data-v="solid"][data-tone="success"] {
+  background: var(--success);
+  color: var(--success-foreground);
+}
+
+.s-badge[data-v="solid"][data-tone="warning"] {
+  background: var(--warning);
+  color: var(--warning-foreground);
+}
+
+.s-badge[data-v="solid"][data-tone="danger"] {
+  background: var(--danger-fill);
+  color: var(--danger-fill-foreground);
+}
+
+.s-badge[data-v="solid"]:is([data-tone="info"], [data-tone="accent"]) {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
 .s-badge > span {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -501,7 +584,7 @@ strong.s-text {
 
 .s-badge[data-v="outline"] {
   background: transparent;
-  box-shadow: inset 0 0 0 thin var(--border);
+  box-shadow: inset 0 0 0 calc(var(--kui-space-1) / 4) var(--border);
 }
 
 .s-bdot,
@@ -670,7 +753,7 @@ strong.s-text {
   position: absolute;
   inset-block-end: 0;
   inset-inline-end: 0;
-  box-shadow: 0 0 0 medium var(--surface);
+  box-shadow: 0 0 0 calc(var(--kui-space-1) * 3 / 4) var(--surface);
 }
 
 .s-pres[data-st="online"] {
@@ -687,7 +770,7 @@ strong.s-text {
 }
 
 .s-avs > .s-av {
-  box-shadow: 0 0 0 medium var(--surface);
+  box-shadow: 0 0 0 calc(var(--kui-space-1) * 3 / 4) var(--surface);
 }
 
 .s-avs > .s-av + .s-av {
@@ -788,6 +871,11 @@ strong.s-text {
   flex-wrap: wrap;
   gap: var(--kui-space-2);
   align-self: center;
+}
+
+/* 제목 줄 끝 단추 덩이 — 남은 폭 오른쪽 끝 */
+.s-row > .s-ba[data-v="end"] {
+  margin-inline-start: auto;
 }
 
 .s-busyline {
@@ -986,10 +1074,15 @@ strong.s-text {
   );
 }
 
+.s-radios[data-v="card"][data-dir="col"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .s-radios[data-v="card"] .s-radio {
   padding: var(--kui-space-3);
   border: thin solid var(--border);
-  border-radius: var(--kui-c-r);
+  /* 카드 라디오는 kui ChoiceCard(서피스)와 같은 카드 모서리 */
+  border-radius: var(--kui-card-r);
 }
 
 .s-radios[data-v="card"] .s-radio:has(input:checked) {
@@ -1015,6 +1108,8 @@ strong.s-text {
 /* 나눔 단추 */
 .s-seg {
   display: inline-flex;
+  /* 열(flex 세로) 안에서도 단추 폭만 — 늘어나 빈 바탕이 열 끝까지 가지 않게 */
+  align-self: flex-start;
   max-inline-size: 100%;
   padding: calc(var(--kui-space-1) / 2);
   border-radius: var(--kui-c-r);
@@ -1042,13 +1137,23 @@ strong.s-text {
 }
 
 /* 탭 */
+/* 넘치면 줄 안에서 가로로 넘김(kui 탭 목록과 같음 — 둘째 줄로 꺾지 않음) */
 .s-tabs {
   display: flex;
   gap: var(--kui-space-4);
   border-block-end: thin solid var(--separator);
-  overflow: hidden;
-  flex-wrap: wrap;
-  row-gap: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  /* 탭 글 폭이 열 폭을 밀어 넓히지 않게(kui Panel 루트처럼 너비를 바깥에서 받음) */
+  contain: inline-size;
+}
+
+.s-tabs > * {
+  flex: none;
+}
+
+.s-row > .s-tabs {
+  flex: 1 1 auto;
 }
 
 .s-tab {
@@ -1215,6 +1320,8 @@ strong.s-text {
     position: absolute;
     inline-size: calc(var(--kui-space-1) / 4);
     block-size: calc(var(--kui-space-1) / 4);
+    margin: 0;
+    padding: 0;
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
@@ -1257,6 +1364,7 @@ strong.s-text {
 }
 
 .s-cht {
+  flex: 1 1 0;
   min-inline-size: 0;
 }
 
@@ -1271,6 +1379,7 @@ strong.s-text {
 }
 
 .s-tools {
+  flex: none;
   display: flex;
   align-items: center;
   gap: var(--kui-space-1);
@@ -1291,9 +1400,8 @@ strong.s-text {
 
 .s-kv dl {
   display: grid;
-  grid-template-columns:
-    minmax(calc(var(--kui-space-9) + var(--kui-space-4)), auto)
-    minmax(0, 1fr);
+  /* 값 열이 최소 60% · 키 열은 내용 폭까지 — 좁은 옆 패널에서 값(번호 · 메일)이 중간에서 꺾이지 않게 */
+  grid-template-columns: minmax(min-content, max-content) minmax(60%, 1fr);
   column-gap: var(--kui-space-3);
   row-gap: var(--kui-space-1);
   margin: 0;
@@ -1317,6 +1425,21 @@ strong.s-text {
 
 .s-kv[data-v="stack"] dl {
   grid-template-columns: minmax(0, 1fr);
+}
+
+/* 키-값 판이 좁으면(옆 패널 · 360) 키를 값 위에 쌓음 — 긴 메일 · 번호가 중간에서 꺾이지 않게 */
+.s-kv {
+  container: sianKv / inline-size;
+}
+
+@container sianKv (max-width: 240px) {
+  .s-kv dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .s-kv dd {
+    margin-block-end: var(--kui-space-1);
+  }
 }
 
 .s-kv[data-v="stack"] dd {
@@ -1467,7 +1590,7 @@ strong.s-text {
 
 .s-item[aria-current="true"] {
   background: var(--sel);
-  box-shadow: inset medium 0 0 var(--accent);
+  box-shadow: inset calc(var(--kui-space-1) * 3 / 4) 0 0 var(--accent);
 }
 
 .s-item > .s-row {
@@ -1480,7 +1603,12 @@ strong.s-text {
   flex: 1 1 auto;
 }
 
+/* 줄이 좁으면 담당자(가운데 글)가 먼저 줄고 · 이름은 그다음 · 시각(끝 글)은 줄지 않음 */
 .s-item > .s-row > .s-text:not(:first-of-type) {
+  flex: 0 1000 auto;
+}
+
+.s-item > .s-row > .s-text:last-of-type:not(:first-of-type) {
   flex: none;
 }
 
@@ -1521,6 +1649,16 @@ strong.s-text {
   box-shadow: none;
 }
 
+/* 창 안에서는 B도 카드로 감싸지 않는다 — kui 창 안 서피스는 경고(alert)뿐(NESTING_ALLOWED) */
+[data-sian="b"] .s-win .s-item {
+  padding-inline: 0;
+  border: none;
+  border-block-end: thin solid var(--border);
+  border-radius: 0;
+  margin-block-end: 0;
+  background: none;
+}
+
 [data-sian="c"] .s-item {
   padding-block: var(--kui-space-2);
 }
@@ -1556,13 +1694,27 @@ strong.s-text {
   max-inline-size: calc(var(--s-cell) * 1.2);
   overflow: hidden;
   text-overflow: ellipsis;
+  /* 한글을 글자마다 꺾지 않음 — 띄어쓰기에서만(칸이 모자라면 표가 가로로 스크롤) */
+  word-break: keep-all;
+  /* 바깥에서 물려받은 anywhere는 최소 폭을 글자 하나로 줄여 칸이 쪼그라듦 — break-word는 최소 폭을 낱말로 둠 */
+  overflow-wrap: break-word;
 }
 
 .s-table [data-num] {
   text-align: end;
+  white-space: nowrap;
 }
 
-.s-table tbody tr:first-child {
+/* 번호 링크 · 시각 · 배지는 칸 안에서 꺾지 않음(하이픈 · 띄어쓰기에서 끊기지 않게) */
+.s-table td :is(.s-link, time, .s-badge) {
+  white-space: nowrap;
+}
+
+.s-tablew {
+  overflow-x: auto;
+}
+
+.s-table tbody tr[aria-current="true"] {
   background: var(--sel);
 }
 
@@ -1579,6 +1731,8 @@ strong.s-text {
     position: absolute;
     inline-size: calc(var(--kui-space-1) / 4);
     block-size: calc(var(--kui-space-1) / 4);
+    margin: 0;
+    padding: 0;
     overflow: hidden;
     clip-path: inset(50%);
   }
@@ -1650,7 +1804,8 @@ strong.s-text {
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-wrap: wrap;
+  /* 꺾여도 아이콘은 글 첫 줄 옆(아이콘만 한 줄을 차지하지 않음) */
+  flex-wrap: nowrap;
   gap: var(--kui-space-1);
   margin: 0;
   color: var(--muted);
@@ -1729,27 +1884,31 @@ strong.s-text {
 }
 
 /* A — 양쪽 가름 말풍선: 손님 = 채움 없는 글 + 얼굴 왼쪽 · 상담원 = 옅은 채움 오른쪽 */
-[data-sian="a"] .s-msg {
+[data-sian="a"] .s-msgs:not([data-v="widget"]) > .s-msg {
   max-inline-size: min(85%, var(--kui-text-max));
 }
 
 [data-sian="a"]
-  .s-msg:is([data-who="agent"], [data-who="bot"], [data-who="ai"]) {
+  .s-msgs:not([data-v="widget"])
+  > .s-msg:is([data-who="agent"], [data-who="bot"], [data-who="ai"]) {
   align-self: flex-end;
   flex-direction: row-reverse;
 }
 
 [data-sian="a"]
-  .s-msg:is([data-who="agent"], [data-who="bot"], [data-who="ai"])
+  .s-msgs:not([data-v="widget"])
+  > .s-msg:is([data-who="agent"], [data-who="bot"], [data-who="ai"])
   .s-mm,
 [data-sian="a"]
-  .s-msg:is([data-who="agent"], [data-who="bot"], [data-who="ai"])
+  .s-msgs:not([data-v="widget"])
+  > .s-msg:is([data-who="agent"], [data-who="bot"], [data-who="ai"])
   .s-mf {
   justify-content: flex-end;
 }
 
 [data-sian="a"]
-  .s-msg:is([data-who="agent"], [data-who="bot"], [data-who="ai"])
+  .s-msgs:not([data-v="widget"])
+  > .s-msg:is([data-who="agent"], [data-who="bot"], [data-who="ai"])
   .s-bub {
   padding: var(--kui-space-2) var(--kui-space-3);
   border-radius: var(--kui-card-r);
@@ -1757,7 +1916,8 @@ strong.s-text {
 }
 
 [data-sian="a"]
-  .s-msg:is([data-who="agent"], [data-who="ai"], [data-who="bot"])
+  .s-msgs:not([data-v="widget"])
+  > .s-msg:is([data-who="agent"], [data-who="ai"], [data-who="bot"])
   > .s-av {
   display: none;
 }
@@ -1826,35 +1986,37 @@ strong.s-text {
   background: transparent;
 }
 
-/* 위젯 안 메시지 — 셋 모두 말풍선(손님이 보는 쪽 · 위젯 꼴은 시안마다 머리 · 첫 화면이 다름) */
-.w-frame[data-frame="widget"] .s-msg {
+/* 손님이 보는 쪽 메시지(위젯 틀 안 · 미리보기 · 시험 칸 — data-v="widget") — 셋 모두 말풍선 · 손님 오른쪽 */
+.s-msgs[data-v="widget"] > .s-msg {
   max-inline-size: 85%;
   padding: 0;
   border: 0;
   background: transparent;
 }
 
-.w-frame[data-frame="widget"] .s-msg:is([data-who="guest"]) {
+.s-msgs[data-v="widget"] > .s-msg:is([data-who="guest"]) {
   align-self: flex-end;
   flex-direction: row-reverse;
 }
 
-.w-frame[data-frame="widget"] .s-msg[data-who="guest"] > .s-av {
+.s-msgs[data-v="widget"] > .s-msg[data-who="guest"] > .s-av {
   display: none;
 }
 
-.w-frame[data-frame="widget"] .s-msg .s-bub {
+.s-msgs[data-v="widget"] > .s-msg .s-bub {
   padding: var(--kui-space-2) var(--kui-space-3);
   border-radius: var(--kui-card-r);
   background: var(--surface-secondary);
 }
 
-.w-frame[data-frame="widget"] .s-msg[data-who="guest"] .s-bub {
+.s-msgs[data-v="widget"] > .s-msg[data-who="guest"] .s-bub {
   background: var(--action);
   color: var(--action-foreground);
+  /* 진한 말풍선 안 흐린 글(파일 이름 · 크기 등)도 읽히게 */
+  --muted: var(--action-foreground);
 }
 
-.w-frame[data-frame="widget"] .s-msg[data-who="guest"] :is(.s-mm, .s-mf) {
+.s-msgs[data-v="widget"] > .s-msg[data-who="guest"] :is(.s-mm, .s-mf) {
   justify-content: flex-end;
 }
 
@@ -1928,8 +2090,37 @@ strong.s-text {
   background: var(--accent);
 }
 
+.s-tl li[data-tone="info"] .s-tlm {
+  background: var(--info-soft);
+  color: var(--info-foreground);
+}
+
 .s-tlm .s-i {
   display: none;
+}
+
+/* 아이콘을 단 줄은 표지를 키워 아이콘을 보임 */
+.s-tlm:has(.s-i) {
+  inline-size: var(--kui-space-5);
+  block-size: var(--kui-space-5);
+  margin-block-start: 0;
+}
+
+.s-tlm:has(.s-i) .s-i {
+  display: block;
+  inline-size: var(--kui-space-3);
+  block-size: var(--kui-space-3);
+}
+
+.s-tl
+  li:is(
+    [data-tone="success"],
+    [data-tone="danger"],
+    [data-tone="warning"],
+    [data-tone="accent"]
+  )
+  .s-tlm:has(.s-i) {
+  color: var(--surface);
 }
 
 .s-tlb {
@@ -2084,15 +2275,24 @@ strong.s-text {
   background: var(--s-c3);
 }
 
-.s-chart[data-type="line"] .s-col i {
-  flex: none;
+.s-line {
+  display: block;
   inline-size: 100%;
-  border-radius: 0;
-  background: linear-gradient(
-    to bottom,
-    var(--s-c1) 0 var(--kui-space-1),
-    var(--accent-soft) var(--kui-space-1)
-  );
+  block-size: calc(var(--kui-space-9) * 2);
+  border-block-end: thin solid var(--separator);
+  overflow: visible;
+}
+
+.s-line polygon {
+  fill: var(--accent-soft);
+}
+
+.s-line polyline {
+  fill: none;
+  stroke: var(--s-c1);
+  stroke-width: calc(var(--kui-space-1) / 2);
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
 }
 
 .s-axis {
@@ -2117,11 +2317,18 @@ strong.s-text {
   font-weight: var(--kui-weight-title);
 }
 
+/* 가로 막대 — 줄마다 라벨 · 막대 · 값 칸을 같은 열에(subgrid) — 값 글 폭이 달라도 막대 시작 · 끝이 맞음 */
+.s-chart[data-type="hbars"] .s-plot {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr) max-content;
+  gap: var(--kui-space-1) var(--kui-space-2);
+}
+
 .s-hb {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: var(--kui-space-2);
   font-size: var(--kui-x);
 }
 
@@ -2214,6 +2421,11 @@ strong.s-text {
   text-align: center;
 }
 
+/* 판(카드 · 표 상자) 안의 빈 안내는 점선 상자 없이(kui EmptyState line 꼴 — 판 안 판이 되지 않게) */
+:is(.s-card, .s-tablew, .s-listw, .s-kv, .s-win) > .s-empty {
+  border: none;
+}
+
 .s-emi {
   display: grid;
   place-items: center;
@@ -2287,6 +2499,22 @@ strong.s-text {
   aspect-ratio: 4 / 3;
 }
 
+/* 상품 칸 안 배지는 제 폭 · 칸끼리 위 맞춤(배지 없는 칸이 가운데로 뜨지 않게) */
+.s-pb > :is(.s-badge, .s-btn) {
+  align-self: flex-start;
+}
+
+:is(.s-row, .s-hrow):has(> .s-prod[data-v="tile"]) {
+  align-items: flex-start;
+}
+
+/* 쪽 폭 대표 그림(쇼핑몰 첫 화면) */
+.s-img[data-v="hero"] {
+  inline-size: 100%;
+  aspect-ratio: 16 / 5;
+  border-radius: var(--kui-card-r);
+}
+
 .s-img[data-c="2"] {
   background: var(--placeholder-2);
   color: var(--placeholder-2-foreground);
@@ -2340,7 +2568,8 @@ strong.s-text {
   gap: var(--kui-space-2);
   padding: var(--kui-space-2);
   border: thin solid var(--border);
-  border-radius: var(--kui-c-r);
+  /* 파일 줄은 카드꼴 — 카드와 같은 모서리(kui 렌더 검사 「서피스 모서리 하나」) */
+  border-radius: var(--kui-card-r);
   min-inline-size: 0;
 }
 
@@ -2420,13 +2649,18 @@ strong.s-text {
   color: var(--danger-soft-foreground);
 }
 
+.s-cald[data-tone="warning"] {
+  background: var(--warning-soft);
+  color: var(--warning-soft-foreground);
+}
+
 .s-cald[data-tone="accent"] {
   background: var(--accent-soft);
   color: var(--accent-soft-foreground);
 }
 
 .s-cald[aria-current="date"] {
-  box-shadow: inset 0 0 0 thin var(--foreground);
+  box-shadow: inset 0 0 0 calc(var(--kui-space-1) / 4) var(--foreground);
 }
 
 /* 평가 · 이모지 */
@@ -2487,6 +2721,11 @@ strong.s-text {
 /* ───── 창 ───── */
 .s-win {
   box-shadow: var(--overlay-shadow);
+}
+
+/* 창 바닥 단추 줄은 오른쪽 끝(kui 창 바닥과 같음 · 주 단추가 맨 오른쪽) */
+.s-win > .s-row:last-child:has(> .s-btn) {
+  justify-content: flex-end;
 }
 
 .s-toast {
@@ -2557,6 +2796,35 @@ strong.s-text {
   align-content: start;
 }
 
+/* 위젯 창(768 이상) — 높이 상한 640(가정 A3) · 메시지 흐름은 제 칸에서 스크롤 · 메시지 아닌 긴 내용(셀프서비스 메뉴)은 열이 스크롤(잘라 내지 않음) */
+@media (min-width: 768px) {
+  .w-frame[data-frame="widget"]:not([data-closed]) .w-body {
+    max-block-size: calc(var(--kui-space-9) * 10);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .w-frame[data-frame="widget"]:not([data-closed]) .w-col {
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-block-size: 0;
+    overflow-y: auto;
+  }
+
+  /* 로딩 뼈대도 메시지 흐름 자리를 차지만 — 입력 줄이 창 밖으로 밀리지 않게(SC-8.13 로딩) */
+  .w-frame[data-frame="widget"]:not([data-closed]) .w-col > .s-skel {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow: hidden;
+  }
+
+  .w-frame[data-frame="widget"]:not([data-closed]) .w-col > .s-msgs {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+  }
+}
+
 .s-shop > .s-prod {
   min-inline-size: 0;
 }
@@ -2596,4 +2864,63 @@ strong.s-text {
 
 .s-glyph[data-tone="accent"] {
   color: var(--accent-soft-foreground);
+}
+
+/* 설정 양식(쪽 틀) — 칸은 한 열 최대 폭(판정 W7-9 · 표 · 목록은 그대로 열 폭) */
+.w-frame[data-frame="page"]
+  .w-col
+  > :is(.s-field, .s-fields, .s-radios, .s-toggle, .s-check, .s-seg) {
+  max-inline-size: var(--kui-form-max);
+}
+
+/* 여는 단추에 붙는 말풍선(인박스 · 쪽 틀) — 단추 시작(왼쪽)을 맞추고 오른쪽으로 넘치면 끝을 맞춤(와이어프레임은 늘 끝 맞춤 — 열 가운데 단추가 연 말풍선이 왼쪽 열을 덮었음 · SC-3.2) · 위젯은 와이어프레임대로 */
+@media (min-width: 768px) {
+  .w-frame:is([data-frame="inbox"], [data-frame="page"])
+    .w-ov[data-from][data-kind="popover"]:not([data-at])
+    .w-win {
+    inset-inline-start: anchor(start);
+    inset-inline-end: auto;
+    position-try-fallbacks: flip-inline;
+  }
+}
+
+/* 열 바로 안의 단추는 글 폭만(차단 · 새 글 n개 …) — 목록 끝 「더 보기」는 목록 폭 그대로 · 360은 와이어프레임대로 전체 폭 */
+@media (min-width: 768px) {
+  .w-col > .s-btn:not([data-n="더 보기"]) {
+    align-self: flex-start;
+    max-inline-size: 100%;
+  }
+}
+
+/* 쪽 · 포털 틀의 열은 쌓일 때도 열 폭 — 와이어프레임 768 규칙(inline-size auto + 가운데 맞춤 margin auto)은 열을 내용 폭으로 줄이는데,
+   시안 부품은 kui Panel처럼 크기 컨테이너(표 · 키-값)라 내용 폭이 0이 되어 열이 쪼그라듦(SC-19.2 옆 칸 0 · SC-4.9 표 열 좁음) */
+.w-frame:is([data-frame="page"], [data-frame="portal"])
+  .w-body
+  .w-col[data-key],
+.w-frame:is([data-frame="page"], [data-frame="portal"])[data-focus]
+  .w-body
+  .w-col[data-key] {
+  inline-size: 100%;
+  box-sizing: border-box;
+}
+
+/* 성공 알림은 화면(뷰포트) 아래 끝 — 와이어프레임처럼 본문 칸 끝에 두면 긴 쪽에서 첫 화면 밖으로 내려감(창 첫 화면 밖 · 성공 상태 29화면) */
+.w-frame > .w-ov[data-kind="toast"] {
+  position: fixed;
+  inset: auto 0 0 auto;
+  z-index: 4;
+}
+
+/* 360 — 전체 화면 위젯 · 모바일 셸도 알림은 화면 아래 끝(본문이 길면 첫 화면 밖으로 내려감 · SC-8.4 · 8.5 · 8.8 · 8.9 · SH-2 성공) */
+@media (max-width: 767px) {
+  .w-body > .w-ov[data-kind="toast"] {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 4;
+  }
+}
+
+/* 창이 뒤 화면보다 길면 틀을 창 끝까지(sian.js fitOverlay가 --s-ovh를 잼 · 1px = space-1 / 4) */
+.w-frame[style*="--s-ovh"] {
+  min-block-size: calc(var(--s-ovh) * var(--kui-space-1) / 4);
 }

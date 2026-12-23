@@ -19,10 +19,32 @@ export function setIcons(icons) {
 
 const SVG = "http://www.w3.org/2000/svg"
 
+// 카드가 아닌 부품(입력 칸 상자 · 배지 · 수 · 칩 · 달력 칸 · 단축키 · 그림 자리 · 첨부 파일 줄 — kui file-list 항목) — kriedombu-ui 부품처럼 역할 이름(data-slot)을 단다.
+// kui 렌더 검사는 슬롯 이름 없는 「모서리 + 여백 + 테두리」 요소를 손 카드로 세어 모서리 값 하나 · 판 안 판을 본다. 이 부품들은 kui에서도 카드가 아니다
+// (이름은 kui 서피스 슬롯과 겹치지 않게 sian- 앞붙이)
+const SLOTS = new Set([
+  "s-control",
+  "s-badge",
+  "s-count",
+  "s-chip",
+  "s-cald",
+  "s-kbd",
+  "s-img",
+  "s-file",
+])
+
+// kriedombu-ui 역할과 같은 부품은 그 슬롯 이름을 그대로 단다 — 렌더 검사의 「창 › 경고」 허용(NESTING_ALLOWED)이 우리 부품에도 걸리게
+const KUI_SLOTS = /** @type {Record<string, string>} */ ({
+  "s-banner": "alert",
+})
+
 /** @param {string} tag @param {string} [cls] @param {string | number} [text] @returns {HTMLElement} */
 export function el(tag, cls, text) {
   const e = document.createElement(tag)
   if (cls) e.className = cls
+  const first = cls?.split(" ")[0]
+  if (first && SLOTS.has(first)) e.dataset.slot = `sian-${first.slice(2)}`
+  else if (first && KUI_SLOTS[first]) e.dataset.slot = KUI_SLOTS[first]
   if (text !== undefined && text !== null) e.textContent = String(text)
   return e
 }
@@ -220,6 +242,7 @@ function radios(p) {
   wrap.setAttribute("role", "radiogroup")
   if (p.label) wrap.setAttribute("aria-label", p.label)
   wrap.dataset.v = p.v ?? "list"
+  if (p.dir) wrap.dataset.dir = p.dir
   for (const it of p.items ?? []) {
     const lab = el("label", "s-radio")
     const box = /** @type {HTMLInputElement} */ (el("input"))
@@ -446,6 +469,8 @@ function list(p) {
 function messages(p) {
   const wrap = el("div", "s-msgs")
   wrap.setAttribute("role", "log")
+  // widget — 손님이 보는 쪽(위젯 · 미리보기 · 시험 칸): 셋 모두 말풍선 · 손님 오른쪽(위젯 틀 안은 sian.js가 저절로 닮)
+  if (p.v) wrap.dataset.v = p.v
   if (p.label) wrap.setAttribute("aria-label", p.label)
   for (const m of p.items ?? []) {
     if (m.who === "day") {
@@ -584,6 +609,28 @@ function chart(p) {
       r.append(bar, el("span", "s-hbv", d.n ?? ""))
       plot.append(r)
     }
+  } else if (p.type === "line") {
+    // 꺾은선 — 값 축은 0부터(가장 큰 값이 100을 넘으면 그 값까지) · 선 굵기는 CSS(vector-effect로 늘이지 않음)
+    const data = /** @type {number[]} */ (p.data ?? []).map(Number)
+    const top = Math.max(100, ...data)
+    const n = Math.max(data.length - 1, 1)
+    const pts = data.map((v, i) => `${(i / n) * 100},${100 - (v / top) * 100}`)
+    const svg = document.createElementNS(SVG, "svg")
+    svg.setAttribute("class", "s-line")
+    svg.setAttribute("viewBox", "0 0 100 100")
+    svg.setAttribute("preserveAspectRatio", "none")
+    svg.setAttribute("aria-hidden", "true")
+    const area = document.createElementNS(SVG, "polygon")
+    area.setAttribute("points", `0,100 ${pts.join(" ")} 100,100`)
+    const line = document.createElementNS(SVG, "polyline")
+    line.setAttribute("points", pts.join(" "))
+    svg.append(area, line)
+    plot.append(svg)
+    if (p.x) {
+      const ax = el("div", "s-axis")
+      for (const t of p.x) ax.append(el("span", "", t))
+      plot.append(ax)
+    }
   } else {
     const cols = el("div", "s-cols")
     for (const v of p.data ?? []) {
@@ -656,6 +703,8 @@ function banner(p) {
   wrap.setAttribute("role", p.tone === "danger" ? "alert" : "status")
   wrap.dataset.tone = p.tone ?? "info"
   if (p.v) wrap.dataset.v = p.v
+  // 쪽 폭 띠(band)는 카드가 아니라 쪽 머리 줄 — 서피스 슬롯(alert)을 달지 않고 서피스 아닌 이름으로(모서리 0)
+  if (p.v === "band") wrap.dataset.slot = "sian-band"
   wrap.append(icon(p.i ?? TONE_ICON[p.tone ?? "info"]))
   const b = el("div", "s-bb")
   b.append(el("p", "s-bt2", p.t))
@@ -981,6 +1030,8 @@ export const KINDS = {
   image: (p) => {
     const s = el("div", "s-img")
     s.dataset.c = String(p.c ?? hue(p.t ?? ""))
+    // hero — 쪽 폭 대표 그림(쇼핑몰 첫 화면)
+    if (p.v) s.dataset.v = p.v
     s.setAttribute("role", "img")
     s.setAttribute("aria-label", p.t ?? "")
     s.append(icon(p.i ?? "image"))
