@@ -104,7 +104,7 @@ async function openById(page, id) {
 
 describe("Chrome — 상담 인박스 화면", () => {
   for (const theme of /** @type {const} */ (["light", "dark"]))
-    it(`T-140 T-143 T-145 화면 다섯 × 360 · 768 · 1280 · ${theme === "light" ? "밝음" : "어두움"} — 가로 스크롤 0 · axe 0 · 모양 · 대비 · 데모 표시 · 긴 이름 · 2,000자`, async () => {
+    it(`T-140 T-143 T-145 화면 다섯 × 360 · 768 · 1280 · ${theme === "light" ? "밝음" : "어두움"} — 가로 스크롤 0 · 768 이상 쪽 세로 넘침 0 · axe 0 · 모양 · 대비 · 데모 표시 · 긴 이름 · 2,000자`, async () => {
       for (const width of WIDTHS) {
         const { page, errors } = await newPage({ width, theme })
         const at = `${width} ${theme}`
@@ -146,6 +146,15 @@ describe("Chrome — 상담 인박스 화면", () => {
             "2,000자 글 다 그림",
           )
           assert.deepEqual(await screenProblems(page), [], `대화 ${at}`)
+          // 768 이상은 쪽이 화면 높이 — 열 · 메시지 줄만 스크롤하고 답장 칸은 아래에 남음(긴 대화가 쪽을 늘리지 않음)
+          if (width >= 768)
+            assert.equal(
+              await page.evaluate(
+                () => document.documentElement.scrollHeight - innerHeight,
+              ),
+              0,
+              `쪽 세로 넘침 ${at}`,
+            )
 
           // SC-3.6 상태 고르기 말풍선
           await page.click(".a-head .a-anchor .s-btn:nth-child(2)")

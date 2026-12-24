@@ -552,6 +552,8 @@ function drawConversation(id, known) {
   const head = el("div", "a-head")
   const notice = el("div", "a-slot")
   const msgs = el("div", "a-msgs")
+  // 768 이상은 메시지 줄만 스크롤하는 칸 — 키보드로 닿아 화살표로 스크롤(axe scrollable-region-focusable)
+  msgs.tabIndex = 0
   msgs.append(part({ k: "skeleton", l: 4 }))
   msgs.setAttribute("aria-busy", "true")
   $.head = head
