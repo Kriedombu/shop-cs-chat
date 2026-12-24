@@ -12,6 +12,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { checkRender } from "kriedombu-ui/testing"
 import { launch, openPage } from "../test/e2e/browser.mjs"
+import { contrastCheck } from "./lib/contrast-check.mjs"
 import { layoutCheck } from "./lib/layout-check.mjs"
 import { assertPortFree } from "./lib/port-free.mjs"
 import { shoot } from "./lib/shoot.mjs"
@@ -24,6 +25,8 @@ const OUT = join(ROOT, "docs/sian")
 const PORT = 4317
 const BASE = `http://127.0.0.1:${PORT}`
 const HEIGHT = 800
+// 고른 시안(M4-④ 「시안C」 · 결정 D-030) — 그려진 글 대비 검사(D5 · 결정 D-031)는 이 시안의 칸에서만 한다
+const CHOSEN = "c"
 
 /** @param {string} name @param {string[]} all */
 function axis(name, all) {
@@ -184,6 +187,10 @@ async function main() {
                 const check = await checkRender(target(page), {
                   maxPrimary: 2,
                 })
+                const contrast =
+                  s === CHOSEN
+                    ? await page.evaluate(contrastCheck)
+                    : { low: [], unknown: [] }
                 /** @type {string[]} */
                 const found = []
                 if (state0.missing) found.push("데이터 없음")
@@ -198,6 +205,7 @@ async function main() {
                   )
                 found.push(...placed.layout.map((x) => `배치 ${x}`))
                 found.push(...check.violations.map((x) => `검사 ${x}`))
+                found.push(...contrast.low, ...contrast.unknown)
                 count++
                 if (found.length)
                   problems.push({
