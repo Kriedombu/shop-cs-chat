@@ -368,3 +368,13 @@
   - 위반 주입 열여섯 모두 빨강(레포 밖 스크립트): 이벤트 ID 거름 뺌(T-62) · 메시지 ID 거름 뺌(T-62) · 새 글마다 답장 칸 다시 그림(T-60) · 따라 내려감 늘 켬(SC-3) · 쓰던 글을 메모리에만 · 복구 안 됨에서 막지 않음 · 503을 준비 중으로 안 봄(T-70) · bfcache 돌아옴에 안 엶 · 떠날 때 안 닫음(T-61 · T-80) · 거듭 실패 문턱 뺌(T-140) · 스냅샷 전 실패의 목록 오류 뺌(T-141) · 새 대화가 거르기를 건너뜀(T-60) · 연 줄 남김 뺌(T-21) · 스냅샷 뒤 열린 대화 맞춤 뺌(T-62 · T-70) · 스크롤 자리 맞춤 뺌(SC-2) · 인박스 핑을 주석 줄로(서버 연결 유지 시험)
   - 25초 감시를 밟는 시험(T-115)은 위젯과 같이 B9 · B10 몫
   - B5에서 찾은 B3 빈틈: SC-2 「거르기는 주소 쿼리에 남음」이 B3에서 만들어지지 않았다 → 이 커밋 뒤 따로 고침
+
+## D-038 B6 답변 후보 3개 — 계획 승인 · 잰 값 · 명세 먼저 고침 (2026-12-24 · M5-B6 계획 승인 「승인 및 권고대로」 · 권고안 A1 – A13)
+
+- 결정: 계획(레포 밖 `plan/b6-plan.md`)의 권고안 A1 – A13 그대로 · M6 키 파일은 권고(새 파일 `~/.config/shop-cs-chat/ai.env` — 사람이 만듦 · 세션은 열지 않음)
+  - A1 모델 `claude-opus-5-5`(공식 문서 Claude API 스킬 모델 표 2026-11-03 — 기본 모델 · 데모 A와 같음) · `@anthropic-ai/sdk` 1.25.0 고정(npm 최신 2026-12-24) · 생각은 적응형(이 모델은 끌 수 없음) · effort `low`(`suggest:live`가 걸린 시간을 재어 다시 봄) · 거절 때 서버 쪽 대체 모델 `fallbacks: "default"`(beta `server-side-fallback-2026-07-01`)
+  - A2 구조화된 출력 고정 칸 셋 · A3 SDK 재시도 0 · 30초 · A4 오류 갈래 표(`api.md` 답변 후보) · A5 운영 + `live`면 뜨지 않음(N38) · A6 가짜 모델 서버(N42 · `SCS_FAULT_AI`를 `ANTHROPIC_BASE_URL` · `AI_TIMEOUT_MS`로 바꿈) · A7 서버가 「고쳐 보냄」 판정(N39) · A8 후보 참조 검사(E66) · A9 모의 규칙(N40) · A10 보내는 값(N41) · A11 실패도 기록 · 실패도 빈도에 셈 · 이벤트 없음 · A12 화면 세부(SC-3.1) · A13 실행기 `pnpm suggest:live`
+- 잰 값(3-0 · 레포 밖 scratchpad · 키 없이 가짜 모델 서버 — SDK 1.25.0 · Node 26.13.1):
+  - 타입: 시간 넘김 `APIConnectionTimeoutError`(`APIConnectionError`의 하위) · `AuthenticationError` 401 · `PermissionDeniedError` 403 · `RateLimitError` 429 · `OverloadedError` 529(`InternalServerError`의 하위) · `InternalServerError` 5xx · `output_config.format = { type: "json_schema", schema }` · beta `fallbacks: "default" | [{ model }]`
+  - 갈래: 401 · 403 · 429 · 500 · 529 · 끊김 · 늦음이 각각 위 클래스로 · 닿은 수 1(`maxRetries: 0`) · **SDK 기본 재시도면 500에 닿은 수 3 · 1.3초**(A3 근거) · 거절(`stop_reason: "refusal"`) · 잘림(`max_tokens`)은 **오류가 아니라 200 성공**으로 옴 → 서버가 `stop_reason`을 봄 · 오류 글에 키가 들어가지 않음 · 요청 경로 `/v1/messages` · beta는 머리글 `anthropic-beta`
+  - 시간 넘김은 연결 오류의 하위 클래스라 먼저 가린다
