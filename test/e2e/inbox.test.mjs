@@ -20,7 +20,8 @@ let browser
 before(async () => {
   s = await startServer({
     port: PORT,
-    env: { APP_ORIGIN: `http://127.0.0.1:${PORT}` },
+    // 다시 붙기 간격을 줄여 「실시간 연결이 되지 않습니다」(거듭 실패)까지 몇 초로(api.md 손잡이 · 운영은 1)
+    env: { APP_ORIGIN: `http://127.0.0.1:${PORT}`, STREAM_RETRY_SCALE: "0.05" },
   })
   await s.waitEvent("boot.api_open")
   browser = await launch()
@@ -476,39 +477,48 @@ describe("Chrome — 상담 인박스 화면", () => {
       })
       await login(page)
 
-      // 목록 — 로딩(자리 표시) · 오류 + 다시 시도 · 빈(거른 결과 · 전체)
-      /** 붙잡은 목록 요청 — 풀면 서버로 */
+      // 목록 — 목록은 스트림 스냅샷 상태에서 그림(README N32 · 순서 B5): 로딩(스냅샷 전 자리 표시 · 연결하는 중) · 오류(스트림 거듭 실패 + 다시 시도) · 빈(거른 결과 · 전체)
+      /** 붙잡은 스트림 요청 — 풀면 서버로 */
       /** @type {import("puppeteer").HTTPRequest[]} */
       const held = []
-      hook = (r) =>
-        is(r, "/api/inbox/conversations") ? (held.push(r), true) : false
-      await page.click("#a-tab-in_progress")
+      hook = (r) => (is(r, "/api/inbox/stream") ? (held.push(r), true) : false)
+      await page.goto(`${s.url}/inbox`)
       await shown(page, "#a-list .s-skel")
       assert.equal(
         await page.$eval("#a-list", (e) => e.getAttribute("aria-busy")),
         "true",
       )
+      await shown(page, ".w-top .s-banner[data-phase='connecting']")
       hook = null
       for (const r of held) await r.continue()
       await shown(page, "a.s-item")
+      assert.equal(await page.$(".w-top .s-banner"), null, "연결되면 띠 없음")
 
       hook = (r) =>
-        is(r, "/api/inbox/conversations")
-          ? (json(r, 500, { error: "internal" }), true)
+        is(r, "/api/inbox/stream")
+          ? (r.respond({ status: 500, body: "" }), true)
           : false
-      await page.click("#a-tab-done")
+      await page.goto(`${s.url}/inbox`)
       await until(async () => (await text(page)).includes(T.listFailed), {
-        what: "목록 오류",
+        what: "목록 오류(스트림 거듭 실패)",
       })
+      await shown(page, ".w-top .s-banner[data-phase='failing'] .s-btn")
       hook = null
-      await page.click(".w-col[data-key='list'] .s-banner .s-btn")
+      await page.click(".w-top .s-banner[data-phase='failing'] .s-btn")
       await shown(page, "a.s-item")
 
+      // 빈 — 꾸민 스냅샷(대화 0) · 다른 세대 ID라 다시 붙으면 서버가 진짜 스냅샷으로 바꿈
+      const fake = "fakegen00001"
       hook = (r) =>
-        is(r, "/api/inbox/conversations")
-          ? (json(r, 200, { items: [], nextCursor: null }), true)
+        is(r, "/api/inbox/stream")
+          ? (r.respond({
+              status: 200,
+              contentType: "text/event-stream",
+              body: `retry: 60000\n\nid: ${fake}-1\nevent: snapshot\ndata: ${JSON.stringify({ generation: fake, conversations: [] })}\n\n`,
+            }),
+            true)
           : false
-      await page.click("#a-tab-waiting")
+      await page.goto(`${s.url}/inbox`)
       await until(async () => (await text(page)).includes(T.emptyFiltered), {
         what: "거른 결과 0",
       })

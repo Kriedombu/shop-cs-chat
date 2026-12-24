@@ -35,7 +35,7 @@ const SHOP_ENV = {
   SHOP_ORIGINS_B: "http://shop-b.localhost:4334",
   SCS_FAULT_STREAM_DROP: `hold:${DROP}`,
   // 다시 붙기 간격 × 0.05 — 「연결하지 못했습니다」(약 1분)를 몇 초로
-  WIDGET_RETRY_SCALE: "0.05",
+  STREAM_RETRY_SCALE: "0.05",
 }
 
 /** @type {Awaited<ReturnType<typeof startServer>>} */

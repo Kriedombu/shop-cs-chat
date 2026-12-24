@@ -1,8 +1,21 @@
-// SH-1 인박스 껍데기 · SC-2 문의 목록 · SC-3 대화 상세 · SC-3.6 상태 바꾸기(순서 B3 · 시안 C · 계획 3-D)
-// 틀 · 부품은 시안과 같은 파일(src/public/ui — 결정 D-034)이고, 여기서는 API 자료를 부품 꼴로 바꿔 그리고 동작을 붙인다.
+// SH-1 인박스 껍데기 · SC-2 문의 목록 · SC-3 대화 상세 · SC-3.6 상태 바꾸기(순서 B3 · 시안 C · 계획 3-D) · 실시간 반영(순서 B5 · 계획 3-D)
+// 틀 · 부품은 시안과 같은 파일(src/public/ui — 결정 D-034)이고, 여기서는 서버 상태를 부품 꼴로 바꿔 그리고 동작을 붙인다.
 // 뒤 순서가 더하는 영역(보기 · 라벨 · 태그 · 기한 · 옆 패널 · 메모 · 답변 후보 …)은 그 순서가 그린다(설계 결정 S6)
+//   서버 상태의 근원은 인박스 스트림의 스냅샷 하나(README N4 · N32 · 계획 R3): 목록 · 거르기 · 50줄씩 「더 보기」 · 대화 메시지를 모두 그 상태에서 그린다.
+//     대화 상세 API는 열 때 읽음 처리로만 부른다(응답으로 그리지 않음 — 스트림과 엇갈리지 않게)
+//   스트림: EventSource 하나(`retry: 2000` · 브라우저가 Last-Event-ID를 실어 다시 붙음). 같은 ID · 마지막 순번 이하 · 다른 세대 이벤트는 버림(E48 · ui/event-id.js)
+//     닫힌 실패(200이 아닌 응답)는 세션을 물어 401 → 로그인 · 503 → 「서버를 준비하고 있습니다」 · 그 밖 → 늘려 가는 간격으로 새로 엶(ui/reconnect.js)
+//     25초 동안 아무것도 안 옴(핑 포함 — 인박스 핑은 이름 붙은 이벤트 · api.md 「SSE 공통」) · bfcache에서 돌아옴 → 닫고 새로 엶(새 연결은 스냅샷)
+//   쓰던 글은 대화마다 서버 상태와 따로 — 탭 저장소(sessionStorage)에 두어 서버가 다시 떠 로그인을 거쳐 돌아와도 남는다(T-77 · E49)
 import { COPY } from "../../copy.js"
+import { isNewer, parseEventId } from "../ui/event-id.js"
 import { el, part, setIcons, toastWin } from "../ui/parts.js"
+import {
+  FAIL_AFTER,
+  WATCH_MS,
+  retryDelay,
+  retryScaleOf,
+} from "../ui/reconnect.js"
 import {
   api,
   clock,
@@ -10,7 +23,9 @@ import {
   messageOf,
   newClientId,
   sameDay,
+  stamp,
   timeOf,
+  toLogin,
 } from "./lib.js"
 
 const T = COPY.inbox
@@ -19,6 +34,8 @@ const T = COPY.inbox
 /** @typedef {{ id: string, channel: Channel, status: Status, customer: string, preview: string, lastMessageAt: string, unread: number }} Summary */
 /** @typedef {{ id: string, author: "customer" | "agent" | "auto", agentName: string | null, body: string, createdAt: string }} Message */
 /** @typedef {Summary & { messages: Message[] }} Conversation */
+/** @typedef {{ body: string, customer: string, startedAt: string }} Draft */
+/** @typedef {"connecting" | "live" | "reconnecting" | "resync" | "notReady" | "failing"} Phase */
 
 const STATUSES = /** @type {Status[]} */ (["waiting", "in_progress", "done"])
 const TABS = /** @type {const} */ (["waiting", "in_progress", "done", "all"])
@@ -34,23 +51,120 @@ const CHANNEL_ICON = { web: "message-circle", store: "store", email: "mail" }
 const TOAST_MS = 5000
 /** 답장 글 상한 — 서버 입력 검사와 같음(api.md) */
 const BODY_MAX = 2000
+/** 목록 한 쪽(SC-2 — 「더 보기」마다 이만큼 더) */
+const PAGE = 50
+/** 줄 미리보기 글자 수(api.md 「문의 목록」 preview) */
+const PREVIEW_MAX = 40
+/** 맨 아래로 보는 여유(px — 반 줄 안쪽이면 맨 아래) */
+const BOTTOM_SLACK = 8
+/** 쓰던 글을 두는 탭 저장소 열쇠 */
+const DRAFT_KEY = "scs:inbox:drafts"
+/** 스트림이 실어 보내는 이벤트 종류(이 순서까지 — 뒤 순서가 더함) */
+const EVENTS = /** @type {const} */ ([
+  "conversation.created",
+  "message.created",
+  "conversation.status",
+  "conversation.read",
+])
+/** 다시 붙기 간격 배수 — 서버가 문서에 실음(시험 손잡이 · 운영은 1) */
+const RETRY_SCALE = retryScaleOf(document.documentElement)
 
 const state = {
   /** @type {(typeof TABS)[number]} */ tab: "waiting",
   /** @type {Channel | null} */ channel: null,
-  /** @type {Summary[]} */ items: [],
-  /** @type {string | null} */ cursor: null,
+  /** 스냅샷 + 이벤트로 맞춘 서버 상태(그 고객사 대화 전부) @type {Map<string, Conversation>} */
+  convs: new Map(),
+  /** 스냅샷을 한 번이라도 받았는지 */
+  ready: false,
+  /** 화면이 들고 있는 세대 @type {string | null} */
+  generation: /** @type {string | null} */ (null),
+  /** 마지막으로 그린 이벤트 ID(풀어 둔 것) @type {{ generation: string, seq: string } | null} */
+  lastId: /** @type {{ generation: string, seq: string } | null} */ (null),
+  /** 목록에 보이는 줄 수(「더 보기」마다 PAGE씩) */
+  limit: PAGE,
   /** @type {string | null} */ openId: null,
-  /** @type {Conversation | null} */ conv: null,
-  /** 대화마다 쓰던 글 — 서버 상태와 따로(screens.md 「쓰던 글」) @type {Map<string, string>} */
-  drafts: new Map(),
-  /** 목록 · 대화 요청 차례(늦게 온 옛 응답이 새 화면을 덮지 않게) */
-  listSeq: 0,
-  convSeq: 0,
+  /** 거르기에 맞지 않게 되어도 목록에 남기는 줄(마지막으로 연 대화 — 거르기를 바꾸면 풂) @type {string | null} */
+  stick: /** @type {string | null} */ (null),
+  /** 대화 칸에 뼈대를 그려 둔 대화(같으면 답장 칸을 다시 만들지 않음) @type {string | null} */
+  drawnId: /** @type {string | null} */ (null),
+  /** 대화 칸이 「복구되지 않았습니다」를 보이는지 */
+  lost: false,
+  /** 메시지 줄에 그린 메시지 ID(차례대로) @type {string[]} */
+  drawnMsgs: /** @type {string[]} */ ([]),
+  /** 메시지 줄 마지막 날(날 구분) @type {string | null} */
+  lastDay: /** @type {string | null} */ (null),
+  /** 위를 보는 동안 온 새 글 수 */
+  newCount: 0,
+  /** 스트림 */
+  /** @type {EventSource | null} */ es: /** @type {EventSource | null} */ (
+    null
+  ),
+  /** 지금 연결이 스냅샷을 줄 연결인지(새로 엶 — Last-Event-ID 없음) */
+  expectSnap: true,
+  /** @type {Phase} */ phase: /** @type {Phase} */ ("connecting"),
+  failures: 0,
+  /** @type {ReturnType<typeof setTimeout> | undefined} */ retryTimer:
+    /** @type {ReturnType<typeof setTimeout> | undefined} */ (undefined),
+  /** @type {ReturnType<typeof setTimeout> | undefined} */ watchdog:
+    /** @type {ReturnType<typeof setTimeout> | undefined} */ (undefined),
 }
 
 /** @type {Record<string, HTMLElement>} */
 const $ = {}
+/** 답장 칸 손잡이(막기 · 글) */
+const reply = {
+  /** @type {(on: boolean) => void} */ block: () => {},
+}
+
+// ───── 쓰던 글(탭 저장소) ─────
+
+/** @returns {Map<string, Draft>} */
+function loadDrafts() {
+  /** @type {Map<string, Draft>} */
+  const out = new Map()
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? "{}")
+    for (const [id, d] of Object.entries(raw ?? {}))
+      if (
+        typeof d?.body === "string" &&
+        typeof d?.customer === "string" &&
+        typeof d?.startedAt === "string"
+      )
+        out.set(id, d)
+  } catch {
+    // 저장소를 쓸 수 없음 · 깨진 값 — 메모리에만
+  }
+  return out
+}
+
+const drafts = loadDrafts()
+
+function saveDrafts() {
+  try {
+    sessionStorage.setItem(
+      DRAFT_KEY,
+      JSON.stringify(Object.fromEntries(drafts)),
+    )
+  } catch {
+    // 저장소를 쓸 수 없음 — 메모리에만(이 탭이 살아 있는 동안은 남음)
+  }
+}
+
+/** 쓰던 글 — 비면 지움 · 원래 대화 표시(손님 · 시작 시각)를 함께 둠 @param {string} id @param {string} body */
+function setDraft(id, body) {
+  if (!body) drafts.delete(id)
+  else {
+    const c = state.convs.get(id)
+    const prev = drafts.get(id)
+    drafts.set(id, {
+      body,
+      customer: c?.customer ?? prev?.customer ?? "",
+      startedAt:
+        c?.messages[0]?.createdAt ?? prev?.startedAt ?? c?.lastMessageAt ?? "",
+    })
+  }
+  saveDrafts()
+}
 
 // ───── 그리기 도우미 ─────
 
@@ -65,16 +179,39 @@ const channelGlyph = (c) =>
 /** 안의 요소(꼭 있음) @param {Element} root @param {string} sel */
 const sub = (root, sel) => /** @type {HTMLElement} */ (root.querySelector(sel))
 
-/** 띠 글 아래에 동작 단추(kui Alert — 동작은 글 아래) @param {Element} banner @param {Element} act */
-function withAct(banner, act) {
-  sub(banner, ".s-bb").append(act)
-  return banner
-}
-
 /** 같은 자리에 하나만 — 띠 · 빈 상태 칸 @param {HTMLElement} slot @param {Element | null} e */
 const put = (slot, e) => slot.replaceChildren(...(e ? [e] : []))
 
-/** 알림(아래) — 상태 바꿈 성공 @param {string} t */
+/** 마지막 글 앞 40자(공백은 한 칸 — api.md preview) @param {string} body */
+const previewOf = (body) =>
+  [...body.replace(/\s+/g, " ")].slice(0, PREVIEW_MAX).join("")
+
+/** 스크롤하는 칸 — 768 이상은 열 · 360은 쪽 @param {HTMLElement} e @returns {HTMLElement} */
+function scrollerOf(e) {
+  for (let p = e.parentElement; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY
+    if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight)
+      return p
+  }
+  return /** @type {HTMLElement} */ (document.scrollingElement)
+}
+
+/** 칸 안에서 보이는 아래 끝(쪽이면 화면 아래) @param {HTMLElement} sc */
+const viewBottom = (sc) =>
+  sc === document.scrollingElement
+    ? innerHeight
+    : sc.getBoundingClientRect().bottom
+/** 칸 안에서 보이는 위 끝 @param {HTMLElement} sc */
+const viewTop = (sc) =>
+  sc === document.scrollingElement ? 0 : sc.getBoundingClientRect().top
+
+/** 칸을 dy만큼 스크롤 @param {HTMLElement} sc @param {number} dy */
+function scrollBy(sc, dy) {
+  if (sc === document.scrollingElement) window.scrollBy(0, dy)
+  else sc.scrollTop += dy
+}
+
+/** 알림(아래) — 상태 바꿈 성공 · 복사 @param {string} t */
 function toast(t) {
   $.frame.querySelector(":scope > .w-ov[data-kind='toast']")?.remove()
   const t0 = toastWin(t, undefined, T.close)
@@ -189,13 +326,15 @@ function shell(session) {
       b.disabled = true
       b.setAttribute("aria-busy", "true")
       sub(b, ".s-bt").textContent = T.loggingOut
+      // 먼저 스트림을 닫음 — 서버가 세션의 스트림을 닫아 「다시 연결하는 중」이 번쩍이지 않게
+      closeStream()
       await api("/api/session/logout", { method: "POST", body: {} })
       location.assign("/login")
     })
     return b
   }
 
-  // 위 막대 — 데모 표시(모든 폭) · 360은 고객사 · 로그아웃도(레일이 없는 폭)
+  // 위 막대 — 데모 표시(모든 폭) · 360은 고객사 · 로그아웃도(레일이 없는 폭) · 연결 띠(쪽 폭 — 시안 C 「연결 띠」)
   const top = el("header", "w-top")
   const narrow = el("div", "s-row")
   narrow.dataset.widths = "360"
@@ -213,6 +352,7 @@ function shell(session) {
     }),
     narrow,
   )
+  $.top = top
 
   // 레일(768 이상) — 고객사 · 구역 메뉴 · 내 이름 · 로그아웃
   // 레일은 옆 칸(aside) — 고객사 · 구역 메뉴 · 내 이름 · 로그아웃(랜드마크 안 · axe region)
@@ -257,7 +397,219 @@ function shell(session) {
   $.list = list
   $.main = main
   listColumn()
+  drawBand()
   return frame
+}
+
+/** 연결 띠 — 연결됨이면 없음 · 띠는 위 막대 안 쪽 폭(parts.css `.w-top > .s-banner`) */
+function drawBand() {
+  $.top.querySelector(":scope > .s-banner")?.remove()
+  /** @type {Record<Exclude<Phase, "live">, [string, string, string, string]>} */
+  const look = {
+    connecting: ["info", "loader-circle", T.connecting, T.connectingHint],
+    reconnecting: ["warning", "wifi-off", T.reconnecting, T.reconnectingHint],
+    resync: ["info", "refresh-cw", T.resyncing, T.resyncingHint],
+    notReady: ["warning", "hourglass", T.notReady, T.notReadyHint],
+    failing: ["danger", "wifi-off", T.failed, T.failedHint],
+  }
+  if (state.phase === "live") return
+  const [tone, i, t, d] = look[state.phase]
+  const band = /** @type {HTMLElement} */ (
+    part({
+      k: "banner",
+      v: "band",
+      tone,
+      i,
+      t,
+      d,
+      act:
+        state.phase === "failing"
+          ? [{ k: "button", v: "secondary", sz: "sm", t: T.retry }]
+          : undefined,
+    })
+  )
+  band.dataset.phase = state.phase
+  band.querySelector("button")?.addEventListener("click", () => {
+    state.failures = 0
+    openStream()
+  })
+  $.top.append(band)
+}
+
+/** @param {Phase} p */
+function setPhase(p) {
+  if (state.phase === p) return
+  state.phase = p
+  drawBand()
+  if (!state.ready) drawListWaiting()
+}
+
+// ───── 스트림(인박스 — EventSource 하나 · SH-1) ─────
+
+function closeStream() {
+  clearTimeout(state.retryTimer)
+  clearTimeout(state.watchdog)
+  state.es?.close()
+  state.es = null
+}
+
+/** 25초 동안 아무것도 안 오면(핑 포함) 닫고 새로 엶(E46 · README N33) */
+function watch() {
+  clearTimeout(state.watchdog)
+  state.watchdog = setTimeout(() => {
+    if (!state.es) return
+    state.failures++
+    openStream()
+  }, WATCH_MS)
+}
+
+/** 새로 엶 — 새 EventSource는 Last-Event-ID가 없어 스냅샷부터(처음 · 감시 · 닫힌 실패 · bfcache · 다시 시도) */
+function openStream() {
+  closeStream()
+  const es = new EventSource("/api/inbox/stream")
+  state.es = es
+  state.expectSnap = true
+  // 거듭 실패 · 준비 중은 붙을 때까지 그대로 — 그 밖은 처음이면 「연결하는 중」 · 아니면 「다시 맞추는 중」
+  if (state.phase !== "failing" && state.phase !== "notReady")
+    setPhase(state.ready ? "resync" : "connecting")
+  watch()
+  const mine = () => state.es === es
+  es.addEventListener("open", () => {
+    if (!mine()) return
+    watch()
+    state.failures = 0
+    // 스냅샷을 줄 연결이면 받을 때까지 「다시 맞추는 중」 — Last-Event-ID로 이어 붙었으면 바로 연결됨
+    if (state.expectSnap) setPhase(state.ready ? "resync" : "connecting")
+    else setPhase("live")
+  })
+  es.addEventListener("error", () => {
+    if (!mine()) return
+    if (es.readyState === EventSource.CLOSED) {
+      // 200이 아닌 응답 — 브라우저가 다시 붙지 않음. 까닭을 세션으로 물음
+      state.es = null
+      clearTimeout(state.watchdog)
+      void closedFailure()
+      return
+    }
+    // 끊김 — 브라우저가 retry 뒤 Last-Event-ID를 실어 다시 붙음(스냅샷 전이면 ID가 없어 다시 스냅샷)
+    failed()
+  })
+  es.addEventListener("ping", () => {
+    if (mine()) watch()
+  })
+  es.addEventListener("snapshot", (e) => {
+    if (!mine()) return
+    watch()
+    onSnapshot(/** @type {MessageEvent} */ (e))
+  })
+  for (const type of EVENTS)
+    es.addEventListener(type, (e) => {
+      if (!mine()) return
+      watch()
+      onEvent(type, /** @type {MessageEvent} */ (e))
+    })
+}
+
+/** 실패 하나 — 거듭되면 「실시간 연결이 되지 않습니다」(위젯과 같은 문턱 — README N34) */
+function failed() {
+  state.failures++
+  setPhase(state.failures >= FAIL_AFTER ? "failing" : "reconnecting")
+}
+
+/** 닫힌 실패 — 401은 로그인으로(서버가 다시 떠 세션이 없음 · E82) · 503은 준비 중 · 그 밖은 늘려 가는 간격으로 새로 엶 */
+async function closedFailure() {
+  const r = await api("/api/session")
+  if (state.es) return
+  if (r.status === 401) {
+    toLogin()
+    return
+  }
+  if (r.status === 503) {
+    state.failures++
+    setPhase("notReady")
+  } else failed()
+  clearTimeout(state.retryTimer)
+  state.retryTimer = setTimeout(
+    openStream,
+    retryDelay(state.failures, RETRY_SCALE),
+  )
+}
+
+/** 스냅샷 — 서버 상태를 통째로 바꿈(쓰던 글 · 답장 칸은 따로 · 반쪽 덩이는 EventSource가 알리지 않음) @param {MessageEvent} e */
+function onSnapshot(e) {
+  /** @type {any} */
+  let data
+  try {
+    data = JSON.parse(e.data)
+  } catch {
+    return
+  }
+  const id = parseEventId(e.lastEventId)
+  if (!id || id.generation !== data?.generation) return
+  if (!Array.isArray(data.conversations)) return
+  const changed =
+    state.generation !== null && state.generation !== id.generation
+  state.generation = id.generation
+  state.lastId = id
+  state.convs = new Map(
+    /** @type {Conversation[]} */ (data.conversations).map((c) => [c.id, c]),
+  )
+  state.ready = true
+  state.expectSnap = false
+  state.failures = 0
+  if (changed) state.limit = PAGE
+  setPhase("live")
+  put($.listNotice, null)
+  drawRows()
+  refreshOpen(changed)
+}
+
+/** 이벤트 하나 — 들고 있는 것보다 새것만(E48) @param {(typeof EVENTS)[number]} type @param {MessageEvent} e */
+function onEvent(type, e) {
+  const id = parseEventId(e.lastEventId)
+  if (!isNewer(state.lastId, id)) return
+  state.lastId = id
+  /** @type {any} */
+  let d
+  try {
+    d = JSON.parse(e.data)
+  } catch {
+    return
+  }
+  if (type === "conversation.created") {
+    if (state.convs.has(d.id)) return
+    state.convs.set(d.id, { ...d, messages: [] })
+    drawRows()
+    return
+  }
+  const c = state.convs.get(d.conversationId)
+  if (!c) return
+  if (type === "message.created") {
+    /** @type {Message} */
+    const m = d.message
+    if (c.messages.some((x) => x.id === m.id)) return
+    // 새 대화의 첫 손님 글은 conversation.created 요약의 안 읽은 수에 이미 들어 있음(대화는 첫 글로 생김)
+    const counted = c.messages.length === 0
+    c.messages.push(m)
+    if (m.createdAt >= c.lastMessageAt) {
+      c.lastMessageAt = m.createdAt
+      c.preview = previewOf(m.body)
+    }
+    if (m.author === "customer" && !counted) c.unread++
+    drawRows()
+    if (state.openId === c.id && state.drawnId === c.id && !state.lost)
+      drawMessages(c, false)
+  } else if (type === "conversation.status") {
+    if (c.status === d.status) return
+    c.status = d.status
+    drawRows()
+    if (state.openId === c.id && state.drawnId === c.id && !state.lost)
+      drawHead(c)
+  } else if (type === "conversation.read") {
+    if (c.unread === 0) return
+    c.unread = 0
+    drawRows()
+  }
 }
 
 // ───── 목록(SC-2) ─────
@@ -303,12 +655,21 @@ function listColumn() {
 
   const notice = el("div", "a-slot")
   const more = el("div", "a-slot")
+  const moreBtn = /** @type {HTMLButtonElement} */ (
+    part({ k: "button", v: "secondary", t: T.more })
+  )
+  moreBtn.addEventListener("click", () => {
+    state.limit += PAGE
+    drawRows()
+  })
   $.tabs = /** @type {HTMLElement} */ (tabs)
   $.rows = panel
   $.listNotice = notice
   $.more = more
+  $.moreBtn = moreBtn
   tabButtons(tabs, panel)
   $.list.append(head, tabs, notice, panel, more)
+  drawListWaiting()
 }
 
 /** 상태 탭 — 고르면 바로 거름 · 좌우 화살표로 옮김(roving tabindex) @param {Element} tabs @param {HTMLElement} panel */
@@ -357,71 +718,107 @@ function markTab() {
   }
 }
 
-/** @param {(typeof TABS)[number]} tab @param {Channel | null} channel */
+/** 거르기 — 스냅샷 상태 안에서(목록 API를 부르지 않음 · README N32) @param {(typeof TABS)[number]} tab @param {Channel | null} channel */
 function setFilter(tab, channel) {
   state.tab = tab
   state.channel = channel
+  state.limit = PAGE
+  state.stick = null
   markTab()
-  loadList(false)
-}
-
-/** 목록 받기 — 처음이면 자리 표시 · 더 보기면 뒤에 붙임 @param {boolean} append */
-async function loadList(append) {
-  const seq = ++state.listSeq
-  const q = new URLSearchParams()
-  if (state.tab !== "all") q.set("status", state.tab)
-  if (state.channel) q.set("channel", state.channel)
-  if (append && state.cursor) q.set("cursor", state.cursor)
-  put($.listNotice, null)
-  if (!append) {
-    $.rows.setAttribute("aria-busy", "true")
-    $.rows.replaceChildren(part({ k: "skeleton", v: "items", l: 4 }))
-    put($.more, null)
-  } else moreBusy(true)
-  const r = await api(`/api/inbox/conversations?${q}`)
-  if (seq !== state.listSeq) return
-  $.rows.removeAttribute("aria-busy")
-  if (r.status !== 200) {
-    if (!append) $.rows.replaceChildren()
-    else moreBusy(false)
-    const retry = /** @type {HTMLButtonElement} */ (
-      part({ k: "button", v: "secondary", sz: "sm", t: T.retry })
-    )
-    retry.addEventListener("click", () => loadList(append))
-    put(
-      $.listNotice,
-      withAct(part({ k: "banner", tone: "danger", t: T.listFailed }), retry),
-    )
-    return
-  }
-  /** @type {Summary[]} */
-  const items = r.data.items
-  state.items = append ? [...state.items, ...items] : items
-  state.cursor = r.data.nextCursor
+  // 줄을 비우고 그림 — 열어 둔 줄도 새 거르기를 따름
+  $.rows.replaceChildren()
   drawRows()
 }
 
-/** @param {boolean} busy */
-function moreBusy(busy) {
-  const b = /** @type {HTMLButtonElement | null} */ (
-    $.more.querySelector("button")
-  )
-  if (!b) return
-  b.disabled = busy
-  b.toggleAttribute("aria-busy", busy)
-  sub(b, ".s-bt").textContent = busy ? T.loadingMore : T.more
+/** 스냅샷 전 — 줄 모양 자리 표시 · 거듭 실패면 「문의를 불러오지 못했습니다」(다시 시도는 연결 띠에) */
+function drawListWaiting() {
+  if (state.phase === "failing") {
+    $.rows.removeAttribute("aria-busy")
+    $.rows.replaceChildren()
+    put($.listNotice, part({ k: "banner", tone: "danger", t: T.listFailed }))
+    return
+  }
+  put($.listNotice, null)
+  if ($.rows.querySelector(":scope > .s-skel")) return
+  $.rows.setAttribute("aria-busy", "true")
+  $.rows.replaceChildren(part({ k: "skeleton", v: "items", l: 4 }))
 }
 
+/** 최근 글 순(같으면 대화 ID — api.md 정렬) @param {Summary} a @param {Summary} b */
+const byRecent = (a, b) =>
+  a.lastMessageAt !== b.lastMessageAt
+    ? a.lastMessageAt < b.lastMessageAt
+      ? 1
+      : -1
+    : a.id < b.id
+      ? 1
+      : a.id > b.id
+        ? -1
+        : 0
+
+/**
+ * 지금 거르기에 맞는 대화(최근 순) — 마지막으로 연 대화의 줄이 목록에 있으면 상태가 바뀌어 거르기에 맞지 않아도 남김(SC-2 「고른 줄은 그대로」 ·
+ * 거르기를 바꾸거나 다른 대화를 열면 빠짐 · 목록으로 돌아와도 남아 보던 줄로 초점이 돌아감)
+ * @param {string | null} keep
+ */
+const filtered = (keep) =>
+  [...state.convs.values()]
+    .filter(
+      (c) =>
+        c.id === keep ||
+        ((state.tab === "all" || c.status === state.tab) &&
+          (!state.channel || c.channel === state.channel)),
+    )
+    .sort(byRecent)
+
+/** 줄 모양을 바꾸는 값 — 같으면 줄을 그대로 둠(초점 · 스크롤) @param {Summary} c */
+const rowSig = (c) =>
+  JSON.stringify([
+    c.status,
+    c.unread > 0,
+    c.preview,
+    c.lastMessageAt,
+    c.customer,
+    c.channel,
+  ])
+
+/** 줄 옮기기 — 상태를 지키며 옮기는 moveBefore가 있으면 그것(초점이 남음) @param {Element} row @param {Element | null} ref */
+function moveRow(row, ref) {
+  const p = /** @type {any} */ ($.rows)
+  if (row.isConnected && typeof p.moveBefore === "function") {
+    try {
+      p.moveBefore(row, ref)
+      return
+    } catch {
+      // 옮길 수 없는 자리 — 아래로
+    }
+  }
+  $.rows.insertBefore(row, ref)
+}
+
+/**
+ * 목록 다시 그리기 — 줄은 대화 ID로 이어 씀(바뀐 줄만 새로) · 고른 줄 · 초점 · 스크롤 자리는 그대로
+ * 위로 스크롤해 둔 동안 새 줄이 위에 붙으면 보던 줄이 같은 자리에 남게 스크롤을 맞춘다(맨 위를 보고 있으면 새 줄이 보임)
+ */
 function drawRows() {
-  if (!state.items.length) {
-    const filtered = state.tab !== "all" || state.channel !== null
+  if (!state.ready) return drawListWaiting()
+  $.rows.removeAttribute("aria-busy")
+  const stuck =
+    state.stick &&
+    $.rows.querySelector(`:scope > a.s-item[data-id="${state.stick}"]`)
+      ? state.stick
+      : null
+  const all = filtered(stuck)
+  const shown = all.slice(0, state.limit)
+  if (!shown.length) {
+    const narrowed = state.tab !== "all" || state.channel !== null
     /** @type {any[]} */
     const act = []
     const e = part({
       k: "empty",
-      i: filtered ? "list-filter" : "inbox",
-      t: filtered ? T.emptyFiltered : T.emptyAll,
-      act: filtered
+      i: narrowed ? "list-filter" : "inbox",
+      t: narrowed ? T.emptyFiltered : T.emptyAll,
+      act: narrowed
         ? [{ k: "button", v: "secondary", sz: "sm", t: T.clearFilter }]
         : act,
     })
@@ -432,13 +829,62 @@ function drawRows() {
     put($.more, null)
     return
   }
-  $.rows.replaceChildren(...state.items.map(rowOf))
-  if (state.cursor) {
-    const b = /** @type {HTMLButtonElement} */ (
-      part({ k: "button", v: "secondary", t: T.more })
+  const active = /** @type {HTMLElement | null} */ (document.activeElement)
+  const focusId = $.rows.contains(active)
+    ? (active?.closest("a.s-item")?.getAttribute("data-id") ?? null)
+    : null
+  // 보던 줄(스크롤이 맨 위가 아닐 때만)
+  const sc = scrollerOf($.rows)
+  /** @type {{ id: string, top: number } | null} */
+  let anchor = null
+  if (sc.scrollTop > 0) {
+    const top = viewTop(sc)
+    for (const r of $.rows.querySelectorAll(":scope > a.s-item")) {
+      const box = r.getBoundingClientRect()
+      if (box.bottom > top) {
+        anchor = { id: r.getAttribute("data-id") ?? "", top: box.top }
+        break
+      }
+    }
+  }
+  /** @type {Map<string, HTMLElement>} */
+  const old = new Map()
+  for (const ch of [...$.rows.children]) {
+    const id = ch.matches("a.s-item") ? ch.getAttribute("data-id") : null
+    if (id) old.set(id, /** @type {HTMLElement} */ (ch))
+    else ch.remove()
+  }
+  const keep = new Set(shown.map((c) => c.id))
+  for (const [id, r] of old) if (!keep.has(id)) r.remove()
+  shown.forEach((c, i) => {
+    let r = old.get(c.id)
+    const sig = rowSig(c)
+    if (!r || r.dataset.sig !== sig) {
+      const fresh = rowOf(c)
+      fresh.dataset.sig = sig
+      if (r) r.replaceWith(fresh)
+      r = fresh
+    }
+    const at = $.rows.children[i] ?? null
+    if (at !== r) moveRow(r, at)
+  })
+  markRow(state.openId)
+  if (focusId) {
+    const f = /** @type {HTMLElement | null} */ (
+      $.rows.querySelector(`a.s-item[data-id="${focusId}"]`)
     )
-    b.addEventListener("click", () => loadList(true))
-    put($.more, b)
+    if (f && document.activeElement !== f) f.focus({ preventScroll: true })
+  }
+  if (anchor) {
+    const r = $.rows.querySelector(`a.s-item[data-id="${anchor.id}"]`)
+    if (r) {
+      const dy = r.getBoundingClientRect().top - anchor.top
+      if (dy) scrollBy(sc, dy)
+    }
+  }
+  // 「더 보기」 단추는 하나를 두고 넣고 뺌(누른 뒤에도 초점이 남게)
+  if (all.length > state.limit) {
+    if ($.moreBtn.parentElement !== $.more) put($.more, $.moreBtn)
   } else put($.more, null)
 }
 
@@ -468,71 +914,167 @@ function rowOf(c) {
   return a
 }
 
-/** 목록 줄 하나만 다시(상태 · 안 읽음이 바뀜) @param {Summary} c */
-function redrawRow(c) {
-  const i = state.items.findIndex((x) => x.id === c.id)
-  if (i < 0) return
-  state.items[i] = { ...state.items[i], ...c }
-  const old = $.rows.querySelector(`[data-id="${c.id}"]`)
-  old?.replaceWith(rowOf(state.items[i]))
+/** 고른 줄 표시 @param {string | null} id */
+function markRow(id) {
+  for (const r of $.rows.querySelectorAll(".s-item")) {
+    if (/** @type {HTMLElement} */ (r).dataset.id === id)
+      r.setAttribute("aria-current", "true")
+    else r.removeAttribute("aria-current")
+  }
 }
 
 // ───── 대화(SC-3) ─────
 
 function noneSelected() {
+  state.drawnId = null
   put(
     $.main,
     part({ k: "empty", i: "messages-square", t: T.noneTitle, d: T.noneHint }),
   )
 }
 
-/** 대화 열기 — 머리는 목록 줄로 먼저 · 메시지는 자리 표시 · 답장 칸은 바로 씀 @param {string} id @param {boolean} focus */
-async function openConversation(id, focus) {
-  const seq = ++state.convSeq
+/** 대화 열기 — 뼈대(답장 칸은 바로 씀) · 스냅샷이 있으면 그 상태로 그림 · 읽음 요청 @param {string} id @param {boolean} focus */
+function openConversation(id, focus) {
   state.openId = id
-  state.conv = null
+  // 앞에 연 대화의 줄이 거르기에 맞지 않으면 이제 빠짐
+  if (state.stick !== id) {
+    state.stick = id
+    if (state.ready) drawRows()
+  }
   markRow(id)
-  const known = state.items.find((x) => x.id === id) ?? null
-  drawConversation(id, known)
+  if (state.drawnId !== id) drawConversation(id)
+  refreshOpen(false)
   if (focus)
     /** @type {HTMLElement | null} */ ($.main.querySelector("h2"))?.focus()
-  const r = await api(`/api/inbox/conversations/${encodeURIComponent(id)}`)
-  if (seq !== state.convSeq) return
-  if (r.status === 404 || r.status === 400) {
-    drawMissing()
-    return
-  }
-  if (r.status !== 200) {
-    const retry = /** @type {HTMLButtonElement} */ (
-      part({ k: "button", v: "secondary", sz: "sm", t: T.retry })
-    )
-    retry.addEventListener("click", () => openConversation(id, false))
-    put(
-      $.convNotice,
-      withAct(part({ k: "banner", tone: "danger", t: T.convFailed }), retry),
-    )
-    $.msgs.replaceChildren()
-    return
-  }
-  /** @type {Conversation} */
-  const conv = r.data
-  state.conv = conv
-  $.reply
-    .querySelector("textarea")
-    ?.setAttribute("placeholder", T.replyHint(conv.customer))
-  const hadFocus = $.main.contains(document.activeElement)
-  drawHead(conv)
-  drawMessages(conv)
-  redrawRow({ ...conv, unread: 0 })
-  if (hadFocus && document.activeElement === document.body)
-    /** @type {HTMLElement | null} */ ($.main.querySelector("h2"))?.focus()
+  void markRead(id)
 }
 
-/** 없는 대화 · 다른 고객사 대화(404) */
+/** 열 때 읽음 처리만(응답으로 그리지 않음 — README N32) · 안 읽은 수는 이벤트 conversation.read로도 옴 @param {string} id */
+async function markRead(id) {
+  const seq = ++markRead.seq
+  const r = await api(`/api/inbox/conversations/${encodeURIComponent(id)}`)
+  if (seq !== markRead.seq || r.status !== 200) return
+  const c = state.convs.get(id)
+  if (c && c.unread > 0) {
+    c.unread = 0
+    drawRows()
+  }
+}
+markRead.seq = 0
+
+/**
+ * 대화 칸 뼈대 — 머리 · 알림 칸 · 메시지 줄 · 「새 글 N개」 자리 · 답장 칸. 답장 칸은 대화를 열 때 한 번만 만들어 쓰던 글 · 커서를 지킴
+ * @param {string} id
+ */
+function drawConversation(id) {
+  const head = el("div", "a-head")
+  const notice = el("div", "a-slot")
+  const msgs = el("div", "a-msgs")
+  // 768 이상은 메시지 줄만 스크롤하는 칸 — 키보드로 닿아 화살표로 스크롤(axe scrollable-region-focusable) · 「새 글 N개」를 누르면 여기로 초점
+  msgs.tabIndex = 0
+  msgs.append(part({ k: "skeleton", l: 4 }))
+  msgs.setAttribute("aria-busy", "true")
+  const fresh = el("div", "a-slot")
+  $.head = head
+  $.convNotice = notice
+  $.msgs = msgs
+  $.fresh = fresh
+  $.log = /** @type {HTMLElement} */ (
+    part({ k: "messages", label: T.messages, items: [] })
+  )
+  $.reply = replyBox(id)
+  $.main.replaceChildren(head, notice, msgs, fresh, $.reply)
+  msgs.addEventListener("scroll", seenBottom, { passive: true })
+  state.drawnId = id
+  state.lost = false
+  state.drawnMsgs = []
+  state.lastDay = null
+  state.newCount = 0
+  drawHead(state.convs.get(id) ?? null)
+}
+
+/** 열린 대화를 지금 서버 상태로 — 스냅샷을 받은 뒤 · 대화를 연 뒤 @param {boolean} newGeneration 세대가 바뀐 스냅샷 */
+function refreshOpen(newGeneration) {
+  const id = state.openId
+  if (!id || state.drawnId !== id || !state.ready) return
+  const c = state.convs.get(id)
+  if (c) {
+    if (state.lost) {
+      state.lost = false
+      reply.block(false)
+      put($.convNotice, null)
+    }
+    $.reply
+      .querySelector("textarea")
+      ?.setAttribute("placeholder", T.replyHint(c.customer))
+    drawHead(c)
+    drawMessages(c, state.drawnMsgs.length === 0)
+    return
+  }
+  // 없는 대화 — 쓰던 글이 있으면 원래 대화 표시 + 보내기 막음(E49) · 없으면 「찾을 수 없습니다」(세대가 바뀌었으면 고름이 풀림)
+  if (drafts.has(id)) return drawLost(id)
+  if (newGeneration) {
+    history.replaceState(null, "", "/inbox")
+    route(false)
+    return
+  }
+  drawMissing()
+}
+
+/** 없는 대화 · 다른 고객사 대화 */
 function drawMissing() {
+  state.drawnId = null
   const back = backButton()
   const e = part({ k: "empty", i: "search", t: T.notFound, d: T.notFoundHint })
   $.main.replaceChildren(back, e)
+}
+
+/** 세대가 바뀌어 없어진 대화 — 쓰던 글은 칸에 남고(복사) · 보내기 막힘 · 원래 대화 표시(T-77 · 시안 C 「복구 안 됨 띠」) @param {string} id */
+function drawLost(id) {
+  const d = /** @type {Draft} */ (drafts.get(id))
+  state.lost = true
+  reply.block(true)
+  const row1 = el("div", "s-row")
+  const h = part({ k: "title", lv: 2, i: "history", t: d.customer })
+  h.setAttribute("tabindex", "-1")
+  row1.append(backButton(), h)
+  $.head.replaceChildren(row1)
+  delete $.head.dataset.sig
+  const banner = /** @type {HTMLElement} */ (
+    part({
+      k: "banner",
+      tone: "warning",
+      i: "history",
+      t: T.lostTitle(d.customer, d.startedAt ? stamp(d.startedAt) : ""),
+      d: T.lostHint,
+      act: [
+        { k: "button", v: "secondary", sz: "sm", i: "copy", t: T.copyDraft },
+      ],
+    })
+  )
+  banner.dataset.lost = ""
+  banner.querySelector("button")?.addEventListener("click", copyDraft)
+  put($.convNotice, banner)
+  $.msgs.removeAttribute("aria-busy")
+  $.msgs.replaceChildren()
+  put($.fresh, null)
+  state.drawnMsgs = []
+  state.lastDay = null
+}
+
+/** 쓰던 글 복사 — 막히면 칸의 글을 골라 둠(Ctrl+C) */
+async function copyDraft() {
+  const ta = /** @type {HTMLTextAreaElement | null} */ (
+    $.reply.querySelector("textarea")
+  )
+  if (!ta) return
+  try {
+    await navigator.clipboard.writeText(ta.value)
+    toast(T.copied)
+  } catch {
+    ta.focus()
+    ta.select()
+  }
 }
 
 function backButton() {
@@ -544,28 +1086,11 @@ function backButton() {
   return b
 }
 
-/**
- * 대화 칸 뼈대 — 머리 · 알림 칸 · 메시지 줄 · 답장 칸. 답장 칸은 한 번만 만들어 쓰던 글을 지킴
- * @param {string} id @param {Summary | null} known
- */
-function drawConversation(id, known) {
-  const head = el("div", "a-head")
-  const notice = el("div", "a-slot")
-  const msgs = el("div", "a-msgs")
-  // 768 이상은 메시지 줄만 스크롤하는 칸 — 키보드로 닿아 화살표로 스크롤(axe scrollable-region-focusable)
-  msgs.tabIndex = 0
-  msgs.append(part({ k: "skeleton", l: 4 }))
-  msgs.setAttribute("aria-busy", "true")
-  $.head = head
-  $.convNotice = notice
-  $.msgs = msgs
-  $.reply = replyBox(id, known)
-  $.main.replaceChildren(head, notice, msgs, $.reply)
-  drawHead(known)
-}
-
-/** 머리 — 뒤로(360) · 손님 이름 · 상태 단추 · 채널 @param {Summary | null} c */
+/** 머리 — 뒤로(360) · 손님 이름 · 상태 단추 · 채널. 보이는 값이 같으면 다시 그리지 않음(말풍선 · 초점을 지킴) @param {Summary | null} c */
 function drawHead(c) {
+  const sig = c ? JSON.stringify([c.customer, c.channel, c.status]) : ""
+  if ($.head.dataset.sig === sig && $.head.childElementCount) return
+  $.head.dataset.sig = sig
   const row1 = el("div", "s-row")
   const h = part({
     k: "title",
@@ -574,6 +1099,7 @@ function drawHead(c) {
     t: c?.customer ?? "",
   })
   h.setAttribute("tabindex", "-1")
+  const hadFocus = $.head.contains(document.activeElement)
   row1.append(backButton(), h)
   if (c) row1.append(statusControl(c))
   const meta = el("div", "s-row")
@@ -583,6 +1109,8 @@ function drawHead(c) {
       statusBadge(c.status),
     )
   $.head.replaceChildren(row1, meta)
+  if (hadFocus && document.activeElement === document.body)
+    /** @type {HTMLElement} */ (h).focus()
 }
 
 /**
@@ -651,7 +1179,7 @@ function statusControl(c) {
 }
 
 /**
- * 상태 바꾸기 — 성공이면 머리 · 목록 줄을 서버 값으로 다시 · 알림. 실패면 false
+ * 상태 바꾸기 — 성공이면 머리 · 목록 줄을 서버 값으로 다시 · 알림(같은 값의 이벤트가 뒤에 와도 다시 그리지 않음). 실패면 false
  * 다시 그린 뒤 초점은 같은 자리 단추로(0 앞 단추 · 1 ▾ — 말풍선을 연 단추로 돌아옴)
  * @param {string} id @param {Status} to @param {HTMLButtonElement | null} busy 누른 단추(앞 단추일 때) @param {0 | 1} back
  */
@@ -683,63 +1211,140 @@ async function changeStatus(id, to, busy, back) {
     return false
   }
   put($.convNotice, null)
-  if (state.conv?.id === id) {
-    state.conv.status = to
-    drawHead(state.conv)
-    const btns = $.head.querySelectorAll(".a-anchor .s-btn")
-    if (btns[back] instanceof HTMLElement) btns[back].focus()
+  const c = state.convs.get(id)
+  if (c) {
+    c.status = to
+    drawRows()
+    if (state.drawnId === id && !state.lost) {
+      drawHead(c)
+      const btns = $.head.querySelectorAll(".a-anchor .s-btn")
+      if (btns[back] instanceof HTMLElement) btns[back].focus()
+    }
   }
-  const row = state.items.find((x) => x.id === id)
-  if (row) redrawRow({ ...row, status: to })
   if (r.data?.changed !== false) toast(T.statusChanged(T.status[to]))
   return true
 }
 
-/** 메시지 줄 — 날이 바뀌면 날 구분 · 작성자 · 시각 @param {Conversation} c */
-function drawMessages(c) {
-  /** @type {any[]} */
-  const items = []
-  /** @type {string | null} */
-  let last = null
-  for (const m of c.messages) {
-    if (!last || !sameDay(last, m.createdAt))
-      items.push({ who: "day", t: dayOf(m.createdAt) })
-    last = m.createdAt
-    if (m.author === "customer")
-      items.push({
-        who: "guest",
-        name: c.customer,
-        at: timeOf(m.createdAt),
-        t: m.body,
-      })
-    else if (m.author === "agent")
-      items.push({
-        who: "agent",
-        name: m.agentName ?? T.agent,
-        at: timeOf(m.createdAt),
-        t: m.body,
-      })
-    else
-      items.push({
-        who: "bot",
-        name: T.auto,
-        av: { k: "avatar", i: "bot", sz: "s" },
-        at: timeOf(m.createdAt),
-        t: m.body,
-      })
+/** 메시지 한 개의 부품 항목 @param {Conversation} c @param {Message} m */
+function itemOf(c, m) {
+  if (m.author === "customer")
+    return {
+      who: "guest",
+      name: c.customer,
+      at: timeOf(m.createdAt),
+      t: m.body,
+    }
+  if (m.author === "agent")
+    return {
+      who: "agent",
+      name: m.agentName ?? T.agent,
+      at: timeOf(m.createdAt),
+      t: m.body,
+    }
+  return {
+    who: "bot",
+    name: T.auto,
+    av: { k: "avatar", i: "bot", sz: "s" },
+    at: timeOf(m.createdAt),
+    t: m.body,
   }
-  const log = part({ k: "messages", label: T.messages, items })
-  $.msgs.removeAttribute("aria-busy")
-  $.msgs.replaceChildren(log)
-  $.msgs.scrollTop = $.msgs.scrollHeight
+}
+
+/** 부품 한 항목의 줄(들) — 흐름(role=log)은 하나를 두고 줄만 더해 읽기 프로그램이 새 글을 알림 @param {any} item */
+const rowsOf = (item) => [
+  ...part({ k: "messages", label: T.messages, items: [item] }).children,
+]
+
+/** 메시지 줄 맨 아래를 보고 있는지(마지막 줄이 보이는 칸 아래 끝 안) */
+function atBottom() {
+  const last = /** @type {HTMLElement | null} */ ($.log.lastElementChild)
+  if (!last) return true
+  const sc = scrollerOf(last)
+  return last.getBoundingClientRect().bottom <= viewBottom(sc) + BOTTOM_SLACK
+}
+
+/** 맨 아래로 */
+function toEnd() {
+  const last = /** @type {HTMLElement | null} */ ($.log.lastElementChild)
+  if (!last) return
+  const sc = scrollerOf(last)
+  if (sc === document.scrollingElement)
+    last.scrollIntoView({ block: "nearest" })
+  else sc.scrollTop = sc.scrollHeight
 }
 
 /**
- * 답장 칸 — 쓰던 글은 대화마다 남김 · Ctrl+Enter(맥 Cmd+Enter)로 보냄 · 실패면 글을 칸에 두고 「다시 보내기」(같은 clientId — 메시지 하나)
- * @param {string} id @param {Summary | null} known
+ * 메시지 줄 — 그린 것 뒤에 새 글만 더함(같은 ID는 한 번). 맨 아래를 보고 있었으면 따라 내려가고 아니면 「새 글 N개」
+ * 그린 차례가 서버 상태의 앞부분이 아니면(스냅샷이 바꿈) 줄을 통째로 다시
+ * @param {Conversation} c @param {boolean} end 늘 맨 아래로(처음 그림 · 내가 보냄)
  */
-function replyBox(id, known) {
+function drawMessages(c, end) {
+  const ids = c.messages.map((m) => m.id)
+  const prefix = state.drawnMsgs.every((id, i) => ids[i] === id)
+  if (!prefix || !$.log.isConnected) {
+    $.log.replaceChildren()
+    state.drawnMsgs = []
+    state.lastDay = null
+    state.newCount = 0
+    end = true
+  }
+  if (!$.log.isConnected) {
+    $.msgs.removeAttribute("aria-busy")
+    $.msgs.replaceChildren($.log)
+  }
+  const follow = end || atBottom()
+  let added = 0
+  for (const m of c.messages.slice(state.drawnMsgs.length)) {
+    if (!state.lastDay || !sameDay(state.lastDay, m.createdAt))
+      $.log.append(...rowsOf({ who: "day", t: dayOf(m.createdAt) }))
+    state.lastDay = m.createdAt
+    $.log.append(...rowsOf(itemOf(c, m)))
+    state.drawnMsgs.push(m.id)
+    added++
+  }
+  if (follow) {
+    toEnd()
+    state.newCount = 0
+  } else state.newCount += added
+  drawFresh()
+}
+
+/** 「새 글 N개」 단추(시안 C) — 누르면 맨 아래로 · 메시지 줄로 초점 */
+function drawFresh() {
+  if (!state.newCount) return put($.fresh, null)
+  const b = /** @type {HTMLButtonElement} */ (
+    part({
+      k: "button",
+      v: "secondary",
+      sz: "sm",
+      i: "arrow-down",
+      t: T.newMessages(state.newCount),
+    })
+  )
+  b.addEventListener("click", () => {
+    toEnd()
+    state.newCount = 0
+    $.msgs.focus({ preventScroll: true })
+    drawFresh()
+  })
+  put($.fresh, b)
+}
+
+/** 스크롤해 맨 아래에 닿으면 「새 글 N개」를 거둠 */
+function seenBottom() {
+  if (!state.newCount || !$.log?.isConnected || !atBottom()) return
+  state.newCount = 0
+  drawFresh()
+}
+
+/**
+ * 답장 칸 — 쓰던 글은 대화마다 탭 저장소에 남김 · Ctrl+Enter(맥 Cmd+Enter)로 보냄 · 실패면 글을 칸에 두고 「다시 보내기」(같은 clientId — 메시지 하나)
+ * 대화를 열 때 한 번만 만들고 새 글 · 스냅샷이 와도 다시 그리지 않음(커서 · 쓰던 글 · 고른 범위 — T-113). 세대가 바뀌어 대화가 없어지면 보내기만 막음(T-77)
+ * @param {string} id
+ */
+function replyBox(id) {
   const box = el("div", "a-reply")
+  const known = state.convs.get(id)
   const field = part({
     k: "field",
     type: "textarea",
@@ -751,7 +1356,7 @@ function replyBox(id, known) {
   )
   ta.setAttribute("aria-label", T.reply)
   ta.maxLength = BODY_MAX
-  ta.value = state.drafts.get(id) ?? ""
+  ta.value = drafts.get(id)?.body ?? ""
   const err = el("div", "a-slot")
   const send = /** @type {HTMLButtonElement} */ (
     part({ k: "button", v: "primary", i: "send", t: T.send })
@@ -762,11 +1367,12 @@ function replyBox(id, known) {
   /** @type {string | null} */
   let clientId = null
   let busy = false
+  let blocked = false
   const sync = () => {
-    send.disabled = busy || !ta.value.trim()
+    send.disabled = busy || blocked || !ta.value.trim()
   }
   ta.addEventListener("input", () => {
-    state.drafts.set(id, ta.value)
+    setDraft(id, ta.value)
     clientId = null
     sync()
   })
@@ -778,10 +1384,15 @@ function replyBox(id, known) {
   })
   send.addEventListener("click", () => submit())
   sync()
+  reply.block = (on) => {
+    blocked = on
+    if (on) put(err, null)
+    sync()
+  }
 
   async function submit() {
     const body = ta.value.trim()
-    if (!body || busy) return
+    if (!body || busy || blocked) return
     busy = true
     clientId ??= newClientId()
     const label = /** @type {HTMLElement} */ (send.querySelector(".s-bt"))
@@ -801,25 +1412,28 @@ function replyBox(id, known) {
     label.textContent = T.send
     if (r.status === 200 || r.status === 201) {
       ta.value = ""
-      state.drafts.delete(id)
+      setDraft(id, "")
       clientId = null
       sync()
       ta.focus()
-      if (state.conv?.id === id) {
+      // 보낸 글은 응답으로 바로 붙임 — 같은 메시지의 이벤트는 ID로 걸러짐
+      const c = state.convs.get(id)
+      if (c) {
         /** @type {Message} */
         const m = r.data.message
-        if (!state.conv.messages.some((x) => x.id === m.id))
-          state.conv.messages.push(m)
+        if (!c.messages.some((x) => x.id === m.id)) c.messages.push(m)
         // 대기에 답하면 처리 중(서버 규칙 — inbox.js reply)
-        if (state.conv.status === "waiting") state.conv.status = "in_progress"
-        state.conv.lastMessageAt = m.createdAt
-        drawMessages(state.conv)
-        drawHead(state.conv)
-        redrawRow({
-          ...state.conv,
-          preview: [...m.body.replace(/\s+/g, " ")].slice(0, 40).join(""),
-          unread: 0,
-        })
+        if (c.status === "waiting") c.status = "in_progress"
+        if (m.createdAt >= c.lastMessageAt) {
+          c.lastMessageAt = m.createdAt
+          c.preview = previewOf(m.body)
+        }
+        c.unread = 0
+        drawRows()
+        if (state.drawnId === id && !state.lost) {
+          drawMessages(c, true)
+          drawHead(c)
+        }
       }
       return
     }
@@ -841,6 +1455,12 @@ function replyBox(id, known) {
   return box
 }
 
+/** 띠 글 아래에 동작 단추(kui Alert — 동작은 글 아래) @param {Element} banner @param {Element} act */
+function withAct(banner, act) {
+  sub(banner, ".s-bb").append(act)
+  return banner
+}
+
 // ───── 주소 ─────
 
 /** 주소 바꾸기(목록 ↔ 대화) @param {string} path */
@@ -860,8 +1480,7 @@ function route(focus) {
   }
   const was = state.openId
   state.openId = null
-  state.conv = null
-  state.convSeq++
+  markRead.seq++
   $.frame.dataset.focus = "list"
   document.title = `${T.listTitle} · ${T.product}`
   markRow(null)
@@ -887,17 +1506,14 @@ async function main(root) {
   root.replaceChildren(shell(s.data))
   root.removeAttribute("aria-busy")
   addEventListener("popstate", () => route(true))
+  addEventListener("scroll", seenBottom, { passive: true })
+  // 떠날 때 닫고, 뒤로 · 앞으로(bfcache)로 돌아오면 새로 엶(T-80 · 결정 D-037)
+  addEventListener("pagehide", () => closeStream())
+  addEventListener("pageshow", (e) => {
+    if (e.persisted) openStream()
+  })
   route(false)
-  await loadList(false)
-}
-
-/** 고른 줄 표시 @param {string | null} id */
-function markRow(id) {
-  for (const r of $.rows.querySelectorAll(".s-item")) {
-    if (/** @type {HTMLElement} */ (r).dataset.id === id)
-      r.setAttribute("aria-current", "true")
-    else r.removeAttribute("aria-current")
-  }
+  openStream()
 }
 
 main(/** @type {HTMLElement} */ (document.getElementById("app")))

@@ -185,6 +185,26 @@ describe("스트림 — 처음 붙기 · 이어 받기", () => {
     s2.close()
   })
 
+  it("연결 유지(README N33) — 인박스는 ID 없는 이름 붙은 이벤트(EventSource가 주석을 알리지 않음) · 위젯은 주석", async () => {
+    const app = await startApp({ stream: { pingMs: 40 } })
+    const c = await app.login("agent-a")
+    const v = await openVisitor(app, "핑 첫 글")
+    const a = await agentStream(app, c)
+    const w = await visitorStream(app, v.token)
+    await until(
+      () =>
+        a.raw().includes("\n\nevent: ping\ndata: {}\n\n") &&
+        w.raw().includes("\n\n: ping\n\n"),
+      { what: "핑 둘" },
+    )
+    // 인박스 핑은 ID가 없어 브라우저의 Last-Event-ID를 바꾸지 않음 · 주석 핑은 인박스에 없음
+    assert.doesNotMatch(a.raw(), /id: [^\n]*\nevent: ping/)
+    assert.doesNotMatch(a.raw(), /^: ping/m)
+    assert.doesNotMatch(w.raw(), /event: ping/)
+    a.close()
+    w.close()
+  })
+
   it("T-67 스냅샷을 받은 직후 새 이벤트 → 한 번", async () => {
     const app = await startApp()
     const c = await app.login("agent-a")
@@ -596,6 +616,7 @@ describe("스트림 — 닫기 · 이벤트 기록 실패", () => {
       EVENT_PRUNE_MS: "500",
       SCS_FAULT_STREAM_DROP: "hold:/x",
       SCS_FAULT_SNAPSHOT_HOLD: "hold:/y",
+      STREAM_RETRY_SCALE: "0.5",
     })
     assert.deepEqual(dev.stream, {
       retentionMs: 1000,
@@ -604,7 +625,12 @@ describe("스트림 — 닫기 · 이벤트 기록 실패", () => {
       replaySlowMs: 30,
       pruneBetween: true,
       dropFile: "/x",
+      retryScale: 0.5,
     })
     assert.equal(dev.pruneEveryMs, 500)
+    assert.throws(
+      () => tuningFromEnv({ STREAM_RETRY_SCALE: "2" }),
+      /STREAM_RETRY_SCALE/,
+    )
   })
 })

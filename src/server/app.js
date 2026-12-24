@@ -164,7 +164,7 @@ export function createApp({
   mountPages(app, {
     db,
     now,
-    ...(stream.widgetRetryScale ? { retryScale: stream.widgetRetryScale } : {}),
+    ...(stream.retryScale ? { retryScale: stream.retryScale } : {}),
   })
 
   app.use((_req, res) => {

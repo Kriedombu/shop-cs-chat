@@ -1,6 +1,7 @@
 // 시험이 SSE 스트림을 읽는 곳 — 여기 하나(위젯 · 인박스 스트림 · 서버 시험)
 //   빈 줄로 끝난 덩이만 이벤트로 센다 — 반쪽으로 끊긴 덩이는 버린다(api.md 「화면 규칙」 · T-79)
 //   ended: 서버가 연결을 닫았는지(로그아웃 · 끊기 손잡이 · 반쪽 스냅샷)
+//   연결 유지(인박스의 `event: ping` · 위젯의 주석)는 이벤트로 세지 않는다 — 꼴은 raw()로 본다
 
 /** @typedef {{ id: string, type: string, data: any }} SseEvent */
 
@@ -37,7 +38,7 @@ export async function openSse(url, headers = {}) {
               else if (line.startsWith("data: "))
                 e.data = JSON.parse(line.slice(6))
             }
-            if (e.type) events.push(e)
+            if (e.type && e.type !== "ping") events.push(e)
           }
         }
       } catch {

@@ -92,6 +92,26 @@ export const COPY = {
     statusChanged: (label) => `${label}${toParticle(label)} 바꿨습니다.`,
     reopen: "다시 열기",
     close: "닫기",
+    /** SH-1 연결 띠(순서 B5 · 시안 C 「연결 띠」) */
+    connecting: "연결하는 중입니다.",
+    connectingHint: "문의 목록을 받으면 바로 보입니다.",
+    reconnecting: "실시간 연결이 끊겼습니다. 다시 연결하는 중입니다.",
+    reconnectingHint: "끊긴 동안 들어온 글은 다시 연결되면 한 번에 맞춥니다.",
+    resyncing: "다시 맞추는 중입니다.",
+    resyncingHint:
+      "서버에서 받은 내용으로 목록과 대화를 새로 맞춥니다. 쓰던 글은 그대로 둡니다.",
+    notReady: "서버를 준비하고 있습니다.",
+    notReadyHint: "준비가 끝나면 저절로 연결합니다.",
+    failed: "실시간 연결이 되지 않습니다.",
+    failedHint: "잠시 뒤 저절로 다시 시도합니다.",
+    /** SC-3 메시지 줄 위를 보는 동안 온 글 @param {number} n */
+    newMessages: (n) => `새 글 ${n}개`,
+    /** SC-3 세대가 바뀌어 없어진 대화(시안 C 「복구 안 됨 띠」) @param {string} who @param {string} at */
+    lostTitle: (who, at) => `원래 대화: ${who} · ${at} 시작`,
+    lostHint:
+      "대화가 복구되지 않았습니다. 서버가 다시 떠 이 대화가 없어졌습니다. 보내기는 막혔고, 쓰던 글은 칸에 남아 있어 복사할 수 있습니다.",
+    copyDraft: "쓰던 글 복사",
+    copied: "쓰던 글을 복사했습니다.",
   },
   server: {
     /** 뜰 때 채우는 동안(503 · Retry-After) — 결정 D-008 */

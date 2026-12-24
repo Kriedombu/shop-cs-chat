@@ -20,8 +20,16 @@ import { visitorMessages } from "./widget.js"
 
 /** 모아 두는 수(연결마다 — api.md 「SSE 공통」) */
 export const STREAM_BUFFER = 256
-/** 연결 유지 주석 간격(밀리초 — README N33) */
+/** 연결 유지 간격(밀리초 — README N33) */
 export const PING_MS = 10_000
+/**
+ * 연결 유지 덩이 — 위젯은 fetch로 바이트를 읽어 주석도 본다 · 인박스는 EventSource가 주석 줄을 화면에 알리지 않으므로(HTML 표준 「:」로 시작하는 줄은 버림)
+ * ID 없는 이름 붙은 이벤트로 보내 25초 감시가 볼 수 있게 한다(ID가 없어 Last-Event-ID는 바뀌지 않음 · data가 비면 EventSource가 알리지 않아 `{}`)
+ */
+export const PING_FRAME = {
+  agent: "event: ping\ndata: {}\n\n",
+  visitor: ": ping\n\n",
+}
 /** 인박스 EventSource 다시 붙기 간격(밀리초) */
 export const INBOX_RETRY_MS = 2000
 
@@ -37,7 +45,8 @@ export const INBOX_RETRY_MS = 2000
  * @property {boolean} [pruneBetween] SCS_FAULT_PRUNE_BETWEEN — ID 확인과 저장분 읽기 사이에 정리를 한 번(보존 기간을 0으로 보고 — T-74)
  * @property {boolean} [snapshotCut] SCS_FAULT_SNAPSHOT_CUT — 스냅샷 이벤트를 반쯤 쓴 뒤 끊음(T-79)
  * @property {string} [dropFile] SCS_FAULT_STREAM_DROP — 이 파일이 생기면 열린 스트림을 모두 끊고 파일을 지움(T-61 · T-78 · T-80)
- * @property {number} [widgetRetryScale] WIDGET_RETRY_SCALE — 위젯 다시 붙기 간격 배수(0 초과 1 이하 — 「연결하지 못했습니다」까지 약 1분을 시험이 짧게)
+ * @property {number} [retryScale] STREAM_RETRY_SCALE — 위젯 · 인박스 다시 붙기 간격 배수(0 초과 1 이하 — 「연결하지 못했습니다」 · 「실시간 연결이 되지 않습니다」까지를 시험이 짧게)
+ * @property {number} [pingMs] 연결 유지 간격(환경 변수 없음 — 시험이 앱을 직접 띄울 때만)
  */
 
 /** 방문자에게 보내는 data — message.created의 viaSuggestion 칸을 뗌(api.md 이벤트 표) @param {EventRow} e */
@@ -166,7 +175,9 @@ async function runStream(req, res, g, v) {
       send(e.seq, e.type, v.data(e))
     }
   })
-  const ping = setInterval(() => res.write(": ping\n\n"), PING_MS)
+  const pingFrame = v.session ? PING_FRAME.agent : PING_FRAME.visitor
+  const ping = setInterval(() => res.write(pingFrame), t.pingMs ?? PING_MS)
+  const viewer = v.session ? "agent" : "visitor"
   const entry = { session: v.session, end: () => res.destroy() }
   open.add(entry)
   req.on("close", () => {
@@ -175,9 +186,7 @@ async function runStream(req, res, g, v) {
     stop()
     open.delete(entry)
     // 끊긴 스트림은 응답 finish가 나지 않아 요청 로그에 남지 않는다 — 닫힘을 따로 남김
-    g.log.info("stream.closed", "스트림 닫힘", {
-      viewer: v.session ? "agent" : "visitor",
-    })
+    g.log.info("stream.closed", "스트림 닫힘", { viewer })
   })
 
   /**
@@ -227,7 +236,10 @@ async function runStream(req, res, g, v) {
       if (closed) return
       if ("snapshot" in r) {
         if (r.reason !== "first")
-          g.log.info("stream.snapshot", "스냅샷 다시 줌", { reason: r.reason })
+          g.log.info("stream.snapshot", "스냅샷 다시 줌", {
+            viewer,
+            reason: r.reason,
+          })
         if (t.snapshotCut) {
           const f = frame(`${g.generation}-${r.base}`, "snapshot", r.snapshot)
           // 내보낸 뒤 끊음 — 바로 끊으면 쓴 반쪽이 나가지 않는다
@@ -237,6 +249,8 @@ async function runStream(req, res, g, v) {
         send(r.base, "snapshot", r.snapshot)
         last = r.base
       } else {
+        // Last-Event-ID로 이어 줌 — 끊김 뒤 스냅샷 없이 이었는지를 로그로 볼 수 있게(브라우저가 붙이는 머리글은 화면 시험이 직접 보지 못함)
+        g.log.info("stream.resumed", "저장분으로 이어 줌", { viewer })
         // ③ 저장분 — 늦춤 손잡이는 보내는 사이마다(그동안 온 이벤트는 held로)
         for (const e of r.rows) {
           if (closed) return
@@ -252,6 +266,7 @@ async function runStream(req, res, g, v) {
         held = []
         lastId = null
         g.log.info("stream.snapshot", "스냅샷 다시 줌", {
+          viewer,
           reason: "snapshot_overflow",
         })
         continue
@@ -370,12 +385,12 @@ export function tuningFromEnv(env) {
   if (on("SCS_FAULT_SNAPSHOT_CUT")) stream.snapshotCut = true
   const dropFile = hold("SCS_FAULT_STREAM_DROP")
   if (dropFile) stream.dropFile = dropFile
-  const scale = env.WIDGET_RETRY_SCALE
+  const scale = env.STREAM_RETRY_SCALE
   if (scale) {
     const n = Number(scale)
     if (!(n > 0 && n <= 1))
-      throw new Error(`WIDGET_RETRY_SCALE 값이 틀림: ${scale}`)
-    stream.widgetRetryScale = n
+      throw new Error(`STREAM_RETRY_SCALE 값이 틀림: ${scale}`)
+    stream.retryScale = n
   }
   return {
     stream,

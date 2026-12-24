@@ -10,6 +10,12 @@
 //     같은 ID · 마지막 순번 이하 · 다른 세대 이벤트는 그리지 않음(E48 · ui/event-id.js) · 반쪽 덩이는 버림(T-79)
 import { COPY } from "../../copy.js"
 import { isNewer, parseEventId } from "../ui/event-id.js"
+import {
+  FAIL_AFTER,
+  WATCH_MS,
+  retryDelay,
+  retryScaleOf,
+} from "../ui/reconnect.js"
 import { el, part, setIcons } from "../ui/parts.js"
 import { dayOf, newClientId, sameDay, timeOf } from "../app/lib.js"
 
@@ -19,14 +25,6 @@ const BODY_MAX = 2000
 /** scs:resize · scs:unread 값의 범위(api.md 위젯 메시지 표) */
 const SIZE_MAX = 4000
 const UNREAD_MAX = 99
-/** 다시 붙기 간격(초 — api.md 「위젯 스트림」) · 흔들림 ±20% */
-const RETRY_STEPS = [1, 2, 4, 8, 15]
-const RETRY_JITTER = 0.2
-/** 이만큼 거듭 실패하면 「연결하지 못했습니다」(15초 간격에 닿은 뒤 셋째 — README N34) */
-const FAIL_AFTER = RETRY_STEPS.length + 2
-/** 이만큼 아무것도 안 오면(핑 포함) 끊김(밀리초 — 핑 10초 · README N33) */
-const WATCH_MS = 25_000
-
 /** @typedef {{ id: string, author: "customer" | "agent" | "auto", agentName: string | null, body: string, createdAt: string }} Message */
 /** @typedef {{ token: string, conversationId: string }} Auth */
 /** @typedef {{ status: number, data: any, retry: number }} Reply */
@@ -39,7 +37,7 @@ const TENANT = root.dataset.tenant ?? ""
 const WIDGET_ID = decodeURIComponent(location.pathname.split("/")[2] ?? "")
 const KEY = `scs:${WIDGET_ID}`
 /** 다시 붙기 간격 배수 — 서버가 문서에 실음(시험 손잡이 · 운영은 1) */
-const RETRY_SCALE = Math.min(1, Number(root.dataset.retryScale) || 1)
+const RETRY_SCALE = retryScaleOf(root)
 
 /** 저장소 — 쓸 수 없으면 null(메모리에만 · 「저장소 막힘」) @returns {Storage | null} */
 function openStore() {
@@ -371,11 +369,12 @@ function ended(ac, again = true) {
     return
   }
   state.failures++
-  const step = RETRY_STEPS[Math.min(state.failures - 1, RETRY_STEPS.length - 1)]
-  const jitter = 1 - RETRY_JITTER + Math.random() * 2 * RETRY_JITTER
   setPhase(state.failures >= FAIL_AFTER ? "failing" : "retry")
   clearTimeout(state.retryTimer)
-  state.retryTimer = setTimeout(connect, step * jitter * 1000 * RETRY_SCALE)
+  state.retryTimer = setTimeout(
+    connect,
+    retryDelay(state.failures, RETRY_SCALE),
+  )
 }
 
 /** SSE 덩이 하나(id · event · data · 주석 줄) @param {string} block */

@@ -69,7 +69,7 @@ export const safeNext = (path) =>
 /**
  * @param {import("express").Express} app
  * @param {{ db: () => import("node:sqlite").DatabaseSync, now: () => number, retryScale?: number }} o
- *   retryScale — 위젯 다시 붙기 간격 배수(시험 손잡이 WIDGET_RETRY_SCALE — 운영은 늘 1)
+ *   retryScale — 위젯 · 인박스 다시 붙기 간격 배수(시험 손잡이 STREAM_RETRY_SCALE — 운영은 늘 1)
  */
 export function mountPages(app, { db, now, retryScale = 1 }) {
   const page =
@@ -84,10 +84,14 @@ export function mountPages(app, { db, now, retryScale = 1 }) {
 
   app.get("/", (_req, res) => res.redirect(302, "/inbox"))
   app.get("/login", page("login.html"))
+  // 인박스 문서는 다시 붙기 간격 배수를 실음(위젯 문서와 같은 손잡이 — 운영은 1)
+  const inboxHtml = fill(readFileSync(`${APP}/inbox.html`, "utf8"), {
+    retry: attr(String(retryScale)),
+  })
   app.get(["/inbox", "/inbox/c/:id"], (req, res) => {
     const s = loadSession(db(), req.headers.cookie, now())
-    if (s) return page("inbox.html")(req, res)
     res.set("Cache-Control", "no-store")
+    if (s) return res.type("html").send(inboxHtml)
     res.redirect(302, `/login?next=${encodeURIComponent(safeNext(req.path))}`)
   })
 

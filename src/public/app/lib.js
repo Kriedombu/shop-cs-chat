@@ -87,6 +87,10 @@ export function clock(iso, now = Date.now()) {
   return sameDay(iso, now) ? t : `${md.format(new Date(iso))} ${t}`
 }
 
+/** 날짜와 시각 `12-23 14:05`(오늘이어도 날짜까지 — 원래 대화 시작 시각) @param {string} iso */
+export const stamp = (iso) =>
+  `${md.format(new Date(iso))} ${hm.format(new Date(iso))}`
+
 /** 시각만 `14:05` @param {string} iso */
 export const timeOf = (iso) => hm.format(new Date(iso))
 
