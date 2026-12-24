@@ -46,8 +46,12 @@ export const summary = (r) => ({
 
 /**
  * 메시지 DB 행(이 꼴만 받음 — 이미 바꾼 응답 꼴을 다시 넣으면 타입 검사가 막음)
- * @typedef {{ id: string, author: string, body: string, created_at: string, agent_name: string | null }} MessageRow
+ * @typedef {{ id: string, author: string, body: string, created_at: string, agent_name: string | null, via_suggestion?: string | null }} MessageRow
  */
+
+/** 메시지 행을 읽는 칸(별칭 m · 상담원 a) — 인박스 · 위젯 · 스냅샷이 함께 씀(칸이 늘면 여기 한 곳) */
+export const MESSAGE_COLS =
+  "m.id, m.author, m.body, m.created_at, m.via_suggestion, a.name AS agent_name"
 
 /** 메시지 DB 행 → 응답 칸(api.md 「대화 상세」) @param {MessageRow} m */
 export const messageOut = (m) => ({
@@ -56,8 +60,8 @@ export const messageOut = (m) => ({
   agentName: m.agent_name ?? null,
   body: m.body,
   createdAt: m.created_at,
-  // 답변 후보로 보냈는지 — 답변 후보(B6) 전에는 늘 null
-  viaSuggestion: null,
+  // 답변 후보로 보냈는지(as_is · edited · null — 서버가 판정 · README N39) — 방문자 쪽에서는 뗌(widget.js · stream.js)
+  viaSuggestion: m.via_suggestion ?? null,
 })
 
 export const SUMMARY_SQL = `SELECT c.id, c.channel, c.status, c.customer_label, c.unread, c.last_message_at,
@@ -130,7 +134,7 @@ const messagesOf = (db, conversationId) =>
   /** @type {any[]} */ (
     db
       .prepare(
-        `SELECT m.id, m.author, m.body, m.created_at, a.name AS agent_name
+        `SELECT ${MESSAGE_COLS}
          FROM message m LEFT JOIN agent a ON a.id = m.agent_id
          WHERE m.conversation_id = ? ORDER BY m.created_at, m.id`,
       )
@@ -158,7 +162,7 @@ export function agentSnapshot(db, tenantId) {
   for (const m of /** @type {any[]} */ (
     db
       .prepare(
-        `SELECT m.conversation_id, m.id, m.author, m.body, m.created_at, a.name AS agent_name
+        `SELECT m.conversation_id, ${MESSAGE_COLS}
          FROM message m LEFT JOIN agent a ON a.id = m.agent_id
          WHERE m.tenant_id = ? ORDER BY m.created_at, m.id`,
       )
@@ -196,9 +200,11 @@ export async function openConversation(db, s, id, at) {
 
 /**
  * 답장 — 같은 대화 · 같은 clientId면 처음 것을 그대로(T-22). 한 트랜잭션에 메시지 · 마지막 글 시각 · 대기면 처리 중 · 이벤트
+ * 고른 답변 후보(B6): 같은 고객사 · 같은 대화 · 보내는 상담원의 ok · partial 실행의 그 번호 후보여야 함(아니면 invalidSuggestion — E66)
+ *   「고쳐 보냄」은 서버가 판정 — 저장할 글이 후보 글(앞뒤 공백 뺌)과 같으면 as_is · 다르면 edited(README N39)
  * @param {DB} db @param {Session} s @param {string} id
- * @param {{ body: string, clientId: string }} input @param {string} at
- * @returns {Promise<{ message: ReturnType<typeof messageOut>, created: boolean } | null>}
+ * @param {{ body: string, clientId: string, suggestion?: { runId: string, index: number } | null }} input @param {string} at
+ * @returns {Promise<{ message: ReturnType<typeof messageOut>, created: boolean } | { invalidSuggestion: true } | null>}
  */
 export async function reply(db, s, id, input, at) {
   return transaction(db, () => {
@@ -207,7 +213,7 @@ export async function reply(db, s, id, input, at) {
     const same = /** @type {any} */ (
       db
         .prepare(
-          `SELECT m.id, m.author, m.body, m.created_at, a.name AS agent_name
+          `SELECT ${MESSAGE_COLS}
            FROM message m LEFT JOIN agent a ON a.id = m.agent_id
            WHERE m.conversation_id = ? AND m.client_id = ?`,
         )
@@ -216,9 +222,39 @@ export async function reply(db, s, id, input, at) {
     if (same) return { message: messageOut(same), created: false }
     const mid = newId("m")
     const body = input.body.trim()
+    /** @type {"as_is" | "edited" | null} */
+    let via = null
+    if (input.suggestion) {
+      const picked = /** @type {{ body: string } | undefined} */ (
+        db
+          .prepare(
+            `SELECT g.body FROM suggestion_run r JOIN suggestion g ON g.run_id = r.id AND g.idx = ?
+             WHERE r.id = ? AND r.tenant_id = ? AND r.conversation_id = ? AND r.agent_id = ? AND r.result IN ('ok', 'partial')`,
+          )
+          .get(
+            input.suggestion.index,
+            input.suggestion.runId,
+            s.tenantId,
+            id,
+            s.agentId,
+          )
+      )
+      if (!picked) return { invalidSuggestion: true }
+      via = picked.body.trim() === body ? "as_is" : "edited"
+    }
     db.prepare(
-      "INSERT INTO message (id, conversation_id, tenant_id, author, agent_id, body, client_id, created_at) VALUES (?, ?, ?, 'agent', ?, ?, ?, ?)",
-    ).run(mid, id, s.tenantId, s.agentId, body, input.clientId, at)
+      "INSERT INTO message (id, conversation_id, tenant_id, author, agent_id, body, client_id, via_suggestion, suggestion_run_id, created_at) VALUES (?, ?, ?, 'agent', ?, ?, ?, ?, ?, ?)",
+    ).run(
+      mid,
+      id,
+      s.tenantId,
+      s.agentId,
+      body,
+      input.clientId,
+      via,
+      via ? /** @type {{ runId: string }} */ (input.suggestion).runId : null,
+      at,
+    )
     const next = c.status === "waiting" ? "in_progress" : c.status
     db.prepare(
       "UPDATE conversation SET last_message_at = ?, status = ? WHERE id = ?",
@@ -229,6 +265,7 @@ export async function reply(db, s, id, input, at) {
       body,
       created_at: at,
       agent_name: s.agentName,
+      via_suggestion: via,
     })
     writeEvent(db, {
       tenantId: s.tenantId,
@@ -345,8 +382,16 @@ export function mountInbox(api, { appOrigin, db, now, limiter }) {
           chars(v.trim()) <= BODY_MAX,
         clientId: (v) =>
           typeof v === "string" && v.length >= 1 && v.length <= CLIENT_ID_MAX,
-        // 답변 후보(B6) 전에는 null(또는 없음)만
-        suggestion: (v) => v === undefined || v === null,
+        // 고른 답변 후보(B6) — { runId, index }만(edited 칸은 받지 않음 — 판정은 서버 · README N39)
+        suggestion: (v) =>
+          v === undefined ||
+          v === null ||
+          (typeof v === "object" &&
+            !Array.isArray(v) &&
+            Object.keys(v).sort().join(",") === "index,runId" &&
+            typeof (/** @type {any} */ (v).runId) === "string" &&
+            /** @type {any} */ (v).runId.length <= CLIENT_ID_MAX &&
+            [0, 1, 2].includes(/** @type {any} */ (v).index)),
       },
     }),
     async (req, res) => {
@@ -358,6 +403,8 @@ export function mountInbox(api, { appOrigin, db, now, limiter }) {
         iso(),
       )
       if (!out) return fail(res, 404, "not_found")
+      if ("invalidSuggestion" in out)
+        return fail(res, 400, "invalid_suggestion")
       res.status(out.created ? 201 : 200).json({ message: out.message })
     },
   )

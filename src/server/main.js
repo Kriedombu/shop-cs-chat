@@ -3,6 +3,7 @@
 //   APP_ORIGIN(서버 출처 — 상태를 바꾸는 요청의 Origin이 같아야 함. 로컬 기본 http://localhost:<PORT> · 운영은 없으면 뜨지 않음)
 //   TRUST_PROXY(앞에 선 프록시 수 — 빈도 한도의 주소를 X-Forwarded-For에서. 기본 0)
 //   SHOP_ORIGINS_A · SHOP_ORIGINS_B(위젯을 끼울 수 있는 쇼핑몰 출처 — 띄어 쓴 목록 · 로컬 기본은 origins.js · 운영은 없으면 뜨지 않음)
+//   AI_MODE(없음 = 모의 · live = 실제 호출 — 키 ANTHROPIC_API_KEY · 운영에서 live면 뜨지 않음) · AI_TIMEOUT_MS(시험 손잡이) — ai/config.js
 import { createApp } from "./app.js"
 import { createBoot, faultFromEnv } from "./boot.js"
 import { pruneEvents, setEventInsertFault } from "./events.js"
@@ -10,6 +11,7 @@ import { createLog } from "./log.js"
 import { shopOriginsFromEnv } from "./origins.js"
 import { seed } from "./seed.js"
 import { tuningFromEnv } from "./stream.js"
+import { aiFromEnv } from "./ai/config.js"
 
 export const DEFAULT_PORT = 4310
 
@@ -21,13 +23,16 @@ const host = process.env.HOST ?? "0.0.0.0"
 let origins
 /** @type {ReturnType<typeof tuningFromEnv>} */
 let tuning
+/** @type {import("./ai/config.js").AiConfig} */
+let ai
 try {
   origins = shopOriginsFromEnv(process.env)
   tuning = tuningFromEnv(process.env)
+  ai = aiFromEnv(process.env)
 } catch (e) {
   log.error(
     "boot.failed",
-    "쇼핑몰 출처 · 스트림 조정 값이 틀림 — 뜨지 않고 끝냄",
+    "쇼핑몰 출처 · 스트림 조정 값 · AI 모드가 틀림 — 뜨지 않고 끝냄",
     {
       error: e instanceof Error ? e.message : String(e),
     },
@@ -57,7 +62,9 @@ const server = createApp({
   log,
   trustProxy: Number(process.env.TRUST_PROXY ?? 0),
   stream: tuning.stream,
+  ai,
 }).listen(port, host)
+
 setEventInsertFault(tuning.eventInsertFault)
 
 /** 보존 정리 — 간격마다 쓰기 트랜잭션 하나(data-model.md 「보존 정리」) */
@@ -75,7 +82,12 @@ const prune = () => {
 setInterval(prune, tuning.pruneEveryMs).unref()
 
 server.once("listening", async () => {
-  log.info("boot.listen", "준비 문 열림(/healthz) — 나머지는 준비 중", { port })
+  log.info("boot.listen", "준비 문 열림(/healthz) — 나머지는 준비 중", {
+    port,
+    // 답변 후보 모드 — 키 값은 찍지 않고 있는지만(ai/config.js)
+    aiMode: ai.mode,
+    ...(ai.mode === "live" ? { aiKey: Boolean(ai.apiKey) } : {}),
+  })
   try {
     await boot.fill()
     boot.open()

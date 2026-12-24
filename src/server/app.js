@@ -14,6 +14,9 @@ import {
   VISITOR_MESSAGE_LIMIT,
 } from "./widget.js"
 import { mountStreams } from "./stream.js"
+import { MOCK } from "./ai/config.js"
+import { createSuggester } from "./ai/suggest.js"
+import { mountSuggestions, SUGGEST_LIMIT } from "./suggestions.js"
 
 /** 준비 중 응답의 다시 시도 간격(초) */
 export const RETRY_AFTER_SECONDS = 2
@@ -30,11 +33,13 @@ export const DEFAULT_APP_ORIGIN = "http://localhost:4310"
  *   log?: import("./log.js").Log,
  *   trustProxy?: number,
  *   stream?: import("./stream.js").StreamTuning,
+ *   ai?: import("./ai/config.js").AiConfig,
  * }} o
  *   preview — 디자인 견본을 열지(기본: 환경 변수 LAYOUT_PREVIEW가 "1"일 때만)
  *   appOrigin — 상태를 바꾸는 요청의 Origin이 같아야 하는 서버 출처(api.md 「공통 규칙」 1)
  *   now — 시각(시험이 고정할 때만) · log — 요청 · 오류 로그 · trustProxy — 앞에 선 프록시 수(빈도 한도의 주소를 X-Forwarded-For에서)
  *   stream — 스트림 조정 값 · 시험 손잡이(main.js가 운영이 아닐 때만 환경 변수에서 · 시험은 직접)
+ *   ai — 답변 후보 모드(기본 모의 — main.js가 환경 변수에서 · 운영 + live는 main.js가 뜨지 않게 막음 · README N38)
  */
 export function createApp({
   boot,
@@ -44,6 +49,7 @@ export function createApp({
   log,
   trustProxy = 0,
   stream = {},
+  ai = MOCK,
 }) {
   const app = express()
   app.disable("x-powered-by")
@@ -132,6 +138,15 @@ export function createApp({
     db,
     now,
     limiter: createLimiter({ max: MESSAGE_LIMIT, now }),
+  })
+  mountSuggestions(api, {
+    appOrigin,
+    db,
+    now,
+    limiter: createLimiter({ max: SUGGEST_LIMIT, now }),
+    suggester: createSuggester(ai),
+    mode: ai.mode,
+    ...(log ? { log } : {}),
   })
   // 스트림(인박스 · 위젯) — /w/:widgetId 꼴 라우트보다 먼저(같은 GET 경로가 아니지만 차례를 분명히)
   mountStreams(api, {

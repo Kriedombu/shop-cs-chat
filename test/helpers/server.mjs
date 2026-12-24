@@ -11,6 +11,14 @@ import { stopProc } from "../../scripts/lib/stop-proc.mjs"
 import { exitOf, until } from "./until.mjs"
 
 const ROOT = join(import.meta.dirname, "../..")
+/** 물려받지 않는 AI 환경 변수 */
+export const AI_ENV = /** @type {const} */ ([
+  "AI_MODE",
+  "AI_TIMEOUT_MS",
+  "ANTHROPIC_API_KEY",
+  "ANTHROPIC_AUTH_TOKEN",
+  "ANTHROPIC_BASE_URL",
+])
 
 /** @typedef {{ event: string, msg: string, [k: string]: unknown }} LogLine */
 
@@ -26,10 +34,13 @@ after(async () => {
 export async function startServer({ port, env = {} }) {
   await assertPortFree(port)
   const dir = mkdtempSync(join(tmpdir(), "scs-server-"))
+  // 셸에 AI_MODE · 키가 있어도 시험이 실제 호출을 하지 않게 — 시험이 env로 준 값만(README N38 · 결정 D-038)
+  const inherited = { ...process.env }
+  for (const k of AI_ENV) delete inherited[k]
   const proc = spawn(process.execPath, ["src/server/main.js"], {
     cwd: ROOT,
     env: {
-      ...process.env,
+      ...inherited,
       PORT: String(port),
       HOST: "127.0.0.1",
       SCS_DB_PATH: join(dir, "db.sqlite"),

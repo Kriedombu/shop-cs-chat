@@ -12,6 +12,7 @@ import {
   BODY_MAX,
   chars,
   CLIENT_ID_MAX,
+  MESSAGE_COLS,
   messageOut,
   summary,
   SUMMARY_SQL,
@@ -62,7 +63,7 @@ export const visitorMessages = (db, conversationId) =>
   /** @type {any[]} */ (
     db
       .prepare(
-        `SELECT m.id, m.author, m.body, m.created_at, a.name AS agent_name
+        `SELECT ${MESSAGE_COLS}
          FROM message m LEFT JOIN agent a ON a.id = m.agent_id
          WHERE m.conversation_id = ? ORDER BY m.created_at, m.id`,
       )
@@ -185,7 +186,7 @@ export async function visitorReply(db, v, input, at) {
     const same = /** @type {any} */ (
       db
         .prepare(
-          `SELECT m.id, m.author, m.body, m.created_at, a.name AS agent_name
+          `SELECT ${MESSAGE_COLS}
            FROM message m LEFT JOIN agent a ON a.id = m.agent_id
            WHERE m.conversation_id = ? AND m.client_id = ?`,
         )

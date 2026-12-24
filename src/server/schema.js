@@ -1,6 +1,6 @@
 // 뜰 때 만드는 스키마. 표는 그 기능을 만드는 순서에서 더한다(docs/spec/data-model.md가 기준 — 더할 때 그 문서와 같은지 본다)
 // boot: 이 파일을 채운 세대 하나만 — 「채우기 두 번」을 DB에서도 막는다(id = 1 하나뿐)
-// B3: 상담원 · 세션 · 대화 · 메시지 · 이벤트 기록. B4: 공개 식별자 · 허용 출처 · 방문자 · 방문자 토큰. 라벨 · 주문 등의 칸 · 표는 그 순서가 더한다
+// B3: 상담원 · 세션 · 대화 · 메시지 · 이벤트 기록. B4: 공개 식별자 · 허용 출처 · 방문자 · 방문자 토큰. B6: 답변 후보 실행 · 후보 · 메시지의 후보 칸. 라벨 · 주문 등의 칸 · 표는 그 순서가 더한다
 
 export const SCHEMA = `
 CREATE TABLE boot (
@@ -63,8 +63,31 @@ CREATE TABLE message (
   agent_id TEXT REFERENCES agent(id),
   body TEXT NOT NULL,
   client_id TEXT,
+  via_suggestion TEXT CHECK (via_suggestion IN ('as_is', 'edited')),
+  suggestion_run_id TEXT REFERENCES suggestion_run(id),
   created_at TEXT NOT NULL,
-  CHECK ((author = 'agent') = (agent_id IS NOT NULL))
+  CHECK ((author = 'agent') = (agent_id IS NOT NULL)),
+  CHECK ((via_suggestion IS NULL) = (suggestion_run_id IS NULL)),
+  CHECK (via_suggestion IS NULL OR author = 'agent')
+);
+CREATE TABLE suggestion_run (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenant(id),
+  conversation_id TEXT NOT NULL REFERENCES conversation(id),
+  agent_id TEXT NOT NULL REFERENCES agent(id),
+  mode TEXT NOT NULL CHECK (mode IN ('mock', 'live')),
+  result TEXT NOT NULL CHECK (result IN ('ok', 'partial', 'failed')),
+  error_type TEXT,
+  created_at TEXT NOT NULL,
+  CHECK ((result = 'failed') = (error_type IS NOT NULL))
+);
+CREATE INDEX suggestion_run_conversation ON suggestion_run (conversation_id, created_at);
+CREATE TABLE suggestion (
+  run_id TEXT NOT NULL REFERENCES suggestion_run(id),
+  idx INTEGER NOT NULL CHECK (idx IN (0, 1, 2)),
+  approach TEXT NOT NULL CHECK (approach IN ('direct', 'empathy', 'clarify')),
+  body TEXT NOT NULL,
+  PRIMARY KEY (run_id, idx)
 );
 CREATE TABLE visitor_token (
   token_hash TEXT PRIMARY KEY,
