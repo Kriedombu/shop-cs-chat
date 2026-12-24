@@ -5,7 +5,7 @@ import { after, before, describe, it } from "node:test"
 import { COPY } from "../../src/copy.js"
 import { until } from "../helpers/until.mjs"
 import { startServer } from "../helpers/server.mjs"
-import { launch, openPage } from "./browser.mjs"
+import { fontsReady, launch, openPage, visit } from "./browser.mjs"
 import { screenProblems } from "./render.mjs"
 
 const PORT = 4340
@@ -70,10 +70,11 @@ const text = (page) => page.evaluate(() => document.body.innerText)
 
 /** 로그인 단추는 계정 값으로 고른다(시험 위생 ⑥) @param {import("puppeteer").Page} page @param {string} [account] */
 async function login(page, account = "agent-a") {
-  await page.goto(`${s.url}/login`)
+  await visit(page, `${s.url}/login`)
   await shown(page, `button[data-account="${account}"]`)
   await page.click(`button[data-account="${account}"]`)
   await shown(page, "a.s-item")
+  await fontsReady(page)
 }
 
 /** 세션으로 대화 ID 찾기(목록 API · 모든 상태) @param {import("puppeteer").Page} page @param {(c: any) => boolean} pick */
@@ -99,7 +100,7 @@ async function findConversation(page, pick) {
 
 /** 대화 열기(목록에 없을 수 있어 주소로) @param {import("puppeteer").Page} page @param {string} id */
 async function openById(page, id) {
-  await page.goto(`${s.url}/inbox/c/${id}`)
+  await visit(page, `${s.url}/inbox/c/${id}`)
   await shown(page, ".a-msgs .s-msgs")
 }
 
@@ -111,7 +112,7 @@ describe("Chrome — 상담 인박스 화면", () => {
         const at = `${width} ${theme}`
         try {
           // SC-1 로그인
-          await page.goto(`${s.url}/login`)
+          await visit(page, `${s.url}/login`)
           await shown(page, 'button[data-account="agent-a"]')
           assert.deepEqual(await screenProblems(page), [], `로그인 ${at}`)
           assert.ok((await text(page)).includes(T.demoTitle), at)
@@ -119,6 +120,7 @@ describe("Chrome — 상담 인박스 화면", () => {
           // SH-1 + SC-2 목록(고른 대화 없음)
           await page.click('button[data-account="agent-a"]')
           await shown(page, "a.s-item")
+          await fontsReady(page)
           assert.deepEqual(await screenProblems(page), [], `목록 ${at}`)
           // 줄이 많아 목록 열이 넘쳐도(전체 탭) 탭이 접혀 줄과 겹치지 않음 — 탭 가운데를 누르면 그 탭
           await page.click("#a-tab-all")
@@ -180,7 +182,7 @@ describe("Chrome — 상담 인박스 화면", () => {
           await page.keyboard.press("Escape")
 
           // 없는 대화(거절 — 찾을 수 없음)
-          await page.goto(`${s.url}/inbox/c/c_none`)
+          await visit(page, `${s.url}/inbox/c/c_none`)
           await until(async () => (await text(page)).includes(T.notFound), {
             what: "찾을 수 없음",
           })
@@ -287,7 +289,7 @@ describe("Chrome — 상담 인박스 화면", () => {
 
       // 거르기는 주소 쿼리에 남음(SC-2 · README N37) — 탭 · 채널 → 주소 · 새로고침 · 대화 열고 닫기 · 모르는 값은 기본
       const search = () => new URL(page.url()).search
-      await page.goto(`${s.url}/inbox`)
+      await visit(page, `${s.url}/inbox`)
       await shown(page, "a.s-item")
       const historyLength = () => page.evaluate(() => history.length)
       const h0 = await historyLength()
@@ -372,7 +374,7 @@ describe("Chrome — 상담 인박스 화면", () => {
         await rowIdsNow(),
         listed.items.map((c) => c.id).slice(0, 50),
       )
-      await page.goto(`${s.url}/inbox?status=bogus&channel=fax`)
+      await visit(page, `${s.url}/inbox?status=bogus&channel=fax`)
       await shown(page, "a.s-item")
       assert.equal(
         new URL(page.url()).search,
@@ -432,7 +434,7 @@ describe("Chrome — 상담 인박스 화면", () => {
         throw new Error("Tab으로 닿지 못함")
       }
       try {
-        await page.goto(`${s.url}/login`)
+        await visit(page, `${s.url}/login`)
         await shown(page, 'button[data-account="agent-a"]')
         const b = await tabTo((f) => f.account === "agent-a")
         assert.ok(b.ring, "로그인 단추 초점 표시")
@@ -552,7 +554,7 @@ describe("Chrome — 상담 인박스 화면", () => {
       })
     try {
       // 로그인 — 준비 중(503) → 단추 끔 · 안내 · 빈도 한도 · 오류
-      await page.goto(`${s.url}/login`)
+      await visit(page, `${s.url}/login`)
       await shown(page, 'button[data-account="agent-a"]')
       for (const [status, want] of /** @type {[number, string][]} */ ([
         [429, T.loginLimited],
@@ -564,6 +566,7 @@ describe("Chrome — 상담 인박스 화면", () => {
         await until(async () => (await text(page)).includes(want), {
           what: want,
         })
+        await fontsReady(page)
       }
       let healthy = false
       hook = (r) => {
@@ -598,10 +601,11 @@ describe("Chrome — 상담 인박스 화면", () => {
       await login(page)
       const c = await findConversation(page, (x) => x.status === "waiting")
       await page.deleteCookie(...(await page.cookies()))
-      await page.goto(`${s.url}/inbox/c/${c.id}`)
+      await visit(page, `${s.url}/inbox/c/${c.id}`)
       await until(() => new URL(page.url()).pathname === "/login", {
         what: "로그인으로",
       })
+      await fontsReady(page)
       assert.equal(
         new URL(page.url()).searchParams.get("next"),
         `/inbox/c/${c.id}`,
@@ -614,6 +618,7 @@ describe("Chrome — 상담 인박스 화면", () => {
       await until(() => new URL(page.url()).pathname === `/inbox/c/${c.id}`, {
         what: "돌아옴",
       })
+      await fontsReady(page)
       await shown(page, ".a-msgs .s-msgs")
 
       // 세션이 쪽을 연 뒤 끝남 → 다음 API 401 → 로그인으로 · 돌아올 주소에 거르기 쿼리도(README N37)
@@ -645,7 +650,7 @@ describe("Chrome — 상담 인박스 화면", () => {
       /** @type {import("puppeteer").HTTPRequest[]} */
       const held = []
       hook = (r) => (is(r, "/api/inbox/stream") ? (held.push(r), true) : false)
-      await page.goto(`${s.url}/inbox`)
+      await visit(page, `${s.url}/inbox`)
       await shown(page, "#a-list .s-skel")
       assert.equal(
         await page.$eval("#a-list", (e) => e.getAttribute("aria-busy")),
@@ -661,7 +666,7 @@ describe("Chrome — 상담 인박스 화면", () => {
         is(r, "/api/inbox/stream")
           ? (r.respond({ status: 500, body: "" }), true)
           : false
-      await page.goto(`${s.url}/inbox`)
+      await visit(page, `${s.url}/inbox`)
       await until(async () => (await text(page)).includes(T.listFailed), {
         what: "목록 오류(스트림 거듭 실패)",
       })
@@ -687,7 +692,7 @@ describe("Chrome — 상담 인박스 화면", () => {
             }),
             true)
           : false
-      await page.goto(`${s.url}/inbox`)
+      await visit(page, `${s.url}/inbox`)
       await until(async () => (await text(page)).includes(T.emptyFiltered), {
         what: "거른 결과 0",
       })

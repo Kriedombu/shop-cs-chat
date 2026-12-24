@@ -13,7 +13,7 @@ import { TENANTS } from "../../src/server/seed.js"
 import { HOOK_CHANNELS, secretEnvName } from "../../src/server/webhook.js"
 import { startServer } from "../helpers/server.mjs"
 import { until } from "../helpers/until.mjs"
-import { launch, openPage } from "./browser.mjs"
+import { fontsReady, launch, openPage, visit } from "./browser.mjs"
 import { screenProblems } from "./render.mjs"
 
 const PORT = 4343
@@ -135,10 +135,11 @@ const textOf = (page, sel) =>
 
 /** 로그인 단추는 계정 값으로 고른다(시험 위생 ⑥) @param {import("puppeteer").Page} page @param {string} [account] */
 async function login(page, account = "agent-a") {
-  await page.goto(`${s.url}/login`)
+  await visit(page, `${s.url}/login`)
   await shown(page, `button[data-account="${account}"]`)
   await page.click(`button[data-account="${account}"]`)
   await shown(page, "a.s-item")
+  await fontsReady(page)
 }
 
 /** 쪽 안 세션으로 JSON 요청 @param {import("puppeteer").Page} page @param {string} url @param {unknown} [body] */
@@ -211,14 +212,22 @@ async function makeConflict(page, channel = "store") {
 
 /** 대화를 「전체」 거르기로 엶(목록에 그 줄이 늘 보임) @param {import("puppeteer").Page} page @param {string} id */
 async function openConv(page, id) {
-  await page.goto(`${s.url}/inbox/c/${id}?status=all`)
+  await visit(page, `${s.url}/inbox/c/${id}?status=all`)
   await shown(page, ".a-msgs .s-msgs .s-msg")
 }
 
-/** 모의 채널 쪽(목록을 받을 때까지) @param {import("puppeteer").Page} page */
-async function openMock(page) {
-  await page.goto(`${s.url}/inbox/mock-channel`)
-  await listed(page)
+/**
+ * 모의 채널 쪽 — 실시간 연결이 설 때까지(연결 띠가 사라짐) · 목록을 받을 때까지(list).
+ * 이 쪽은 연결 전에도 칸이 살아 있어(다른 쪽 줄 · 대화는 스냅샷 뒤에 그려짐) 연결 띠가 사라지며 쪽이 69px 올라가는 사이 누르면 빗나간다(B8 H-9 · 위생 ⑬)
+ * 모의 채널 쪽은 이 도우미로만 연다
+ * @param {import("puppeteer").Page} page @param {{ list?: boolean }} [o]
+ */
+async function openMock(page, o = {}) {
+  await visit(page, `${s.url}/inbox/mock-channel`)
+  await until(async () => !(await page.$(".w-top > .s-banner[data-phase]")), {
+    what: "실시간 연결",
+  })
+  if (o.list ?? true) await listed(page)
 }
 
 /** 복사본 목록을 받음 — 고르기 칸에 문의가 들어오고 「다시 불러오기」가 풀림 @param {import("puppeteer").Page} page */
@@ -456,7 +465,7 @@ describe("Chrome — 웹훅 충돌 표시(SC-3.5)", () => {
     try {
       await login(page)
       const c = await makeConflict(page, "email")
-      await page.goto(`${s.url}/inbox`)
+      await visit(page, `${s.url}/inbox`)
       await shown(page, "[data-incident] button")
       const first = (await reviewIds(page))[0]
       await page.click("[data-incident] button")
@@ -608,7 +617,7 @@ describe("Chrome — 모의 채널 보내기(SC-7)", () => {
         isList(r)
           ? (void respondJson(r, 500, { error: "internal" }), true)
           : false
-      await page.goto(`${s.url}/inbox/mock-channel`)
+      await openMock(page, { list: false })
       await until(
         async () =>
           (await textOf(page, ".w-col[data-key='page']")).includes(
@@ -720,7 +729,7 @@ describe("Chrome — 모의 채널 보내기(SC-7)", () => {
       const { page, errors } = await newPage({ width })
       try {
         await login(page)
-        await page.goto(`${s.url}/inbox`)
+        await visit(page, `${s.url}/inbox`)
         await shown(page, "a.s-item")
         // 1280 · 768은 레일 항목 · 360은 위 막대 아이콘 단추(README N60)
         const opener =
@@ -849,7 +858,7 @@ describe("Chrome — 웹훅 · 모의 채널 상태 화면(T-140 T-141)", () => 
         net.hook = null
 
         const c = await makeConflict(page)
-        await page.goto(`${s.url}/inbox?status=all`)
+        await visit(page, `${s.url}/inbox?status=all`)
         await shown(page, `a.s-item[data-id="${c.conversationId}"]`)
         await shown(page, "[data-incident]")
         await allWidths("목록 알약 · 요약 · 셸 띠")

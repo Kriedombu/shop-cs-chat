@@ -32,3 +32,26 @@ export async function openPage(browser) {
   })
   return page
 }
+
+/**
+ * 웹 글꼴이 다 받아질 때까지 — 글꼴(Pretendard · font-display block)이 들어오면 글이 다시 줄바꿈해 아래 칸이 밀린다.
+ * 요청 가로채기를 켠 쪽은 Puppeteer가 캐시를 꺼 글꼴을 쪽마다 새로 받으므로, 그 전에 누르면 누를 자리를 잰 뒤 단추가 밀려 누름이 빗나간다
+ * (B8 H-9 · 시험 위생 ⑬). 그림 틀(rAF)은 기다리지 않음 — 뒤 탭은 그리기가 멈춰 끝나지 않는다(위생 ⑪)
+ * @param {import("puppeteer").Page | import("puppeteer").Frame} page
+ */
+export async function fontsReady(page) {
+  await page.evaluate(async () => {
+    await document.fonts.load("1em Pretendard")
+    await document.fonts.ready
+  })
+}
+
+/**
+ * 주소로 가서 글꼴까지 받음 — e2e는 page.goto를 바로 쓰지 않고 이것으로(시험 위생 ⑬)
+ * @param {import("puppeteer").Page | import("puppeteer").Frame} page @param {string} url @param {import("puppeteer").GoToOptions} [o]
+ */
+export async function visit(page, url, o) {
+  const res = await page.goto(url, o)
+  await fontsReady(page)
+  return res
+}

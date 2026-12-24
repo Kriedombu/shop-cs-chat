@@ -7,7 +7,7 @@ import { join } from "node:path"
 import { after, describe, it } from "node:test"
 import { COPY } from "../../src/copy.js"
 import { startServer } from "../helpers/server.mjs"
-import { launch, openPage } from "./browser.mjs"
+import { launch, openPage, visit } from "./browser.mjs"
 
 const TMP = mkdtempSync(join(tmpdir(), "scs-e2e-boot-"))
 after(() => rmSync(TMP, { recursive: true, force: true }))
@@ -23,7 +23,7 @@ describe("Chrome — 뜰 때 준비 중", () => {
     try {
       await s.waitEvent("boot.db_init")
       const page = await openPage(browser)
-      const first = await page.goto(`${s.url}/inbox`)
+      const first = await visit(page, `${s.url}/inbox`)
       assert.equal(first?.status(), 503)
       const text = await page.evaluate(() => document.body.innerText)
       assert.ok(text.includes(COPY.demo.badge), text)

@@ -13,7 +13,7 @@ import { COPY } from "../../src/copy.js"
 import seedData from "../../src/server/seed-data.json" with { type: "json" }
 import { startServer } from "../helpers/server.mjs"
 import { until } from "../helpers/until.mjs"
-import { launch, openPage } from "./browser.mjs"
+import { fontsReady, launch, openPage, visit } from "./browser.mjs"
 import { screenProblems } from "./render.mjs"
 
 const PORT = 4336
@@ -136,10 +136,11 @@ const seen = (page, body) =>
 
 /** 로그인 단추는 계정 값으로 고른다(시험 위생 ⑥) @param {import("puppeteer").Page} page */
 async function login(page) {
-  await page.goto(`${s.url}/login`)
+  await visit(page, `${s.url}/login`)
   await shown(page, 'button[data-account="agent-a"]')
   await page.click('button[data-account="agent-a"]')
   await shown(page, "a.s-item")
+  await fontsReady(page)
 }
 
 /** 쪽 안 세션으로 API(GET) @param {import("puppeteer").Page} page @param {string} path */
@@ -433,7 +434,7 @@ describe("Chrome — 인박스 실시간 반영(순서 B5)", () => {
     try {
       await login(page)
       const v = await visitorNew("T61 첫 글")
-      await page.goto(`${s.url}/inbox/c/${v.conversationId}`)
+      await visit(page, `${s.url}/inbox/c/${v.conversationId}`)
       await seen(page, "T61 첫 글")
       await phase(page, null)
       const resumed = logs("stream.resumed")
@@ -478,7 +479,7 @@ describe("Chrome — 인박스 실시간 반영(순서 B5)", () => {
       )
 
       // 다른 쪽 → 뒤로(no-store라 쪽을 새로 읽음) → 스냅샷으로 같은 대화 · 그동안 글 한 번
-      await page.goto(`${s.url}/healthz`)
+      await visit(page, `${s.url}/healthz`)
       await visitorSay(v, "T80 뒤로 동안 글")
       await page.goBack()
       await seen(page, "T80 뒤로 동안 글")
@@ -569,7 +570,7 @@ describe("Chrome — 인박스 실시간 반영(순서 B5)", () => {
             ),
             true)
           : false
-      await page.goto(`${s.url}/inbox/c/${conv.id}`)
+      await visit(page, `${s.url}/inbox/c/${conv.id}`)
       await seen(page, "T62 끝 표지")
       assert.equal(await bubbles(page, "T62 한 번"), 1)
       assert.equal(await bubbles(page, "T62 옛 순번"), 0)
@@ -638,7 +639,7 @@ describe("Chrome — 인박스 실시간 반영(순서 B5)", () => {
     try {
       await login(page)
       const long = await findConversation(page, (c) => c.customer === LONG_NAME)
-      await page.goto(`${s.url}/inbox/c/${long.id}`)
+      await visit(page, `${s.url}/inbox/c/${long.id}`)
       await shown(page, ".a-msgs .s-msgs .s-msg")
       await phase(page, null)
       /** 마지막 말풍선이 메시지 칸 안에 보이는지 */
@@ -719,7 +720,7 @@ describe("Chrome — 인박스 실시간 반영(순서 B5)", () => {
 
           // 연결하는 중(스냅샷 전 — 목록은 줄 모양 자리 표시)
           hold()
-          await page.goto(`${s.url}/inbox`)
+          await visit(page, `${s.url}/inbox`)
           await phase(page, "connecting")
           await shown(page, "#a-list .s-skel")
           await clean(`연결하는 중 ${at}`)
@@ -729,7 +730,7 @@ describe("Chrome — 인박스 실시간 반영(순서 B5)", () => {
           // 거듭 실패 — 스냅샷 전(목록 자리에 「문의를 불러오지 못했습니다」 · 띠에 다시 시도)
           net.hook = (r) =>
             is(r, STREAM) ? (r.respond({ status: 500, body: "" }), true) : false
-          await page.goto(`${s.url}/inbox`)
+          await visit(page, `${s.url}/inbox`)
           await phase(page, "failing")
           await until(async () => (await text(page)).includes(T.listFailed), {
             what: "목록 오류",
@@ -743,7 +744,7 @@ describe("Chrome — 인박스 실시간 반영(순서 B5)", () => {
           await shown(page, "a.s-item")
 
           // 대화를 연 채로 — 다시 연결하는 중(끊김 · 다시 붙는 요청을 붙잡음)
-          await page.goto(`${s.url}/inbox/c/${long.id}`)
+          await visit(page, `${s.url}/inbox/c/${long.id}`)
           await shown(page, ".a-msgs .s-msgs .s-msg")
           await phase(page, null)
           hold()
@@ -845,7 +846,7 @@ describe("서버가 다시 뜸(T-70 · T-77 — 서버를 바꾸므로 마지막
     try {
       await login(page)
       const v = await visitorNew("T77 손님 첫 글")
-      await page.goto(`${s.url}/inbox/c/${v.conversationId}`)
+      await visit(page, `${s.url}/inbox/c/${v.conversationId}`)
       await seen(page, "T77 손님 첫 글")
       const detail = await getJson(
         page,
@@ -884,6 +885,7 @@ describe("서버가 다시 뜸(T-70 · T-77 — 서버를 바꾸므로 마지막
       )
       await page.click('button[data-account="agent-a"]')
       await shown(page, ".a-slot .s-banner[data-lost]")
+      await fontsReady(page)
       const lost = await page.$eval(
         ".a-slot .s-banner[data-lost]",
         (b) => b.textContent ?? "",

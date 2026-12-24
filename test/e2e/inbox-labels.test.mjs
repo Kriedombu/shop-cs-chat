@@ -8,7 +8,7 @@ import { after, before, describe, it } from "node:test"
 import { COPY } from "../../src/copy.js"
 import { startServer } from "../helpers/server.mjs"
 import { until } from "../helpers/until.mjs"
-import { launch, openPage } from "./browser.mjs"
+import { fontsReady, launch, openPage, visit } from "./browser.mjs"
 import { screenProblems } from "./render.mjs"
 
 const PORT = 4341
@@ -117,10 +117,11 @@ const textOf = (page, sel) =>
 
 /** 로그인 단추는 계정 값으로 고른다(시험 위생 ⑥) @param {import("puppeteer").Page} page @param {string} [account] */
 async function login(page, account = "agent-a") {
-  await page.goto(`${s.url}/login`)
+  await visit(page, `${s.url}/login`)
   await shown(page, `button[data-account="${account}"]`)
   await page.click(`button[data-account="${account}"]`)
   await shown(page, "a.s-item")
+  await fontsReady(page)
 }
 
 /** 세션으로 모든 대화(목록 API — 상태를 빼면 모든 상태) @param {import("puppeteer").Page} page @returns {Promise<any[]>} */
@@ -177,7 +178,7 @@ const post = (page, url, body) =>
 
 /** 대화를 열고 라벨 단추가 보일 때까지 @param {import("puppeteer").Page} page @param {string} id */
 async function openConv(page, id) {
-  await page.goto(`${s.url}/inbox/c/${id}`)
+  await visit(page, `${s.url}/inbox/c/${id}`)
   await shown(page, ".a-msgs .s-msgs .s-msg")
   await shown(page, OPENER)
 }
@@ -277,7 +278,7 @@ describe("Chrome — 라벨 달기 · 거르기(SC-3.2 · SC-2.1)", () => {
         (x) => x.status === "waiting" && x.labels.length === 0,
       )
       // 다른 탭(같은 세션) — 목록만 띄워 둠
-      await b.page.goto(`${s.url}/inbox`)
+      await visit(b.page, `${s.url}/inbox`)
       await shown(b.page, `a.s-item[data-id="${c.id}"]`)
       await shown(b.page, ".a-labels a[data-label]")
       const before = await navCounts(b.page)
@@ -632,7 +633,7 @@ describe("Chrome — 라벨 달기 · 거르기(SC-3.2 · SC-2.1)", () => {
         page.$$eval("a.s-item", (as) =>
           as.map((a) => a.getAttribute("data-id") ?? "").sort(),
         )
-      await page.goto(`${s.url}/inbox`)
+      await visit(page, `${s.url}/inbox`)
       await shown(page, `.a-labels a[data-label="${label.id}"]`)
       await page.click(`.a-labels a[data-label="${label.id}"]`)
       await until(
@@ -670,7 +671,7 @@ describe("Chrome — 라벨 달기 · 거르기(SC-3.2 · SC-2.1)", () => {
       assert.ok((await rowIds()).length > want("all").length)
 
       // 없는 라벨 — 줄 자리에 「찾을 수 없습니다」 · 주소 그대로 · 거르기 풀기
-      await page.goto(`${s.url}/inbox?label=l_zzzzzzzzzz`)
+      await visit(page, `${s.url}/inbox?label=l_zzzzzzzzzz`)
       await until(
         async () => (await textOf(page, ".s-empty")).includes(L.missing),
         {
@@ -700,7 +701,7 @@ describe("Chrome — 라벨 달기 · 거르기(SC-3.2 · SC-2.1)", () => {
           (l) => l.name === "단골 손님",
         )
         assert.ok(label)
-        await page.goto(`${s.url}/inbox`)
+        await visit(page, `${s.url}/inbox`)
         await shown(page, VIEW)
         assert.equal(
           await page
@@ -806,10 +807,10 @@ describe("Chrome — 라벨 상태 화면(T-140 T-141 T-145)", () => {
         for (const width of WIDTHS) {
           await page.setViewport({ width, height: 800 })
           const at = `${width}`
-          await page.goto(`${s.url}/inbox`)
+          await visit(page, `${s.url}/inbox`)
           await shown(page, "a.s-item")
           await clean(`목록 ${at}`)
-          await page.goto(`${s.url}/inbox?label=${long.id}&status=all`)
+          await visit(page, `${s.url}/inbox?label=${long.id}&status=all`)
           await shown(page, `a.s-item[data-id="${withLong.id}"]`)
           await clean(`거른 목록 긴 라벨 ${at}`)
           if (width !== 1280) {
@@ -819,7 +820,7 @@ describe("Chrome — 라벨 상태 화면(T-140 T-141 T-145)", () => {
             await page.keyboard.press("Escape")
             await gone(page, DRAWER)
           }
-          await page.goto(`${s.url}/inbox?label=l_zzzzzzzzzz`)
+          await visit(page, `${s.url}/inbox?label=l_zzzzzzzzzz`)
           await shown(page, ".s-empty")
           await clean(`없는 라벨 ${at}`)
 

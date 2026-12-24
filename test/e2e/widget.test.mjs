@@ -13,7 +13,7 @@ import { startServer } from "../helpers/server.mjs"
 import { startShops } from "../helpers/shop.mjs"
 import { openSse } from "../helpers/sse.mjs"
 import { until } from "../helpers/until.mjs"
-import { launch, openPage } from "./browser.mjs"
+import { launch, openPage, visit } from "./browser.mjs"
 import { screenProblems } from "./render.mjs"
 
 const PORT = 4332
@@ -79,7 +79,7 @@ async function newPage(o = {}) {
 
 /** 쇼핑몰을 열고 위젯이 준비될 때까지(여는 단추가 켜짐) @param {import("puppeteer").Page} page @param {"a" | "b" | "c"} [key] */
 async function openShop(page, key = "a") {
-  await page.goto(`${shops.url[key]}/`)
+  await visit(page, `${shops.url[key]}/`)
   await until(() => page.$(".s-prod"), { what: "쇼핑몰 그림" })
   return widgetFrame(page)
 }
@@ -627,7 +627,7 @@ describe("붙기 · 격리 · 메시지(T-30 – T-37)", () => {
 
   it("T-37 E20 허용 목록 밖 쇼핑몰(C)에 끼움 → 위젯 문서가 뜨지 않고 · 10초 안에 iframe을 뗌", async () => {
     const { page } = await newPage()
-    await page.goto(`${shops.url.c}/`)
+    await visit(page, `${shops.url.c}/`)
     await until(() => page.$(".s-prod"), { what: "쇼핑몰 C 그림" })
     const sizes = await page
       .$eval("iframe", (f) => [f.width, f.height])
@@ -652,12 +652,12 @@ describe("상태 · 모양(T-140 – T-145 · SC-8 – SC-10)", () => {
       )
     }
     const { page } = await newPage()
-    await page.goto(`${SERVER}/w/${WA}`)
+    await visit(page, `${SERVER}/w/${WA}`)
     assert.equal(await launcherOff(page), true, "최상위")
 
     // 쇼핑몰 A 안에 끼운 위젯 문서의 조각을 B(허용 목록 안 · 부모 아님) · C(목록 밖)로 — ancestorOrigins와 다름
     const { page: shop } = await newPage()
-    await shop.goto(`${shops.url.a}/`)
+    await visit(shop, `${shops.url.a}/`)
     for (const o of [shops.url.b, shops.url.c]) {
       const src = `${SERVER}/w/${WA}#o=${encodeURIComponent(o)}`
       await shop.evaluate((u) => {
@@ -684,7 +684,7 @@ describe("상태 · 모양(T-140 – T-145 · SC-8 – SC-10)", () => {
         body: await r.text(),
       })
     })
-    await c.goto(`${shops.url.c}/`)
+    await visit(c, `${shops.url.c}/`)
     const fromEmbed = await until(
       () => c.frames().find((x) => x.url().startsWith(`${SERVER}/w/`)),
       { what: "C의 위젯 문서" },
@@ -1073,7 +1073,7 @@ describe("다시 붙기 · 이어 받기(순서 B5 — T-62 · T-64 · T-78 · T
     await send(f, "T80 첫 글")
     await seen(f, "T80 첫 글")
     const { conversationId } = await authOf(f)
-    await page.goto(`${shops.url.b}/`)
+    await visit(page, `${shops.url.b}/`)
     await agentReply(conversationId, "T80 떠난 동안 답")
     await page.goBack()
     const back = await widgetFrame(page)

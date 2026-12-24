@@ -25,6 +25,10 @@
 //    누를 쪽을 앞으로 가져온다(업계 사례 — 뒤 탭 클릭 멈춤 · bringToFront). 다른 탭은 읽기만
 // ⑫ 고장 손잡이(요청 가로채기 hook)를 거둔 바로 다음 줄에서 누르지 않는다 — 그 고장이 만든 단추(다시 시도 등)를 누를 때는 고장을 「붙잡기」로 바꿔 두고 누른 뒤 푼다
 //    까닭(B6 끝 H-6 반복 7/10): 고장(500)을 거두자 앱이 스스로 다시 붙어 띠가 「연결하는 중」으로 바뀌었고, 그 사이 Puppeteer가 찾은 「다시 시도」가 바뀌어 Node is detached
+// ⑬ 쪽이 자리 잡은 뒤 누른다 — e2e는 page.goto 대신 browser.mjs visit(글꼴까지 받음)로 가고, 로그인 단추로 옮겨 간 뒤에는 누르기 전에 fontsReady,
+//    모의 채널 쪽(연결 전에도 칸이 살아 있음)은 openMock(실시간 연결이 섬)으로만 연다
+//    까닭(B8 H-9 반복 8/10): 가로채기를 켠 쪽은 Puppeteer가 캐시를 꺼 글꼴(font-display block)을 쪽마다 새로 받고, 받은 뒤 글이 다시 줄바꿈해 칸이 16px 밀린다.
+//    모의 채널 쪽은 연결 띠가 사라지며 69px 올라간다. 누를 자리를 잰 뒤 그 사이에 밀리면 누름이 빗나가 요청이 나가지 않았다
 // 뒤 순서에서 더할 것: 「시각 · 날짜에 따라 바뀌는 수를 단언하지 않음」(데모 A R-310)
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync, statSync } from "node:fs"
@@ -270,6 +274,46 @@ export function liftThenClickViolations(files) {
   return bad
 }
 
+/** ⑬ 자리 잡은 뒤 누름 — e2e의 page.goto(visit로) · 로그인 단추로 옮긴 뒤 fontsReady 없이 누름 · 모의 채널 쪽을 openMock 밖에서 엶 @param {F[]} files */
+export function settleViolations(files) {
+  /** @type {string[]} */
+  const bad = []
+  for (const { file, src } of files) {
+    if (!/^test\/e2e\//.test(file) || file.endsWith("browser.mjs")) continue
+    const lines = src.split("\n")
+    lines.forEach((l, i) => {
+      if (/\.goto\(/.test(l))
+        bad.push(
+          `${file}:${i + 1}: page.goto를 바로 씀(browser.mjs visit로 — 글꼴까지 받음)`,
+        )
+      if (/\.click\([`'"]button\[data-account/.test(l)) {
+        const rest = lines.slice(i + 1)
+        const act = rest.findIndex((x) =>
+          /\.click\(|\.keyboard\.|\.focus\(/.test(x),
+        )
+        const ready = rest.findIndex((x) => /\bfontsReady\(/.test(x))
+        if (act >= 0 && (ready < 0 || ready > act))
+          bad.push(
+            `${file}:${i + 1}: 로그인 단추로 옮긴 뒤 fontsReady 없이 누름`,
+          )
+      }
+    })
+    const open = src.indexOf("async function openMock(")
+    const end = open < 0 ? -1 : src.indexOf("\n}", open)
+    let at = src.indexOf("/inbox/mock-channel`")
+    while (at >= 0) {
+      const line = src.slice(
+        src.lastIndexOf("\n", at) + 1,
+        src.indexOf("\n", at),
+      )
+      if (/\bvisit\(/.test(line) && !(open >= 0 && at > open && at < end))
+        bad.push(`${file}: 모의 채널 쪽을 openMock 밖에서 엶`)
+      at = src.indexOf("/inbox/mock-channel`", at + 1)
+    }
+  }
+  return bad
+}
+
 describe("시험 위생", () => {
   const all = read(["test", "scripts"])
   const tests = read(["test"])
@@ -316,6 +360,11 @@ describe("시험 위생", () => {
 
   it("⑫ 고장을 거둔 바로 다음에 그 고장의 단추를 누르지 않음", () => {
     assert.deepEqual(liftThenClickViolations(tests), [])
+  })
+
+  it("⑬ 쪽이 자리 잡은 뒤 누름(visit · fontsReady · openMock)", () => {
+    assert.ok(tests.some((f) => f.src.includes("async function openMock(")))
+    assert.deepEqual(settleViolations(tests), [])
   })
 
   it("⑩ 시드 줄은 conversationOf로만 고름 · 고르는 순서가 늘 같음", () => {
@@ -390,6 +439,36 @@ describe("시험 위생", () => {
         },
       ]).map((v) => v.split(":")[0]),
       ["test/server/byid.mjs", "test/server/any.mjs"],
+    )
+    assert.deepEqual(
+      settleViolations([
+        {
+          file: "test/e2e/raw.test.mjs",
+          src: "  await page.goto(`${s.url}/inbox`)",
+        },
+        {
+          file: "test/e2e/browser.mjs",
+          src: "  const res = await page.goto(url, o)",
+        },
+        {
+          file: "test/e2e/login.test.mjs",
+          src: '  await page.click(`button[data-account="a"]`)\n  await shown(page, "a.s-item")\n  await page.click("#a-tab-all")',
+        },
+        {
+          file: "test/e2e/ready.test.mjs",
+          src: '  await page.click(`button[data-account="a"]`)\n  await shown(page, "a.s-item")\n  await fontsReady(page)\n  await page.click("#a-tab-all")',
+        },
+        {
+          file: "test/e2e/mock.test.mjs",
+          src: 'async function openMock(page) {\n  await visit(page, `${s.url}/inbox/mock-channel`)\n}\n  it("x", async () => {\n    await visit(page, `${s.url}/inbox/mock-channel`)\n  })',
+        },
+        { file: "scripts/shots.mjs", src: "  await page.goto(url)" },
+      ]).map((v) => v.split(":")[0]),
+      [
+        "test/e2e/raw.test.mjs",
+        "test/e2e/login.test.mjs",
+        "test/e2e/mock.test.mjs",
+      ],
     )
     assert.deepEqual(
       ownEventViolations([

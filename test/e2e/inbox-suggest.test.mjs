@@ -10,7 +10,7 @@ import { COPY } from "../../src/copy.js"
 import { DRAFTS, startFakeAnthropic } from "../helpers/fake-anthropic.mjs"
 import { startServer } from "../helpers/server.mjs"
 import { until } from "../helpers/until.mjs"
-import { launch, openPage } from "./browser.mjs"
+import { fontsReady, launch, openPage, visit } from "./browser.mjs"
 import { screenProblems } from "./render.mjs"
 
 const PORT = 4337
@@ -121,10 +121,11 @@ const textOf = (page, sel) =>
 
 /** 로그인 단추는 계정 값으로 고른다(시험 위생 ⑥) @param {import("puppeteer").Page} page @param {string} base @param {string} [account] */
 async function login(page, base, account = "agent-a") {
-  await page.goto(`${base}/login`)
+  await visit(page, `${base}/login`)
   await shown(page, `button[data-account="${account}"]`)
   await page.click(`button[data-account="${account}"]`)
   await shown(page, "a.s-item")
+  await fontsReady(page)
 }
 
 /** 세션으로 대화 하나 찾기(목록 API · 모든 상태) @param {import("puppeteer").Page} page @param {(c: any) => boolean} pick */
@@ -157,7 +158,7 @@ const detail = (page, id) =>
 
 /** 대화를 열고 답장 칸 · 받기 단추가 보일 때까지 @param {import("puppeteer").Page} page @param {string} base @param {string} id */
 async function openConv(page, base, id) {
-  await page.goto(`${base}/inbox/c/${id}`)
+  await visit(page, `${base}/inbox/c/${id}`)
   await shown(page, ".a-msgs .s-msgs .s-msg")
   await shown(page, OPENER)
 }
