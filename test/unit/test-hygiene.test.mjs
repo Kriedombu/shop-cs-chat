@@ -15,6 +15,8 @@
 // ⑨ 시험은 자기가 남긴 것만 읽는다(SSE 이벤트 — 순서 B5): 받은 이벤트를 종류(type)만으로 거르지 않고 그 시험의 표지(본문 · 대화 ID · 스냅샷)로 거른 뒤 센다 ·
 //    assert에서 받은 이벤트 수(.events.length) · 이벤트 표 줄 수(count(…, "event"))를 그대로 세지 않는다(0 · 앞 값과 견줄 때만 됨 — 「하나도 없음」 · 「바뀌지 않음」은 남의 것이 섞여도 같은 뜻)
 //    까닭: 시드 · 다른 시험 · 같은 화면의 다른 요청이 남긴 이벤트가 섞이면 수가 바뀐다(데모 A 꼴)
+//    웹훅 기록(B8): 웹훅 표(webhook_event · webhook_review · mock_outbox)도 표 이름만으로 세지 않는다 — 시드가 기록 · 복사본을 넣고(README N57)
+//    같은 앱의 다른 시험이 보낸 웹훅이 섞인다. 그 시험의 이벤트 ID · 문의 ID로 거른 조건(`… WHERE event_id = …`)을 붙여 센다
 // ⑩ 시드 줄은 test/helpers/app.mjs conversationOf(db, 고객사, 조건)로만 고른다 — 시험 파일에서 SQL `LIMIT 1`로 직접 고르지 않음 · 기대는 상태는 조건에 적음
 //    까닭(B6 앞 CI): ID가 뜰 때마다 무작위라 `ORDER BY id LIMIT 1`이 실행마다 다른 시드 대화를 골랐고, 이미 「완료」인 대화를 고른 실행(약 25%)에서
 //    T-75의 「완료로 바꿈」이 변경 없음 200이 되어 빨강 · T-15는 상태 이벤트 없이 「새지 않음」을 단언해 확인한 것 없이 초록이었다. conversationOf는 마지막 메시지 시각 순(고객사 안에서 겹치지 않음 — 이 검사가 봄)이라 늘 같은 줄
@@ -23,7 +25,7 @@
 //    누를 쪽을 앞으로 가져온다(업계 사례 — 뒤 탭 클릭 멈춤 · bringToFront). 다른 탭은 읽기만
 // ⑫ 고장 손잡이(요청 가로채기 hook)를 거둔 바로 다음 줄에서 누르지 않는다 — 그 고장이 만든 단추(다시 시도 등)를 누를 때는 고장을 「붙잡기」로 바꿔 두고 누른 뒤 푼다
 //    까닭(B6 끝 H-6 반복 7/10): 고장(500)을 거두자 앱이 스스로 다시 붙어 띠가 「연결하는 중」으로 바뀌었고, 그 사이 Puppeteer가 찾은 「다시 시도」가 바뀌어 Node is detached
-// 뒤 순서에서 더할 것: ⑨를 웹훅 기록(B8)으로 넓힘 · 「시각 · 날짜에 따라 바뀌는 수를 단언하지 않음」(데모 A R-310)
+// 뒤 순서에서 더할 것: 「시각 · 날짜에 따라 바뀌는 수를 단언하지 않음」(데모 A R-310)
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
@@ -197,7 +199,10 @@ export function ownEventViolations(files) {
         /** @type {number} */ (m.index) + m[0].length - 1,
       )
       const counted =
-        /\.events\.length/.test(args) || /count\(.*?["']event["']\)/.test(args)
+        /\.events\.length/.test(args) ||
+        /count\(.*?["'](event|webhook_event|webhook_review|mock_outbox)["']\)/.test(
+          args,
+        )
       // 0 · 앞 값(변경 0)과 견주는 것만 됨 — 「하나도 없음」 · 「바뀌지 않음」은 남의 것이 섞여도 같은 뜻
       const zero = /,\s*(0|[\w.()]*before[\w.()]*)\s*(,|$)/.test(args.trim())
       if (counted && !zero)
@@ -401,11 +406,16 @@ describe("시험 위생", () => {
           file: "table.mjs",
           src: 'assert.equal(count(app.db(), "event"), before + 1)',
         },
+        {
+          file: "hook.mjs",
+          src: "assert.equal(count(app.db(), \"webhook_event\"), 13)\nassert.equal(count(app.db(), `webhook_event WHERE event_id = '${id}'`), 1)",
+        },
       ]),
       [
         'type.mjs: 받은 이벤트를 표지 없이 거름 — (e) => e.type === "message.created"',
         "len.mjs: 받은 이벤트 · 이벤트 표를 그대로 셈 — s.events.length, 3",
         'table.mjs: 받은 이벤트 · 이벤트 표를 그대로 셈 — count(app.db(), "event"), before + 1',
+        'hook.mjs: 받은 이벤트 · 이벤트 표를 그대로 셈 — count(app.db(), "webhook_event"), 13',
       ],
     )
     assert.deepEqual(

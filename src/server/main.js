@@ -3,15 +3,17 @@
 //   APP_ORIGIN(서버 출처 — 상태를 바꾸는 요청의 Origin이 같아야 함. 로컬 기본 http://localhost:<PORT> · 운영은 없으면 뜨지 않음)
 //   TRUST_PROXY(앞에 선 프록시 수 — 빈도 한도의 주소를 X-Forwarded-For에서. 기본 0)
 //   SHOP_ORIGINS_A · SHOP_ORIGINS_B(위젯을 끼울 수 있는 쇼핑몰 출처 — 띄어 쓴 목록 · 로컬 기본은 origins.js · 운영은 없으면 뜨지 않음)
+//   WEBHOOK_SECRET_<고객사>_<채널>(웹훅 비밀 — 예 WEBHOOK_SECRET_A_STORE · 32자 이상 · 없으면 뜰 때 난수 · README N14)
 //   AI_MODE(없음 = 모의 · live = 실제 호출 — 키 ANTHROPIC_API_KEY · 운영에서 live면 뜨지 않음) · AI_TIMEOUT_MS(시험 손잡이) — ai/config.js
 import { createApp } from "./app.js"
 import { createBoot, faultFromEnv } from "./boot.js"
 import { pruneEvents, setEventInsertFault } from "./events.js"
 import { createLog } from "./log.js"
 import { shopOriginsFromEnv } from "./origins.js"
-import { seed } from "./seed.js"
+import { seed, TENANTS } from "./seed.js"
 import { tuningFromEnv } from "./stream.js"
 import { aiFromEnv } from "./ai/config.js"
+import { createSecrets } from "./webhook.js"
 
 export const DEFAULT_PORT = 4310
 
@@ -25,14 +27,17 @@ let origins
 let tuning
 /** @type {import("./ai/config.js").AiConfig} */
 let ai
+/** @type {import("./webhook.js").Secrets} */
+let secrets
 try {
   origins = shopOriginsFromEnv(process.env)
   tuning = tuningFromEnv(process.env)
   ai = aiFromEnv(process.env)
+  secrets = createSecrets(TENANTS, process.env)
 } catch (e) {
   log.error(
     "boot.failed",
-    "쇼핑몰 출처 · 스트림 조정 값 · AI 모드가 틀림 — 뜨지 않고 끝냄",
+    "쇼핑몰 출처 · 스트림 조정 값 · AI 모드 · 웹훅 비밀이 틀림 — 뜨지 않고 끝냄",
     {
       error: e instanceof Error ? e.message : String(e),
     },
@@ -63,6 +68,7 @@ const server = createApp({
   trustProxy: Number(process.env.TRUST_PROXY ?? 0),
   stream: tuning.stream,
   ai,
+  webhook: { secrets, fault: tuning.webhookFault },
 }).listen(port, host)
 
 setEventInsertFault(tuning.eventInsertFault)

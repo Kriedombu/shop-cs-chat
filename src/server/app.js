@@ -18,6 +18,9 @@ import { mountStreams } from "./stream.js"
 import { MOCK } from "./ai/config.js"
 import { createSuggester } from "./ai/suggest.js"
 import { mountSuggestions, SUGGEST_LIMIT } from "./suggestions.js"
+import { MOCK_SEND_LIMIT, mountMockChannel } from "./mock-channel.js"
+import { TENANTS } from "./seed.js"
+import { createSecrets, mountWebhooks } from "./webhook.js"
 
 /** 준비 중 응답의 다시 시도 간격(초) */
 export const RETRY_AFTER_SECONDS = 2
@@ -35,12 +38,14 @@ export const DEFAULT_APP_ORIGIN = "http://localhost:4310"
  *   trustProxy?: number,
  *   stream?: import("./stream.js").StreamTuning,
  *   ai?: import("./ai/config.js").AiConfig,
+ *   webhook?: { secrets?: import("./webhook.js").Secrets, fault?: import("./webhook.js").WebhookFault, selfUrl?: (req: import("express").Request) => string, timeoutMs?: number },
  * }} o
  *   preview — 디자인 견본을 열지(기본: 환경 변수 LAYOUT_PREVIEW가 "1"일 때만)
  *   appOrigin — 상태를 바꾸는 요청의 Origin이 같아야 하는 서버 출처(api.md 「공통 규칙」 1)
  *   now — 시각(시험이 고정할 때만) · log — 요청 · 오류 로그 · trustProxy — 앞에 선 프록시 수(빈도 한도의 주소를 X-Forwarded-For에서)
  *   stream — 스트림 조정 값 · 시험 손잡이(main.js가 운영이 아닐 때만 환경 변수에서 · 시험은 직접)
  *   ai — 답변 후보 모드(기본 모의 — main.js가 환경 변수에서 · 운영 + live는 main.js가 뜨지 않게 막음 · README N38)
+ *   webhook — 웹훅 비밀(기본: 고객사 × 채널마다 난수 — main.js가 환경 변수에서 · README N14) · 시험 손잡이(T-99 · T-100) · 발신기가 부를 자기 주소 · 시간 한도(시험)
  */
 export function createApp({
   boot,
@@ -51,7 +56,9 @@ export function createApp({
   trustProxy = 0,
   stream = {},
   ai = MOCK,
+  webhook = {},
 }) {
+  const secrets = webhook.secrets ?? createSecrets(TENANTS)
   const app = express()
   app.disable("x-powered-by")
   app.set("trust proxy", trustProxy)
@@ -105,6 +112,15 @@ export function createApp({
     })
   }
 
+  // 모의 채널 웹훅(B8) — 앱 공통 처리(JSON 해석 · Origin · 세션) 앞에 따로 · 원문 바이트로 받음(README N53)
+  mountWebhooks(app, {
+    db: () => boot.db,
+    now,
+    secrets,
+    ...(webhook.fault ? { fault: webhook.fault } : {}),
+    ...(log ? { log } : {}),
+  })
+
   // API · SSE — 기능 순서(B3 – B15)에서 라우트를 붙인다. 상태를 바꾸는 라우트(POST)는 모두 gate.js guard()를 앞에 둔다
   const api = express.Router()
   app.use("/api", api)
@@ -154,6 +170,21 @@ export function createApp({
     suggester: createSuggester(ai),
     mode: ai.mode,
     ...(log ? { log } : {}),
+  })
+  mountMockChannel(api, {
+    appOrigin,
+    db,
+    now,
+    limiter: createLimiter({ max: MOCK_SEND_LIMIT, now }),
+    secrets,
+    hookKey: (tenantId) =>
+      /** @type {{ hook_key: string }} */ (
+        boot.db
+          .prepare("SELECT hook_key FROM tenant WHERE id = ?")
+          .get(tenantId)
+      ).hook_key,
+    ...(webhook.selfUrl ? { selfUrl: webhook.selfUrl } : {}),
+    ...(webhook.timeoutMs ? { timeoutMs: webhook.timeoutMs } : {}),
   })
   // 스트림(인박스 · 위젯) — /w/:widgetId 꼴 라우트보다 먼저(같은 GET 경로가 아니지만 차례를 분명히)
   mountStreams(api, {

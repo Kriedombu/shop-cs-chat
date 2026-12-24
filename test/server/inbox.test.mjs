@@ -42,6 +42,7 @@ const SUMMARY_KEYS = [
   "id",
   "labels",
   "lastMessageAt",
+  "needsReview",
   "preview",
   "status",
   "unread",
@@ -99,8 +100,8 @@ describe("문의 목록", () => {
       seed: async (db) => {
         await realSeed(db)
         const put = db.prepare(
-          `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, unread, created_at, last_message_at)
-           VALUES (?, 'a', 'email', 'waiting', ?, NULL, ?, NULL, 0, ?, ?)`,
+          `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, state_version, unread, created_at, last_message_at)
+           VALUES (?, 'a', 'email', 'waiting', ?, NULL, ?, NULL, 1, 0, ?, ?)`,
         )
         // 같은 시각이 여럿이어도 (시각, ID)로 이어진다
         for (let i = 0; i < 120; i++) {
@@ -485,7 +486,10 @@ describe("응답 칸", () => {
     }
     assert.deepEqual(sorted(list), ["items", "nextCursor"])
     for (const i of list.items) assert.deepEqual(sorted(i), SUMMARY_KEYS)
-    assert.deepEqual(sorted(detail), [...SUMMARY_KEYS, "messages"].sort())
+    assert.deepEqual(
+      sorted(detail),
+      [...SUMMARY_KEYS, "messages", "review", "webhookLog"].sort(),
+    )
     for (const m of detail.messages) assert.deepEqual(sorted(m), MESSAGE_KEYS)
     assert.deepEqual(sorted(reply), ["message"])
     assert.deepEqual(sorted(reply.message), MESSAGE_KEYS)

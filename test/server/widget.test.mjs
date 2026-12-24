@@ -589,8 +589,8 @@ describe("빈도 · 입력", () => {
     const o = await open(app, WA)
     const have = count(db, "conversation WHERE tenant_id = 'a'")
     const insert = db.prepare(
-      `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, unread, created_at, last_message_at)
-       VALUES (?, 'a', 'email', 'waiting', 'x', NULL, ?, NULL, 0, ?, ?)`,
+      `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, state_version, unread, created_at, last_message_at)
+       VALUES (?, 'a', 'email', 'waiting', 'x', NULL, ?, NULL, 1, 0, ?, ?)`,
     )
     const at = new Date().toISOString()
     for (let i = have; i < TENANT_CONVERSATION_MAX; i++)

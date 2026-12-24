@@ -23,7 +23,8 @@ let n = 0
 /**
  * 로그는 버린다 — log를 주면 그쪽으로(토큰이 로그에 없는지 보는 시험 — T-50)
  * ai — 답변 후보 모드(기본 모의 · 실제 모드 시험은 가짜 모델 서버 주소 — test/helpers/fake-anthropic.mjs)
- * @param {{ stream?: import("../../src/server/stream.js").StreamTuning, seed?: (db: import("node:sqlite").DatabaseSync) => Promise<void>, now?: () => number, log?: { info: (...a: any[]) => void, error: (...a: any[]) => void }, ai?: import("../../src/server/ai/config.js").AiConfig }} [o]
+ * webhook — 웹훅 비밀 · 시험 손잡이 · 발신기 주소(test/helpers/hook.mjs — 비밀은 실행마다 무작위)
+ * @param {{ stream?: import("../../src/server/stream.js").StreamTuning, seed?: (db: import("node:sqlite").DatabaseSync) => Promise<void>, now?: () => number, log?: { info: (...a: any[]) => void, error: (...a: any[]) => void }, ai?: import("../../src/server/ai/config.js").AiConfig, webhook?: Parameters<typeof createApp>[0]["webhook"] }} [o]
  */
 export async function startApp(o = {}) {
   const log = o.log ?? { info: () => {}, error: () => {} }
@@ -41,6 +42,7 @@ export async function startApp(o = {}) {
     ...(o.now ? { now: o.now } : {}),
     ...(o.stream ? { stream: o.stream } : {}),
     ...(o.ai ? { ai: o.ai } : {}),
+    ...(o.webhook ? { webhook: o.webhook } : {}),
   }).listen(0, "127.0.0.1")
   await new Promise((r) => server.once("listening", r))
   const addr = /** @type {import("node:net").AddressInfo} */ (server.address())

@@ -345,7 +345,7 @@ export function mountStreams(api, o) {
 /**
  * 환경 변수 → 조정 값 · 시험 손잡이(api.md 「시험 손잡이」). 운영(NODE_ENV=production)에서는 읽지 않는다(T-06)
  * @param {Record<string, string | undefined>} env
- * @returns {{ stream: StreamTuning, retentionMs: number, pruneEveryMs: number, eventInsertFault: string | null }}
+ * @returns {{ stream: StreamTuning, retentionMs: number, pruneEveryMs: number, eventInsertFault: string | null, webhookFault: import("./webhook.js").WebhookFault }}
  */
 export function tuningFromEnv(env) {
   const none = {
@@ -353,6 +353,7 @@ export function tuningFromEnv(env) {
     retentionMs: RETENTION_MS,
     pruneEveryMs: PRUNE_EVERY_MS,
     eventInsertFault: null,
+    webhookFault: {},
   }
   if (env.NODE_ENV === "production") return none
   /** @param {string} k */
@@ -402,5 +403,10 @@ export function tuningFromEnv(env) {
     retentionMs,
     pruneEveryMs: num("EVENT_PRUNE_MS") ?? PRUNE_EVERY_MS,
     eventInsertFault: env.SCS_FAULT_EVENT_INSERT || null,
+    // 웹훅 손잡이(B8 — T-99 · T-100)
+    webhookFault: {
+      ...(on("SCS_FAULT_WEBHOOK_MID") ? { mid: true } : {}),
+      ...(on("SCS_FAULT_WEBHOOK_DROP") ? { drop: true } : {}),
+    },
   }
 }

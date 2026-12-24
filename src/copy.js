@@ -347,6 +347,13 @@ export const COPY = {
     invalid_suggestion: "고른 답변 후보를 찾지 못해 보내지 않았습니다.",
     duplicate: "같은 이름의 라벨이 있습니다.",
     limit: "라벨 한도를 넘어 바꾸지 않았습니다.",
+    // 웹훅 받기 · 모의 발신기(B8 · exceptions.md E50 – E58 · E67)
+    signature_invalid: "서명이 맞지 않아 받지 않았습니다.",
+    timestamp_out_of_range: "보낸 시각이 허용 범위를 벗어나 받지 않았습니다.",
+    invalid_payload: "웹훅 내용의 형식이 맞지 않습니다.",
+    payload_too_large: "웹훅 내용이 너무 큽니다.",
+    scenario_not_applicable: "이 문의에는 이 시나리오를 보낼 수 없습니다.",
+    mock_send_failed: "서버에 닿지 못해 보내지 못했습니다.",
   },
 }
 

@@ -1,6 +1,6 @@
 // 뜰 때 만드는 스키마. 표는 그 기능을 만드는 순서에서 더한다(docs/spec/data-model.md가 기준 — 더할 때 그 문서와 같은지 본다)
 // boot: 이 파일을 채운 세대 하나만 — 「채우기 두 번」을 DB에서도 막는다(id = 1 하나뿐)
-// B3: 상담원 · 세션 · 대화 · 메시지 · 이벤트 기록. B4: 공개 식별자 · 허용 출처 · 방문자 · 방문자 토큰. B6: 답변 후보 실행 · 후보 · 메시지의 후보 칸. B7: 라벨 · 대화 라벨(트리거 conversation_label_tenant — 대화 · 라벨 · 행의 고객사가 같아야 함 · 서버 검사가 빠져도 DB가 막음). 주문 등의 칸 · 표는 그 순서가 더한다
+// B3: 상담원 · 세션 · 대화 · 메시지 · 이벤트 기록. B4: 공개 식별자 · 허용 출처 · 방문자 · 방문자 토큰. B6: 답변 후보 실행 · 후보 · 메시지의 후보 칸. B7: 라벨 · 대화 라벨(트리거 conversation_label_tenant — 대화 · 라벨 · 행의 고객사가 같아야 함 · 서버 검사가 빠져도 DB가 막음). B8: 고객사 훅 키 · 대화 상태 버전 · 웹훅 기록 · 충돌 · 모의 발신기 복사본. 주문 등의 칸 · 표는 그 순서가 더한다
 
 export const SCHEMA = `
 CREATE TABLE boot (
@@ -12,7 +12,8 @@ CREATE TABLE boot (
 CREATE TABLE tenant (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
-  widget_id TEXT NOT NULL UNIQUE
+  widget_id TEXT NOT NULL UNIQUE,
+  hook_key TEXT NOT NULL UNIQUE
 );
 CREATE TABLE tenant_origin (
   tenant_id TEXT NOT NULL REFERENCES tenant(id),
@@ -47,11 +48,13 @@ CREATE TABLE conversation (
   visitor_id TEXT REFERENCES visitor(id),
   external_id TEXT,
   subject TEXT,
+  state_version INTEGER CHECK (state_version IS NULL OR state_version >= 1),
   unread INTEGER NOT NULL DEFAULT 0 CHECK (unread >= 0),
   created_at TEXT NOT NULL,
   last_message_at TEXT NOT NULL,
   CHECK ((channel = 'web') = (visitor_id IS NOT NULL)),
-  CHECK ((channel = 'web') = (external_id IS NULL))
+  CHECK ((channel = 'web') = (external_id IS NULL)),
+  CHECK ((channel = 'web') = (state_version IS NULL))
 );
 CREATE UNIQUE INDEX conversation_external ON conversation (tenant_id, channel, external_id);
 CREATE INDEX conversation_list ON conversation (tenant_id, last_message_at, id);
@@ -132,4 +135,45 @@ CREATE TABLE event (
 );
 CREATE INDEX event_tenant ON event (tenant_id, seq);
 CREATE INDEX event_conversation ON event (conversation_id, seq);
+CREATE TABLE webhook_event (
+  tenant_id TEXT NOT NULL REFERENCES tenant(id),
+  channel TEXT NOT NULL CHECK (channel IN ('store', 'email')),
+  event_id TEXT NOT NULL,
+  inquiry_id TEXT NOT NULL,
+  version INTEGER NOT NULL CHECK (version >= 1),
+  status TEXT NOT NULL CHECK (status IN ('waiting', 'in_progress', 'done')),
+  result TEXT NOT NULL CHECK (result IN ('applied', 'stale', 'same', 'conflict', 'not_allowed')),
+  response_body TEXT NOT NULL,
+  conversation_id TEXT REFERENCES conversation(id),
+  received_at TEXT NOT NULL,
+  PRIMARY KEY (tenant_id, channel, event_id)
+);
+CREATE INDEX webhook_event_conversation ON webhook_event (conversation_id, received_at);
+CREATE INDEX webhook_event_inquiry ON webhook_event (tenant_id, channel, inquiry_id);
+CREATE TABLE webhook_review (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenant(id),
+  conversation_id TEXT NOT NULL REFERENCES conversation(id),
+  version INTEGER NOT NULL,
+  current_status TEXT NOT NULL CHECK (current_status IN ('waiting', 'in_progress', 'done')),
+  incoming_status TEXT NOT NULL CHECK (incoming_status IN ('waiting', 'in_progress', 'done')),
+  event_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  resolved_at TEXT,
+  CHECK (current_status <> incoming_status)
+);
+CREATE UNIQUE INDEX webhook_review_open ON webhook_review (conversation_id) WHERE resolved_at IS NULL;
+CREATE TABLE mock_outbox (
+  tenant_id TEXT NOT NULL REFERENCES tenant(id),
+  channel TEXT NOT NULL CHECK (channel IN ('store', 'email')),
+  inquiry_id TEXT NOT NULL,
+  customer TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  version INTEGER NOT NULL CHECK (version >= 1),
+  status TEXT NOT NULL CHECK (status IN ('waiting', 'in_progress', 'done')),
+  last_event_id TEXT NOT NULL,
+  last_body TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (tenant_id, channel, inquiry_id)
+);
 `

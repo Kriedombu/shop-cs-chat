@@ -2,6 +2,7 @@
 // 대화 · 메시지 자료는 seed-data.json(화면 글이 아니라 데모 자료 — 손님 말투가 섞여 문구 파일에 두지 않음)
 //   시각은 뜰 때 기준 「몇 분 전」(ago)으로 적어 언제 띄워도 최근 대화로 보인다 · fill은 그 길이까지 글을 되풀이(긴 글 — 공통 디자인 규칙 6)
 //   안 읽은 수(unread) = 마지막 상담원 · 자동 글 뒤의 손님 글 수
+// 웹훅(B8 · README N57): 스토어 · 이메일 시드 대화는 바깥 채널이 그 상태를 버전 1로 알린 문의 — 상태 버전 1 · 웹훅 기록 한 줄 · 모의 발신기 복사본(그 이벤트의 원문 바이트)
 // 기능 순서마다 표와 함께 늘린다. 덩이마다 한 번 양보해(setImmediate) 채우는 동안에도 준비 문(/healthz)이 답한다
 import { readFileSync } from "node:fs"
 import { setImmediate as yieldLoop } from "node:timers/promises"
@@ -15,7 +16,8 @@ export const TENANTS = /** @type {const} */ (["a", "b"])
 /**
  * @typedef {{ author: "customer" | "agent" | "auto", ago: number, body: string, fill?: number }} SeedMessage
  * @typedef {{ channel: "web" | "store" | "email", status: "waiting" | "in_progress" | "done", customer: string, subject?: string, labels?: string[], messages: SeedMessage[] }} SeedConversation
- * @typedef {{ widgets: Record<"a" | "b", string>, agents: Record<"a" | "b", { account: string, name: string }>, labels: Record<"a" | "b", string[]>, conversations: Record<"a" | "b", SeedConversation[]> }} SeedData
+ * @typedef {{ customer: string, subject: string, body: string, followUp: string }} MockText 모의 발신기 새 문의 글(채널마다 돌려 씀)
+ * @typedef {{ widgets: Record<"a" | "b", string>, hooks: Record<"a" | "b", string>, mockChannel: Record<"store" | "email", MockText[]>, agents: Record<"a" | "b", { account: string, name: string }>, labels: Record<"a" | "b", string[]>, conversations: Record<"a" | "b", SeedConversation[]> }} SeedData
  */
 
 /** @type {SeedData} */
@@ -47,7 +49,7 @@ export async function seed(
   { now = Date.now(), origins = DEFAULT_SHOP_ORIGINS } = {},
 ) {
   const putTenant = db.prepare(
-    "INSERT INTO tenant (id, name, widget_id) VALUES (?, ?, ?)",
+    "INSERT INTO tenant (id, name, widget_id, hook_key) VALUES (?, ?, ?, ?)",
   )
   const putOrigin = db.prepare(
     "INSERT INTO tenant_origin (tenant_id, origin) VALUES (?, ?)",
@@ -59,8 +61,16 @@ export async function seed(
     "INSERT INTO agent (id, tenant_id, account, name) VALUES (?, ?, ?, ?)",
   )
   const putConversation = db.prepare(
-    `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, unread, created_at, last_message_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, state_version, unread, created_at, last_message_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  )
+  const putHookEvent = db.prepare(
+    `INSERT INTO webhook_event (tenant_id, channel, event_id, inquiry_id, version, status, result, response_body, conversation_id, received_at)
+     VALUES (?, ?, ?, ?, 1, ?, 'applied', '{"result":"applied"}', ?, ?)`,
+  )
+  const putOutbox = db.prepare(
+    `INSERT INTO mock_outbox (tenant_id, channel, inquiry_id, customer, subject, version, status, last_event_id, last_body, updated_at)
+     VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
   )
   const putMessage = db.prepare(
     "INSERT INTO message (id, conversation_id, tenant_id, author, agent_id, body, client_id, created_at) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)",
@@ -72,7 +82,7 @@ export async function seed(
     "INSERT INTO conversation_label (conversation_id, label_id, tenant_id, created_at) VALUES (?, ?, ?, ?)",
   )
   for (const t of TENANTS) {
-    putTenant.run(t, COPY.tenants[t], SEED.widgets[t])
+    putTenant.run(t, COPY.tenants[t], SEED.widgets[t], SEED.hooks[t])
     for (const o of origins[t]) putOrigin.run(t, o)
     const agentId = newId("g")
     putAgent.run(agentId, t, SEED.agents[t].account, SEED.agents[t].name)
@@ -109,6 +119,7 @@ export async function seed(
           iso(Math.min(...times)),
         )
       }
+      const external = c.channel === "web" ? null : newId("x")
       putConversation.run(
         id,
         t,
@@ -116,12 +127,41 @@ export async function seed(
         c.status,
         c.customer,
         visitorId,
-        c.channel === "web" ? null : newId("x"),
+        external,
         c.subject ?? null,
+        external ? 1 : null,
         unreadOf(c.messages),
         iso(Math.min(...times)),
         iso(Math.max(...times)),
       )
+      if (external) {
+        // 바깥 채널이 이 문의를 버전 1 · 시드 상태로 알렸다고 봄 — 기록 · 복사본(README N57)
+        const eventId = newId("e")
+        const first = c.messages.find((m) => m.author === "customer")
+        const at = iso(Math.min(...times))
+        const raw = JSON.stringify({
+          eventId,
+          inquiryId: external,
+          version: 1,
+          status: c.status,
+          sentAt: at,
+          customer: { name: c.customer },
+          subject: c.subject ?? c.customer,
+          ...(first ? { body: filled(first.body, first.fill) } : {}),
+        })
+        putHookEvent.run(t, c.channel, eventId, external, c.status, id, at)
+        putOutbox.run(
+          t,
+          c.channel,
+          external,
+          c.customer,
+          c.subject ?? c.customer,
+          c.status,
+          eventId,
+          raw,
+          at,
+        )
+      }
       ;(c.labels ?? []).forEach((name, i) => {
         const labelId = labelIds.get(name)
         if (!labelId) throw new Error(`시드에 없는 라벨: ${name}`)
