@@ -2738,6 +2738,8 @@ function mockPage(focus) {
         {
           k: "radios",
           label: M.channel,
+          // 한 줄 라디오(시안 C 「채널」)
+          v: "row",
           hideLabel: true,
           items: MOCK_CHANNELS.map((c) => ({
             t: M.channels[c].t,
