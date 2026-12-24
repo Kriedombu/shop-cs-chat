@@ -16,18 +16,19 @@ export const STATUSES = /** @type {const} */ ([
   "done",
 ])
 export const CHANNELS = /** @type {const} */ (["web", "store", "email"])
-const BODY_MAX = 2000
-const CLIENT_ID_MAX = 64
+/** 글 길이 · clientId 길이(README 정한 값) — 위젯 글도 같다 */
+export const BODY_MAX = 2000
+export const CLIENT_ID_MAX = 64
 const PREVIEW_LEN = 40
 
 /** @typedef {import("./gate.js").Session} Session @typedef {import("./gate.js").Req} Req */
 /** @typedef {import("node:sqlite").DatabaseSync} DB */
 
 /** 글자 수(코드 포인트) @param {string} s */
-const chars = (s) => [...s].length
+export const chars = (s) => [...s].length
 
 /** 목록 · 상세의 요약 칸 @param {any} r */
-const summary = (r) => ({
+export const summary = (r) => ({
   id: r.id,
   channel: r.channel,
   status: r.status,
@@ -43,8 +44,13 @@ const summary = (r) => ({
   unread: r.unread,
 })
 
-/** @param {any} m */
-const messageOut = (m) => ({
+/**
+ * 메시지 DB 행(이 꼴만 받음 — 이미 바꾼 응답 꼴을 다시 넣으면 타입 검사가 막음)
+ * @typedef {{ id: string, author: string, body: string, created_at: string, agent_name: string | null }} MessageRow
+ */
+
+/** 메시지 DB 행 → 응답 칸(api.md 「대화 상세」) @param {MessageRow} m */
+export const messageOut = (m) => ({
   id: m.id,
   author: m.author,
   agentName: m.agent_name ?? null,
@@ -54,7 +60,7 @@ const messageOut = (m) => ({
   viaSuggestion: null,
 })
 
-const SUMMARY_SQL = `SELECT c.id, c.channel, c.status, c.customer_label, c.unread, c.last_message_at,
+export const SUMMARY_SQL = `SELECT c.id, c.channel, c.status, c.customer_label, c.unread, c.last_message_at,
   (SELECT body FROM message m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_body
   FROM conversation c`
 
@@ -296,7 +302,7 @@ export function mountInbox(api, { appOrigin, db, now, limiter }) {
     "/inbox/conversations/:id/messages",
     ...guard({
       ...base,
-      session: true,
+      auth: "session",
       limit: { limiter, key: (req) => `message:${req.session?.tokenHash}` },
       shape: {
         body: (v) =>
@@ -326,7 +332,7 @@ export function mountInbox(api, { appOrigin, db, now, limiter }) {
     "/inbox/conversations/:id/status",
     ...guard({
       ...base,
-      session: true,
+      auth: "session",
       shape: {
         status: (v) =>
           typeof v === "string" &&

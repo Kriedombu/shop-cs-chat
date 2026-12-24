@@ -1,0 +1,170 @@
+/* 채팅 위젯 iframe 안(SC-8 여는 단추 · SC-8.1 대화 창 · SC-8.2 상태 — 순서 B4 · 시안 C)
+   부품 모양은 시안과 같은 파일(ui/parts.css — 결정 D-034)이고, 여기에는 iframe이라 생긴 배치만 둔다.
+   iframe 안의 화면 폭은 iframe 크기라서 틀(ui/frame.css)의 화면 폭 규칙(768 이상 = 창)을 쓸 수 없다 →
+   위젯이 자기 칸을 잰 값(아래 .a-probe)을 바깥에 알리고(scs:resize), 바깥 화면이 그보다 좁으면 iframe이 화면 전체가 된다(README N31).
+   크기는 시안 틀과 같은 토큰: 창 폭 --kui-focus-max · 높이 상한 --kui-space-9 × 10(가정 A3) · 여는 단추 --kui-space-9 · 여백 --kui-space-5
+   값은 kriedombu-ui 토큰 · 테마 역할 색만(결정 D-015) */
+
+html,
+body {
+  margin: 0;
+  block-size: 100%;
+  /* 창 · 단추 둘레는 쇼핑몰 페이지가 비쳐 보임 */
+  background: transparent;
+  color: var(--foreground);
+  font-size: var(--kui-b);
+  line-height: var(--kui-b-lh);
+}
+
+.a-widget {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: var(--kui-space-5);
+  padding: var(--kui-space-5);
+  box-sizing: border-box;
+}
+
+/* 대화 창 — 데스크톱은 단추 위 오른쪽 창(높이는 iframe 안에서 남은 만큼 · 상한 640) */
+.a-win {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--kui-space-3);
+  inline-size: var(--kui-focus-max);
+  max-inline-size: 100%;
+  min-block-size: 0;
+  max-block-size: calc(var(--kui-space-9) * 10);
+  padding: var(--kui-space-3);
+  box-sizing: border-box;
+  border: thin solid var(--border);
+  border-radius: var(--kui-card-r);
+  background: var(--surface);
+}
+
+.a-widget[data-state="closed"] .a-win {
+  display: none;
+}
+
+/* 머리 줄 — 얼굴 · 고객사 이름 · 닫기(이름이 남은 폭을 차지) */
+.a-head {
+  display: flex;
+  align-items: center;
+  gap: var(--kui-space-2);
+}
+
+.a-head > .s-titlew {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.a-head > .s-ibtn {
+  flex: none;
+}
+
+.a-win > .s-badge {
+  align-self: flex-start;
+}
+
+/* 메시지 칸 — 빈 안내 또는 메시지 흐름. 흐름(role=log)이 제 칸에서 스크롤하고 키보드로도 닿음(tabindex 0 · axe scrollable-region-focusable)
+   입력 칸이 창 밖으로 밀리지 않게 */
+.a-msgs {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+.a-msgs > .s-msgs {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+}
+
+/* 창(판) 안의 빈 안내는 점선 상자 없이 — 부품의 「판 안 빈 안내」(parts.css · kui EmptyState line 꼴)와 같은 꼴 */
+.a-msgs > .s-empty {
+  margin-block: auto;
+  padding: 0;
+  border: none;
+}
+
+.a-msgs > .s-empty .s-emt {
+  font-size: var(--kui-x);
+  line-height: var(--kui-x-lh);
+  font-weight: normal;
+  color: var(--muted);
+}
+
+/* 빈 안내 ↔ 메시지 흐름 — 부품의 display가 hidden 속성을 덮지 않게 */
+.a-msgs > [hidden] {
+  display: none;
+}
+
+.a-tools {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* 띠 자리 — 비면 간격을 먹지 않게 */
+.a-slot:empty {
+  display: none;
+}
+
+/* 여는 단추 — 오른쪽 아래 원(시안 SC-8 · 판정 W9a-1). 창이 열리면 같은 자리 단추가 닫기(×) */
+.a-launch.s-launch {
+  flex: none;
+  display: grid;
+  inline-size: var(--kui-space-9);
+  block-size: var(--kui-space-9);
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.a-launch.s-launch:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* 화면 전체(바깥 화면이 연 창보다 좁음 — 360) — 창이 iframe 전체 · 단추는 숨기고 머리 닫기로 닫음 */
+.a-widget[data-fit="full"][data-state="open"] {
+  padding: 0;
+}
+
+.a-widget[data-fit="full"][data-state="open"] .a-win {
+  inline-size: 100%;
+  max-block-size: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.a-widget[data-fit="full"][data-state="open"] .a-launch {
+  display: none;
+}
+
+/* 자기 칸 재기(보이지 않음) — 닫힘 = 단추 + 여백 · 열림 = 창 + 단추 + 여백. 바깥 화면 크기와 상관없이 원하는 크기 */
+.a-probe {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.a-probe[data-state="closed"] {
+  inline-size: calc(var(--kui-space-9) + var(--kui-space-5) * 2);
+  block-size: calc(var(--kui-space-9) + var(--kui-space-5) * 2);
+}
+
+.a-probe[data-state="open"] {
+  inline-size: calc(var(--kui-focus-max) + var(--kui-space-5) * 2);
+  block-size: calc(var(--kui-space-9) * 11 + var(--kui-space-5) * 3);
+}
+
+/* 초점 표시(공통 디자인 규칙 11 — 키보드만으로 열기 · 보내기 · 닫기) */
+.a-widget :focus-visible {
+  outline: medium solid var(--focus);
+  outline-offset: calc(var(--kui-space-1) / 2);
+}

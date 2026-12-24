@@ -7,6 +7,13 @@ import { LOGIN_LIMIT, mountAuth } from "./auth.js"
 import { createLimiter, errorHandler, requestId } from "./gate.js"
 import { MESSAGE_LIMIT, mountInbox } from "./inbox.js"
 import { FONT_DIR, mountPages, SECURITY_HEADERS } from "./pages.js"
+import {
+  mountWidget,
+  OPEN_LIMIT,
+  RECOVER_LIMIT,
+  VISITOR_MESSAGE_LIMIT,
+} from "./widget.js"
+import { mountWidgetStream } from "./widget-stream.js"
 
 /** 준비 중 응답의 다시 시도 간격(초) */
 export const RETRY_AFTER_SECONDS = 2
@@ -99,6 +106,7 @@ export function createApp({
           requestId: /** @type {import("./gate.js").Req} */ (req).requestId,
           tenantId:
             /** @type {import("./gate.js").Req} */ (req).session?.tenantId ??
+            /** @type {import("./gate.js").Req} */ (req).visitor?.tenantId ??
             null,
           method: req.method,
           // 주소는 경로만 — 쿼리 문자열은 남기지 않는다(exceptions.md 「로그 추적 칸」)
@@ -121,6 +129,18 @@ export function createApp({
     db,
     now,
     limiter: createLimiter({ max: MESSAGE_LIMIT, now }),
+  })
+  // 위젯(방문자) — 스트림은 /w/:widgetId 꼴 라우트보다 먼저(같은 GET 경로가 아니지만 차례를 분명히)
+  mountWidgetStream(api, { db, now, generation: boot.generation })
+  mountWidget(api, {
+    appOrigin,
+    db,
+    now,
+    limiters: {
+      open: createLimiter({ max: OPEN_LIMIT, now }),
+      recover: createLimiter({ max: RECOVER_LIMIT, now }),
+      message: createLimiter({ max: VISITOR_MESSAGE_LIMIT, now }),
+    },
   })
   api.use((_req, res) => {
     res.status(404).json({ error: "not_found", message: COPY.server.notFound })

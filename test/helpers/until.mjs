@@ -5,7 +5,7 @@
  * @template T
  * @param {() => T | Promise<T>} check 참 같은 값을 돌려주면 끝
  * @param {{ timeoutMs?: number, everyMs?: number, what?: string }} [o]
- * @returns {Promise<T>}
+ * @returns {Promise<NonNullable<T>>} 선 값(참 같은 값이라 null · undefined가 아님)
  */
 export async function until(
   check,
@@ -14,7 +14,7 @@ export async function until(
   const end = Date.now() + timeoutMs
   for (;;) {
     const v = await check()
-    if (v) return v
+    if (v) return /** @type {NonNullable<T>} */ (v)
     if (Date.now() > end)
       throw new Error(`${what}이(가) ${timeoutMs}ms 안에 서지 않음`)
     await new Promise((r) => setTimeout(r, everyMs))

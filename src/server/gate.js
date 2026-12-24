@@ -1,8 +1,10 @@
 // API 문지기(docs/spec/api.md 「공통 규칙」 · 결정 D-009)
 //   상태를 바꾸는 요청(POST)은 차례대로: ① Origin 있고 서버 출처와 같음(403 origin_rejected) ② JSON 본문(415 json_only)
-//   ③ 세션(401 unauthenticated) ④ 빈도 한도(429 rate_limited + Retry-After) ⑤ 입력 검사(400 invalid + fields)
+//   ③ 인증 — 상담원 세션 쿠키 · 방문자 토큰(Authorization: Bearer — 없으면 401 unauthenticated · 서버가 모르면 401 token_unknown)
+//   ④ 빈도 한도(429 rate_limited + Retry-After) ⑤ 입력 검사(400 invalid + fields)
 //   거절은 아무것도 바꾸지 않는다 — 처리 함수는 이 다섯을 모두 지난 뒤에만 돈다
-//   고객사는 세션 행의 tenant_id만 — 본문 · 주소 · 머리글의 고객사 값은 읽지 않는다(T-16)
+//   고객사는 세션 행 · 토큰 행의 tenant_id만 — 본문 · 주소 · 머리글의 고객사 값은 읽지 않는다(T-16)
+//   방문자 토큰은 대화 하나에 묶인다 — 대화 ID는 주소가 아니라 토큰 행이 정한다(T-41 · T-42)
 import { randomUUID } from "node:crypto"
 import express from "express"
 import { COPY } from "../copy.js"
@@ -15,7 +17,9 @@ export const SESSION_MAX_AGE = 43_200
 /**
  * @typedef {keyof typeof COPY.errors} ErrorType
  * @typedef {{ tokenHash: string, agentId: string, agentName: string, tenantId: string, tenantName: string }} Session
- * @typedef {import("express").Request & { requestId: string, session?: Session, input?: any }} Req
+ * @typedef {{ tokenHash: string, visitorId: string, conversationId: string, tenantId: string }} Visitor
+ * @typedef {import("express").Request & { requestId: string, session?: Session, visitor?: Visitor, input?: any }} Req
+ * @typedef {"session" | "visitor" | "visitor?" | "none"} Auth 「visitor?」 = 토큰이 있고 유효하면 그 방문자 · 없거나 무효면 방문자 없음(새 대화 — README N28)
  */
 
 /**
@@ -89,6 +93,54 @@ export function loadSession(db, cookieHeader, now) {
 }
 
 /**
+ * 방문자 토큰 — `Authorization: Bearer <토큰>`의 해시로 찾고 만료 · 없앰은 읽을 때 판정(data-model.md 「방문자」)
+ * @param {import("node:sqlite").DatabaseSync} db
+ * @param {string | undefined} authHeader
+ * @param {number} now
+ * @returns {Visitor | "none" | "unknown"} none = 머리글 없음 · unknown = 서버가 모르는 토큰(만료 · 없앰 · 서버가 다시 뜸)
+ */
+export function loadVisitor(db, authHeader, now) {
+  const m = /^Bearer ([A-Za-z0-9_-]{1,128})$/.exec(authHeader ?? "")
+  if (!authHeader) return "none"
+  if (!m) return "unknown"
+  const row = /** @type {any} */ (
+    db
+      .prepare(
+        `SELECT token_hash, visitor_id, conversation_id, tenant_id FROM visitor_token
+         WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?`,
+      )
+      .get(sha256(m[1]), new Date(now).toISOString())
+  )
+  if (!row) return "unknown"
+  return {
+    tokenHash: row.token_hash,
+    visitorId: row.visitor_id,
+    conversationId: row.conversation_id,
+    tenantId: row.tenant_id,
+  }
+}
+
+/**
+ * 인증 단계 하나 — 통과면 null · 거절이면 [상태, 오류 유형]
+ * @param {Auth} auth @param {import("express").Request} req
+ * @param {{ db: () => import("node:sqlite").DatabaseSync, now: () => number }} o
+ * @returns {[number, ErrorType] | null}
+ */
+function authenticate(auth, req, { db, now }) {
+  if (auth === "session") {
+    const s = loadSession(db(), req.get("cookie"), now())
+    if (!s) return [401, "unauthenticated"]
+    attach(req, { session: s })
+  } else if (auth === "visitor" || auth === "visitor?") {
+    const v = loadVisitor(db(), req.get("authorization"), now())
+    if (typeof v === "object") attach(req, { visitor: v })
+    else if (auth === "visitor")
+      return [401, v === "none" ? "unauthenticated" : "token_unknown"]
+  }
+  return null
+}
+
+/**
  * 빈도 한도 — 열쇠마다 고정 1분 창(README 정한 값). 메모리에만 둔다(인스턴스 하나 — 원문 4장 1번)
  * @param {{ max: number, windowMs?: number, now: () => number }} o
  */
@@ -133,30 +185,31 @@ export function invalidFields(body, shape) {
  *   appOrigin: string,
  *   db: () => import("node:sqlite").DatabaseSync,
  *   now: () => number,
- *   session: boolean,
+ *   auth: Auth,
+ *   header?: string,
  *   limit?: { limiter: ReturnType<typeof createLimiter>, key: (req: Req) => string },
  *   shape: Shape,
- * }} o
+ * }} o header: 출처 단계에서 더 볼 전용 머리글(값 1 — 되찾기 `X-SCS-Recover`)
  * @returns {import("express").RequestHandler[]}
  */
-export function guard({ appOrigin, db, now, session, limit, shape }) {
+export function guard({ appOrigin, db, now, auth, header, limit, shape }) {
   const json = express.json({ type: () => true, limit: "64kb", strict: true })
   return [
     (req, res, next) => {
       // ① 출처 — 없거나 다르면 거절(브라우저 밖 프로그램은 꾸밀 수 있으므로 인증이 아님 — 아래 단계가 따로 막음)
       if (req.get("origin") !== appOrigin)
         return fail(res, 403, "origin_rejected")
+      // ①-2 전용 머리글 — 다른 사이트의 폼 · 단순 요청은 실을 수 없다(되찾기 CSRF 막기 — 결정 D-004)
+      if (header && req.get(header) !== "1")
+        return fail(res, 403, "origin_rejected")
       // ② JSON 본문만 — 폼 · text/plain은 브라우저가 사전 요청 없이 보낼 수 있는 꼴이라 막는다
       if (!req.is("application/json")) return fail(res, 415, "json_only")
       next()
     },
     (req, res, next) => {
-      // ③ 세션 — 본문을 읽기 전에(세션 없는 요청의 본문은 열지 않음)
-      if (session) {
-        const s = loadSession(db(), req.get("cookie"), now())
-        if (!s) return fail(res, 401, "unauthenticated")
-        attach(req, { session: s })
-      }
+      // ③ 인증 — 본문을 읽기 전에(인증 없는 요청의 본문은 열지 않음)
+      const no = authenticate(auth, req, { db, now })
+      if (no) return fail(res, no[0], no[1])
       // ④ 빈도 한도
       if (limit) {
         const wait = limit.limiter.hit(limit.key(/** @type {Req} */ (req)))
@@ -188,6 +241,19 @@ export function requireSession({ db, now }) {
     const s = loadSession(db(), req.get("cookie"), now())
     if (!s) return fail(res, 401, "unauthenticated")
     attach(req, { session: s })
+    next()
+  }
+}
+
+/**
+ * 읽기 라우트의 방문자 토큰 확인(GET — 위젯 스트림) — 없으면 401 unauthenticated · 모르면 401 token_unknown
+ * @param {{ db: () => import("node:sqlite").DatabaseSync, now: () => number }} o
+ * @returns {import("express").RequestHandler}
+ */
+export function requireVisitor(o) {
+  return (req, res, next) => {
+    const no = authenticate("visitor", req, o)
+    if (no) return fail(res, no[0], no[1])
     next()
   }
 }

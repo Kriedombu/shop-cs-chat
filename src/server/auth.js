@@ -37,7 +37,7 @@ export function mountAuth(api, { appOrigin, db, now, limiter }) {
     "/session",
     ...guard({
       ...base,
-      session: false,
+      auth: "none",
       limit: { limiter, key: (req) => `login:${req.ip}` },
       shape: { account: (v) => typeof v === "string" && v.length <= 64 },
     }),
@@ -81,7 +81,7 @@ export function mountAuth(api, { appOrigin, db, now, limiter }) {
 
   api.post(
     "/session/logout",
-    ...guard({ ...base, session: true, shape: {} }),
+    ...guard({ ...base, auth: "session", shape: {} }),
     async (req, res) => {
       const s = /** @type {import("./gate.js").Session} */ (
         /** @type {Req} */ (req).session

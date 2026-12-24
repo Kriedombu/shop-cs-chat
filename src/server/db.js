@@ -1,4 +1,5 @@
 // SQLite(node:sqlite — 결정 D-005). 뜰 때마다 새 파일(결정 D-003)이라 여는 함수는 옛 파일을 먼저 지운다
+import { dropPending, publishCommitted } from "./events.js"
 import { mkdirSync, rmSync } from "node:fs"
 import { dirname } from "node:path"
 import { DatabaseSync } from "node:sqlite"
@@ -34,12 +35,16 @@ export function openFresh(path) {
  */
 export async function transaction(db, fn) {
   db.exec("BEGIN IMMEDIATE")
+  let out
   try {
-    const out = await fn()
+    out = await fn()
     db.exec("COMMIT")
-    return out
   } catch (e) {
     if (db.isTransaction) db.exec("ROLLBACK")
+    dropPending(db)
     throw e
   }
+  // 커밋된 뒤에만 구독자에게(events.js) — 구독자의 오류가 이미 끝난 쓰기를 실패로 보이게 하지 않는다
+  publishCommitted(db)
+  return out
 }

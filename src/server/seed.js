@@ -6,14 +6,15 @@
 import { readFileSync } from "node:fs"
 import { setImmediate as yieldLoop } from "node:timers/promises"
 import { COPY } from "../copy.js"
-import { newId } from "./ids.js"
+import { newId, newToken, sha256 } from "./ids.js"
+import { DEFAULT_SHOP_ORIGINS } from "./origins.js"
 
 export const TENANTS = /** @type {const} */ (["a", "b"])
 
 /**
  * @typedef {{ author: "customer" | "agent" | "auto", ago: number, body: string, fill?: number }} SeedMessage
  * @typedef {{ channel: "web" | "store" | "email", status: "waiting" | "in_progress" | "done", customer: string, subject?: string, messages: SeedMessage[] }} SeedConversation
- * @typedef {{ agents: Record<"a" | "b", { account: string, name: string }>, conversations: Record<"a" | "b", SeedConversation[]> }} SeedData
+ * @typedef {{ widgets: Record<"a" | "b", string>, agents: Record<"a" | "b", { account: string, name: string }>, conversations: Record<"a" | "b", SeedConversation[]> }} SeedData
  */
 
 /** @type {SeedData} */
@@ -38,10 +39,21 @@ export const unreadOf = (messages) => {
 
 /**
  * @param {import("node:sqlite").DatabaseSync} db
- * @param {{ now?: number }} [o] 시각 기준(밀리초) — 시험이 고정할 때만
+ * @param {{ now?: number, origins?: Record<"a" | "b", string[]> }} [o] now: 시각 기준(밀리초 — 시험이 고정할 때만) · origins: 고객사마다 위젯을 끼울 수 있는 쇼핑몰 출처(main이 환경 변수에서)
  */
-export async function seed(db, { now = Date.now() } = {}) {
-  const putTenant = db.prepare("INSERT INTO tenant (id, name) VALUES (?, ?)")
+export async function seed(
+  db,
+  { now = Date.now(), origins = DEFAULT_SHOP_ORIGINS } = {},
+) {
+  const putTenant = db.prepare(
+    "INSERT INTO tenant (id, name, widget_id) VALUES (?, ?, ?)",
+  )
+  const putOrigin = db.prepare(
+    "INSERT INTO tenant_origin (tenant_id, origin) VALUES (?, ?)",
+  )
+  const putVisitor = db.prepare(
+    "INSERT INTO visitor (id, tenant_id, recover_hash, created_at) VALUES (?, ?, ?, ?)",
+  )
   const putAgent = db.prepare(
     "INSERT INTO agent (id, tenant_id, account, name) VALUES (?, ?, ?, ?)",
   )
@@ -53,7 +65,8 @@ export async function seed(db, { now = Date.now() } = {}) {
     "INSERT INTO message (id, conversation_id, tenant_id, author, agent_id, body, client_id, created_at) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)",
   )
   for (const t of TENANTS) {
-    putTenant.run(t, COPY.tenants[t])
+    putTenant.run(t, COPY.tenants[t], SEED.widgets[t])
+    for (const o of origins[t]) putOrigin.run(t, o)
     const agentId = newId("g")
     putAgent.run(agentId, t, SEED.agents[t].account, SEED.agents[t].name)
     for (const c of SEED.conversations[t]) {
@@ -61,14 +74,24 @@ export async function seed(db, { now = Date.now() } = {}) {
       // 같은 분에 쓴 글의 순서를 지키려고 뒤 글일수록 1밀리초씩 늦춘다
       const times = c.messages.map((m, i) => now - m.ago * 60_000 + i)
       const iso = (/** @type {number} */ ms) => new Date(ms).toISOString()
+      // 웹 채팅은 방문자가 있어야 한다(표 제약 · 외래 키). 시드 방문자의 되찾기 값은 버리는 난수이고 토큰이 없어 위젯에서 열리지 않는다
+      let visitorId = null
+      if (c.channel === "web") {
+        visitorId = newId("v")
+        putVisitor.run(
+          visitorId,
+          t,
+          sha256(newToken()),
+          iso(Math.min(...times)),
+        )
+      }
       putConversation.run(
         id,
         t,
         c.channel,
         c.status,
         c.customer,
-        // 웹 채팅은 방문자가 있어야 한다(표 제약). 시드 방문자에게는 토큰이 없어 위젯에서 열리지 않는다
-        c.channel === "web" ? newId("v") : null,
+        visitorId,
         c.channel === "web" ? null : newId("x"),
         c.subject ?? null,
         unreadOf(c.messages),

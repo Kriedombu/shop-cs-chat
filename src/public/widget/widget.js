@@ -1,0 +1,803 @@
+// 채팅 위젯 iframe 안 — SC-8 여는 단추 · SC-8.1 대화 창 · SC-8.2 상태(순서 B4 · 시안 C · 계획 3-D)
+// 부품은 시안과 같은 파일(src/public/ui — 결정 D-034). 여기서는 바깥 페이지와의 메시지 · 토큰 · 보내기 · 받기(스트림)를 붙인다.
+//   바깥 출처: 주소 조각 #o=<출처>가 문서의 허용 목록에 있고 ancestorOrigins 첫 값과 같을 때만 「확인한 바깥 출처」(README N29)
+//     — 맞지 않으면 scs:ready를 보내지 않는다(embed.js가 10초 뒤 단추를 숨김 · E20)
+//   메시지: 받는 것은 출처 · 보낸 창 · 꼴 { v: 1, type }을 모두 확인 · 보낼 때는 받는 쪽 출처를 정확히(`*` 없음 — T-33 – T-36)
+//   크기: 자기 칸을 잰 값(widget.css .a-probe)을 scs:resize로 — 바깥이 더 좁으면 iframe이 화면 전체가 됨(README N31)
+//   토큰: localStorage(쇼핑몰 사이트마다 분할) · 막히면 메모리에만 + 「저장소 막힘」(T-52) · 서버가 모르면 되찾기 한 번 → 실패면 「대화가 복구되지 않았습니다」
+//   다시 붙기 · 「다시 연결하는 중」 · 「연결하지 못했습니다」는 순서 B5가 더한다(계획 3-D 1)
+import { COPY } from "../../copy.js"
+import { el, part, setIcons } from "../ui/parts.js"
+import { dayOf, newClientId, sameDay, timeOf } from "../app/lib.js"
+
+const W = COPY.widget
+/** 글 상한 — 서버 입력 검사와 같음(api.md) */
+const BODY_MAX = 2000
+/** scs:resize · scs:unread 값의 범위(api.md 위젯 메시지 표) */
+const SIZE_MAX = 4000
+const UNREAD_MAX = 99
+
+/** @typedef {{ id: string, author: "customer" | "agent" | "auto", agentName: string | null, body: string, createdAt: string }} Message */
+/** @typedef {{ token: string, conversationId: string }} Auth */
+/** @typedef {{ status: number, data: any, retry: number }} Reply */
+/** @typedef {{ body: string, st: "sending" | "fail", reason: string, row: HTMLElement | null }} Pending */
+
+const root = document.documentElement
+const ORIGINS = (root.dataset.origins ?? "").split(" ").filter(Boolean)
+const TENANT = root.dataset.tenant ?? ""
+const WIDGET_ID = decodeURIComponent(location.pathname.split("/")[2] ?? "")
+const KEY = `scs:${WIDGET_ID}`
+
+/** 저장소 — 쓸 수 없으면 null(메모리에만 · 「저장소 막힘」) @returns {Storage | null} */
+function openStore() {
+  try {
+    const probe = `${KEY}:probe`
+    localStorage.setItem(probe, "1")
+    localStorage.removeItem(probe)
+    return localStorage
+  } catch {
+    return null
+  }
+}
+
+const store = openStore()
+
+const state = {
+  /** 확인한 바깥 출처(없으면 메시지를 주고받지 않음) @type {string | null} */
+  outer: null,
+  open: false,
+  /** @type {Auth | null} */ auth: null,
+  /** 지금 화면의 세대(다른 세대 이벤트는 그리지 않음 — api.md 「화면 규칙」) @type {string | null} */
+  generation: null,
+  /** idle(스트림 없음) · connecting · live · lost(복구 안 됨) */
+  phase: /** @type {"idle" | "connecting" | "live" | "lost"} */ ("idle"),
+  /** 준비 중(503) 띠 */
+  notReady: false,
+  /** 창이 닫힌 동안 받은 상담원 · 자동 답 수 */
+  unread: 0,
+  /** 연 뒤 토큰이 없으면 되찾기를 한 번만 조용히 */
+  triedRecover: false,
+  /** @type {Set<string>} */ seen: new Set(),
+  /** @type {string | null} */ lastDay: null,
+  /** 보내는 중 · 실패한 글(clientId → 글) @type {Map<string, Pending>} */
+  pending: new Map(),
+  /** @type {AbortController | null} */ stream: null,
+}
+
+/** @type {Record<string, HTMLElement>} */
+const $ = {}
+
+// ───── 바깥 페이지 ─────
+
+/** 확인한 바깥 출처 — 조각 · 허용 목록 · ancestorOrigins가 모두 맞을 때만 @returns {string | null} */
+function outerOrigin() {
+  if (window.parent === window) return null
+  const m = location.hash.match(/^#o=([^&]+)$/)
+  if (!m) return null
+  /** @type {string} */
+  let o
+  try {
+    o = decodeURIComponent(m[1])
+  } catch {
+    return null
+  }
+  if (!ORIGINS.includes(o)) return null
+  const anc = location.ancestorOrigins
+  if (anc && anc.length > 0 && anc[0] !== o) return null
+  return o
+}
+
+/** 바깥으로 — 받는 쪽 출처를 정확히(T-36) @param {Record<string, unknown>} msg */
+function tell(msg) {
+  if (state.outer) window.parent.postMessage({ v: 1, ...msg }, state.outer)
+}
+
+/** 받은 메시지 꼴 — { v: 1, type } 둘만 · 평범한 객체(T-35) @param {unknown} d */
+function plainCommand(d) {
+  if (
+    !d ||
+    typeof d !== "object" ||
+    Object.getPrototypeOf(d) !== Object.prototype
+  )
+    return null
+  const o = /** @type {Record<string, unknown>} */ (d)
+  const keys = Object.keys(o)
+  if (keys.length !== 2 || o.v !== 1 || typeof o.type !== "string") return null
+  return o.type
+}
+
+/** @param {MessageEvent} e */
+function onOuterMessage(e) {
+  if (!state.outer || e.origin !== state.outer || e.source !== window.parent)
+    return
+  const type = plainCommand(e.data)
+  if (type === "scs:open") openWin(false)
+  else if (type === "scs:close") closeWin(false)
+}
+
+/** 자기 칸을 재어 바깥에 알림(정수 CSS 픽셀 1 – 4000) */
+function tellSize() {
+  const s = state.open ? "open" : "closed"
+  const box = $[`probe-${s}`].getBoundingClientRect()
+  const clamp = (/** @type {number} */ n) =>
+    Math.min(SIZE_MAX, Math.max(1, Math.round(n)))
+  tell({
+    type: "scs:resize",
+    state: s,
+    width: clamp(box.width),
+    height: clamp(box.height),
+  })
+}
+
+/** iframe이 연 창보다 좁으면 화면 전체(바깥이 화면 폭으로 줄였음) */
+function fit() {
+  const want = $["probe-open"].getBoundingClientRect().width
+  $.widget.dataset.fit = innerWidth < Math.round(want) ? "full" : "window"
+}
+
+// ───── 토큰 ─────
+
+/** @param {unknown} v @returns {v is Auth} */
+const isAuth = (v) =>
+  !!v &&
+  typeof v === "object" &&
+  typeof (/** @type {any} */ (v).token) === "string" &&
+  typeof (/** @type {any} */ (v).conversationId) === "string"
+
+/** @returns {Auth | null} */
+function loadAuth() {
+  if (!store) return null
+  try {
+    const v = JSON.parse(store.getItem(KEY) ?? "null")
+    return isAuth(v) ? v : null
+  } catch {
+    return null
+  }
+}
+
+/** 토큰은 이 iframe의 저장소 · 메모리에만(바깥 메시지 · 주소 · 로그에 싣지 않음 — T-50) @param {Auth | null} a */
+function saveAuth(a) {
+  state.auth = a
+  if (!store) return
+  try {
+    if (a) store.setItem(KEY, JSON.stringify(a))
+    else store.removeItem(KEY)
+  } catch {
+    // 도중에 막힘 — 메모리 값으로 계속
+  }
+}
+
+// ───── API ─────
+
+/**
+ * 위젯 API 한 번 — JSON만 · 토큰은 Authorization 머리글. 네트워크 오류는 status 0
+ * @param {string} path @param {{ body?: unknown, bearer?: boolean, headers?: Record<string, string> }} [o] @returns {Promise<Reply>}
+ */
+async function call(path, o = {}) {
+  /** @type {Record<string, string>} */
+  const headers = {
+    Accept: "application/json",
+    "Content-Type": "application/json",
+    ...o.headers,
+  }
+  if (o.bearer !== false && state.auth)
+    headers.Authorization = `Bearer ${state.auth.token}`
+  /** @type {Response} */
+  let r
+  try {
+    r = await fetch(`/api${path}`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(o.body ?? {}),
+      credentials: "same-origin",
+      cache: "no-store",
+    })
+  } catch {
+    return { status: 0, data: null, retry: 0 }
+  }
+  const data = await r.json().catch(() => null)
+  return {
+    status: r.status,
+    data,
+    retry: Number(r.headers.get("Retry-After")) || 0,
+  }
+}
+
+/** 준비 중(503) — 띠를 보이고 Retry-After 뒤 다시(스트림이 있어야 하면 다시 붙음) @param {number} after 초 */
+function serverNotReady(after) {
+  if (state.notReady) return
+  state.notReady = true
+  drawBands()
+  setTimeout(
+    () => {
+      state.notReady = false
+      drawBands()
+      if (state.auth && state.phase !== "live") connect()
+    },
+    Math.max(1, after) * 1000,
+  )
+}
+
+/** 되찾기 — 저장소가 지워졌거나 서버가 토큰을 모를 때 한 번(쿠키는 이 요청에만 · 결정 D-004) */
+async function recover() {
+  const r = await call(`/w/${encodeURIComponent(WIDGET_ID)}/recover`, {
+    bearer: false,
+    headers: { "X-SCS-Recover": "1" },
+  })
+  if (r.status === 200 && isAuth(r.data)) {
+    saveAuth({ token: r.data.token, conversationId: r.data.conversationId })
+    return true
+  }
+  if (r.status === 503) serverNotReady(r.retry)
+  return false
+}
+
+/** 서버가 토큰을 모름 — 되찾기 한 번 · 실패면 「대화가 복구되지 않았습니다」(쓰던 글은 남음) */
+async function tokenLost() {
+  stopStream()
+  if (await recover()) {
+    connect()
+    return true
+  }
+  saveAuth(null)
+  state.generation = null
+  // 보내지 못한 글은 입력 칸으로 — 「새 대화로 보내기」 한 길로 보냄(UC-5 · 쓰던 글 남음)
+  for (const [id, p] of state.pending)
+    if (p.st === "fail") {
+      restoreDraft(p.body)
+      dropPending(id)
+    }
+  resetLog([])
+  setPhase("lost")
+  return false
+}
+
+// ───── 받기(위젯 스트림 — fetch로 읽음 · 결정 D-004) ─────
+
+function stopStream() {
+  state.stream?.abort()
+  state.stream = null
+}
+
+async function connect() {
+  stopStream()
+  const auth = state.auth
+  if (!auth) return
+  const ac = new AbortController()
+  state.stream = ac
+  setPhase("connecting")
+  /** @type {Response} */
+  let r
+  try {
+    r = await fetch("/api/w/stream", {
+      headers: {
+        Accept: "text/event-stream",
+        Authorization: `Bearer ${auth.token}`,
+      },
+      credentials: "same-origin",
+      cache: "no-store",
+      signal: ac.signal,
+    })
+  } catch {
+    if (state.stream === ac) ended(ac)
+    return
+  }
+  if (state.stream !== ac) return
+  if (r.status === 401) {
+    const d = await r.json().catch(() => null)
+    if (d?.error === "token_unknown") tokenLost()
+    else ended(ac)
+    return
+  }
+  if (r.status === 503) {
+    ended(ac)
+    serverNotReady(Number(r.headers.get("Retry-After")) || 1)
+    return
+  }
+  if (!r.ok || !r.body) return ended(ac)
+  const reader = r.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buf = ""
+  try {
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buf += value
+      for (let i = buf.indexOf("\n\n"); i >= 0; i = buf.indexOf("\n\n")) {
+        onBlock(buf.slice(0, i))
+        buf = buf.slice(i + 2)
+      }
+    }
+  } catch {
+    // 끊김 · 멈춤
+  }
+  if (state.stream === ac) ended(ac)
+}
+
+/** 스트림이 끝남 — 다시 붙기는 B5 @param {AbortController} ac */
+function ended(ac) {
+  if (state.stream !== ac) return
+  state.stream = null
+  if (state.phase === "connecting" || state.phase === "live") setPhase("idle")
+}
+
+/** SSE 덩이 하나(id · event · data · 주석 줄) @param {string} block */
+function onBlock(block) {
+  let id = ""
+  let type = "message"
+  let data = ""
+  for (const line of block.split("\n")) {
+    if (!line || line.startsWith(":")) continue
+    const c = line.indexOf(":")
+    const field = c < 0 ? line : line.slice(0, c)
+    let value = c < 0 ? "" : line.slice(c + 1)
+    if (value.startsWith(" ")) value = value.slice(1)
+    if (field === "id") id = value
+    else if (field === "event") type = value
+    else if (field === "data") data = data ? `${data}\n${value}` : value
+  }
+  if (!data) return
+  /** @type {any} */
+  let d
+  try {
+    d = JSON.parse(data)
+  } catch {
+    return
+  }
+  const conv = state.auth?.conversationId
+  if (type === "snapshot") {
+    if (
+      !d ||
+      d.conversation?.id !== conv ||
+      !Array.isArray(d.conversation.messages)
+    )
+      return
+    state.generation = String(d.generation)
+    resetLog(d.conversation.messages)
+    setPhase("live")
+    return
+  }
+  // 세대가 다른 이벤트는 그리지 않음(id = <세대>-<순번>)
+  if (id.slice(0, id.lastIndexOf("-")) !== state.generation) return
+  if (type === "message.created" && d?.conversationId === conv && d.message)
+    addMessage(d.message, true)
+}
+
+// ───── 보내기 ─────
+
+/**
+ * 글 하나 보내기 — 대화가 없으면 새 대화(토큰을 받음) · 있으면 토큰으로. 실패면 그 글 옆 「다시 보내기」(같은 clientId — 메시지 하나)
+ * @param {string} body @param {string} clientId
+ */
+async function send(body, clientId) {
+  const p = state.pending.get(clientId) ?? {
+    body,
+    st: "sending",
+    reason: "",
+    row: null,
+  }
+  p.st = "sending"
+  state.pending.set(clientId, p)
+  drawPending(clientId)
+  const auth = state.auth
+  const r = auth
+    ? await call(
+        `/w/conversations/${encodeURIComponent(auth.conversationId)}/messages`,
+        {
+          body: { body, clientId },
+        },
+      )
+    : await call(`/w/${encodeURIComponent(WIDGET_ID)}/conversations`, {
+        body: { body, clientId },
+      })
+  const data = r.data
+  if ((r.status === 200 || r.status === 201) && data?.message) {
+    dropPending(clientId)
+    if (!auth && isAuth(data)) {
+      saveAuth({ token: data.token, conversationId: data.conversationId })
+      state.generation = null
+      resetLog([])
+      setPhase("idle")
+      addMessage(r.data.message, false)
+      connect()
+    } else addMessage(data.message, false)
+    return
+  }
+  if (r.status === 401 && r.data?.error === "token_unknown") {
+    dropPending(clientId)
+    // 되찾으면 그 대화로 같은 clientId를 다시 · 못 찾으면 글을 입력 칸으로 돌려놓고 「새 대화로 보내기」
+    if (await tokenLost()) return send(body, clientId)
+    restoreDraft(body)
+    return
+  }
+  if (r.status === 503) serverNotReady(r.retry)
+  p.st = "fail"
+  // 고객사 대화 수 상한(E28)은 그 글 · 빈도 한도(E26) · 그 밖의 실패
+  p.reason =
+    r.data?.error === "tenant_full"
+      ? `${COPY.errors.tenant_full} · `
+      : r.status === 429
+        ? W.rateLimited
+        : W.sendFailed
+  drawPending(clientId)
+}
+
+/** 입력 칸의 글을 보냄 */
+function submit() {
+  const ta = /** @type {HTMLTextAreaElement} */ ($.input)
+  const body = ta.value.trim()
+  if (!body) return
+  ta.value = ""
+  syncSend()
+  send(body, newClientId())
+  ta.focus()
+}
+
+/** 복구 안 됨 — 보내려던 글을 입력 칸에(이미 쓰는 글이 있으면 앞에 붙임) @param {string} body */
+function restoreDraft(body) {
+  const ta = /** @type {HTMLTextAreaElement} */ ($.input)
+  ta.value = ta.value.trim() ? `${body}\n${ta.value}` : body
+  syncSend()
+}
+
+function syncSend() {
+  const ta = /** @type {HTMLTextAreaElement} */ ($.input)
+  const empty = !ta.value.trim()
+  const send = /** @type {HTMLButtonElement} */ ($.send)
+  send.disabled = empty
+  const again = $.lost.querySelector("button")
+  if (again) again.disabled = empty
+}
+
+// ───── 그리기 ─────
+
+/** 같은 자리에 하나만 — 띠 @param {HTMLElement} slot @param {Element[]} list */
+const put = (slot, list) => slot.replaceChildren(...list)
+
+/** 서버 메시지 → 부품 항목 @param {Message} m */
+function itemOf(m) {
+  const at = timeOf(m.createdAt)
+  if (m.author === "customer")
+    return { who: "guest", name: W.me, at, t: m.body }
+  if (m.author === "agent") {
+    const name = m.agentName ?? W.agent
+    return {
+      who: "agent",
+      name,
+      av: { k: "avatar", t: name, sz: "s" },
+      at,
+      t: m.body,
+    }
+  }
+  return {
+    who: "bot",
+    name: W.auto,
+    av: { k: "avatar", i: "bot", sz: "s" },
+    at,
+    t: m.body,
+  }
+}
+
+/** 부품 한 항목의 줄(들) — 흐름(role=log)은 하나를 두고 줄만 더해 읽기 프로그램이 새 글을 알림 @param {any} item */
+const rowsOf = (item) => [
+  ...part({ k: "messages", v: "widget", items: [item] }).children,
+]
+
+/** 보내는 중 · 실패한 글보다 앞에 @param {Element[]} rows */
+function place(rows) {
+  const first = $.log.querySelector(":scope > [data-pending]")
+  for (const r of rows) $.log.insertBefore(r, first)
+}
+
+/** 서버 메시지 하나 더함(같은 ID는 한 번만) @param {Message} m @param {boolean} live 스트림으로 옴 */
+function addMessage(m, live) {
+  if (state.seen.has(m.id)) return
+  state.seen.add(m.id)
+  if (!state.lastDay || !sameDay(state.lastDay, m.createdAt))
+    place(rowsOf({ who: "day", t: dayOf(m.createdAt) }))
+  state.lastDay = m.createdAt
+  place(rowsOf(itemOf(m)))
+  if (live && !state.open && m.author !== "customer") {
+    state.unread = Math.min(UNREAD_MAX, state.unread + 1)
+    tell({ type: "scs:unread", count: state.unread })
+  }
+  drawEmpty()
+  scrollEnd()
+}
+
+/** 스냅샷 · 새 대화 — 서버 상태를 통째로 바꿈(보내는 중인 글은 따로 둠) @param {Message[]} list */
+function resetLog(list) {
+  const kept = [...$.log.querySelectorAll(":scope > [data-pending]")]
+  $.log.replaceChildren(...kept)
+  state.seen.clear()
+  state.lastDay = null
+  for (const m of list) addMessage(m, false)
+  drawEmpty()
+}
+
+/** 보내는 중 · 실패한 글 줄 @param {string} clientId */
+function drawPending(clientId) {
+  const p = state.pending.get(clientId)
+  if (!p) return
+  const fail = p.st === "fail"
+  const [row] = rowsOf({
+    who: "guest",
+    name: W.me,
+    st: fail ? "fail" : undefined,
+    t: p.body,
+    foot: fail
+      ? [p.reason, { k: "button", v: "link", sz: "sm", t: W.resend }]
+      : W.sending,
+  })
+  const r = /** @type {HTMLElement} */ (row)
+  r.dataset.pending = clientId
+  r.querySelector(".s-mf button")?.addEventListener("click", () =>
+    send(p.body, clientId),
+  )
+  if (p.row?.isConnected) p.row.replaceWith(r)
+  else $.log.append(r)
+  p.row = r
+  drawEmpty()
+  scrollEnd()
+}
+
+/** @param {string} clientId */
+function dropPending(clientId) {
+  state.pending.get(clientId)?.row?.remove()
+  state.pending.delete(clientId)
+}
+
+/** 첫 방문(글 없음) — 「무엇을 도와드릴까요?」 */
+function drawEmpty() {
+  const none = !$.log.childElementCount
+  $.empty.hidden = !none
+  $.log.hidden = none
+}
+
+function scrollEnd() {
+  $.log.scrollTop = $.log.scrollHeight
+}
+
+/** @param {"idle" | "connecting" | "live" | "lost"} p */
+function setPhase(p) {
+  state.phase = p
+  drawBands()
+}
+
+/** 머리 아래 상태 띠 · 입력 칸 위 복구 안내(판정 W9a-8) */
+function drawBands() {
+  /** @type {Element[]} */
+  const bands = []
+  if (state.notReady)
+    bands.push(
+      part({
+        k: "banner",
+        v: "band",
+        tone: "warning",
+        i: "hourglass",
+        t: W.notReady,
+        d: W.notReadyHint,
+      }),
+    )
+  else if (state.phase === "connecting")
+    bands.push(
+      part({
+        k: "banner",
+        v: "band",
+        tone: "info",
+        i: "loader-circle",
+        t: W.connecting,
+        d: W.connectingHint,
+      }),
+    )
+  if (!store)
+    bands.push(
+      part({
+        k: "banner",
+        v: "band",
+        tone: "warning",
+        i: "triangle-alert",
+        t: W.storageBlocked,
+        d: W.storageBlockedHint,
+      }),
+    )
+  put($.band, bands)
+  if (state.phase !== "lost") return put($.lost, [])
+  const lost = part({
+    k: "banner",
+    tone: "warning",
+    i: "history",
+    t: W.lost,
+    d: W.lostHint,
+    act: [
+      { k: "button", v: "primary", sz: "sm", i: "send", t: W.newConversation },
+    ],
+  })
+  lost.querySelector("button")?.addEventListener("click", submit)
+  put($.lost, [lost])
+  syncSend()
+}
+
+// ───── 여닫기 ─────
+
+/** @param {boolean} byUser 위젯 안 단추로 열었음(초점을 입력 칸으로) */
+function openWin(byUser) {
+  if (state.open) return
+  state.open = true
+  $.widget.dataset.state = "open"
+  $.launch.setAttribute("aria-expanded", "true")
+  $.launch.setAttribute("aria-label", W.close)
+  $.launch.replaceChildren(...part({ k: "icon", i: "x", t: W.close }).children)
+  if (state.unread) {
+    state.unread = 0
+    tell({ type: "scs:unread", count: 0 })
+  }
+  tellSize()
+  scrollEnd()
+  if (byUser) $.input.focus()
+  if (!state.auth && !state.triedRecover && state.phase !== "lost") {
+    state.triedRecover = true
+    recover().then((ok) => {
+      if (ok) connect()
+    })
+  }
+}
+
+/** @param {boolean} byUser 위젯 안에서 닫았음(초점을 여는 단추로 — 공통 디자인 규칙 11) */
+function closeWin(byUser) {
+  if (!state.open) return
+  const inside = $.win.contains(document.activeElement)
+  state.open = false
+  $.widget.dataset.state = "closed"
+  $.launch.setAttribute("aria-expanded", "false")
+  $.launch.setAttribute("aria-label", W.open)
+  $.launch.replaceChildren(
+    ...part({ k: "icon", i: "message-circle", t: W.open }).children,
+  )
+  tellSize()
+  if (byUser || inside) $.launch.focus()
+}
+
+// ───── 껍데기 ─────
+
+function shell() {
+  const widget = el("main", "a-widget")
+  widget.dataset.state = "closed"
+  $.widget = widget
+
+  const win = el("section", "a-win")
+  win.id = "scs-win"
+  win.setAttribute("aria-label", TENANT)
+  $.win = win
+
+  // 머리 — 얼굴(가게) · 고객사 이름(쪽 제목 h1 · 모양은 시안의 3단계 제목) · 닫기
+  const head = el("div", "a-head")
+  const titleWrap = el("div", "s-titlew")
+  const h1 = el("h1", "s-title")
+  h1.dataset.lv = "3"
+  h1.append(el("span", "", TENANT))
+  titleWrap.append(h1)
+  const close = part({ k: "icon", i: "x", t: W.close })
+  close.addEventListener("click", () => closeWin(true))
+  head.append(part({ k: "avatar", i: "store", sz: "s" }), titleWrap, close)
+
+  $.band = el("div", "a-slot")
+  $.msgs = el("div", "a-msgs")
+  $.empty = /** @type {HTMLElement} */ (
+    part({ k: "empty", i: "message-circle", t: W.greeting, d: W.greetingHint })
+  )
+  $.log = /** @type {HTMLElement} */ (
+    part({ k: "messages", v: "widget", label: W.messages, items: [] })
+  )
+  $.log.tabIndex = 0
+  $.msgs.append($.empty, $.log)
+  $.lost = el("div", "a-slot")
+
+  const field = part({
+    k: "field",
+    type: "textarea",
+    rows: 2,
+    ph: W.placeholder,
+  })
+  const ta = /** @type {HTMLTextAreaElement} */ (
+    field.querySelector("textarea")
+  )
+  ta.setAttribute("aria-label", W.input)
+  ta.maxLength = BODY_MAX
+  ta.addEventListener("input", syncSend)
+  // Enter로 보냄 · Shift+Enter는 줄바꿈 · 한글 조합 중 Enter는 조합 끝(보내지 않음)
+  ta.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault()
+      submit()
+    }
+  })
+  $.input = ta
+
+  const tools = el("div", "a-tools")
+  const sendBtn = part({
+    k: "icon",
+    v: "primary",
+    i: "send",
+    t: W.send,
+    dis: true,
+  })
+  sendBtn.addEventListener("click", submit)
+  $.send = /** @type {HTMLElement} */ (sendBtn)
+  tools.append(sendBtn)
+
+  win.append(
+    head,
+    part({
+      k: "badge",
+      tone: "accent",
+      i: "flask-conical",
+      t: COPY.demo.badge,
+    }),
+    $.band,
+    $.msgs,
+    $.lost,
+    field,
+    tools,
+  )
+  win.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault()
+      closeWin(true)
+    }
+  })
+
+  // 여는 단추 — 불러오는 동안 꺼 둠(SC-8 로딩) · 열면 같은 자리 단추가 닫기
+  const launch = /** @type {HTMLButtonElement} */ (
+    el("button", "a-launch s-launch")
+  )
+  launch.type = "button"
+  launch.disabled = true
+  launch.setAttribute("aria-label", W.open)
+  launch.setAttribute("aria-controls", win.id)
+  launch.setAttribute("aria-expanded", "false")
+  launch.append(...part({ k: "icon", i: "message-circle", t: W.open }).children)
+  launch.addEventListener("click", () =>
+    state.open ? closeWin(true) : openWin(true),
+  )
+  $.launch = launch
+
+  widget.append(win, launch)
+  for (const s of ["closed", "open"]) {
+    const probe = el("div", "a-probe")
+    probe.dataset.state = s
+    probe.setAttribute("aria-hidden", "true")
+    $[`probe-${s}`] = probe
+    widget.append(probe)
+  }
+  return widget
+}
+
+/** @param {HTMLElement} app */
+async function main(app) {
+  state.outer = outerOrigin()
+  const icons = await fetch("/ui/icons.json")
+    .then((r) => r.json())
+    .catch(() => null)
+  if (icons) setIcons(icons)
+  // 글꼴을 미리 받음 — 닫힌 동안은 글이 없어 받지 않으므로, 열 때 글이 늦게 뜨지 않게
+  const cs = getComputedStyle(document.body)
+  await document.fonts
+    .load(`${cs.fontSize} ${cs.fontFamily}`)
+    .catch(() => undefined)
+  app.replaceChildren(shell())
+  fit()
+  drawBands()
+  drawEmpty()
+  // 확인한 바깥 출처가 없으면 여기서 멈춤 — 단추는 꺼진 채 · scs:ready 없음(바깥이 단추를 숨김)
+  if (!state.outer) return
+  addEventListener("message", onOuterMessage)
+  addEventListener("resize", fit)
+  const launch = /** @type {HTMLButtonElement} */ ($.launch)
+  launch.disabled = false
+  tell({ type: "scs:ready" })
+  tellSize()
+  state.auth = loadAuth()
+  if (state.auth) connect()
+}
+
+main(/** @type {HTMLElement} */ (document.getElementById("app")))

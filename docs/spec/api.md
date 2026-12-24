@@ -202,7 +202,7 @@
 
 ## 위젯 문서
 
-- `GET /embed.js` — 공용 스크립트(고객사마다 같음) · `Cache-Control: public, max-age=300`. 하는 일: `data-widget` 값으로 iframe 주소 `/w/<공개 식별자>#o=<바깥 페이지 출처>`를 만들어 끼움(sandbox `allow-scripts allow-same-origin allow-forms` — 결정 D-007) · 여닫기 · [위젯 메시지](#위젯-메시지postmessage). iframe을 끼운 뒤 10초 안에 `scs:ready`가 안 오면 여는 단추를 숨김(허용 목록 밖 · 서버 닿지 않음 — E20). 조각(`#`)은 서버로 가지 않음
+- `GET /embed.js` — 공용 스크립트(고객사마다 같음) · `Cache-Control: public, max-age=300`. 하는 일: `data-widget` 값으로 iframe 주소 `/w/<공개 식별자>#o=<바깥 페이지 출처>`를 만들어 끼움(sandbox `allow-scripts allow-same-origin allow-forms` — 결정 D-007) · 여닫기 · [위젯 메시지](#위젯-메시지postmessage). iframe을 끼운 뒤 10초 안에 `scs:ready`가 안 오면 여는 단추를 숨김(허용 목록 밖 · 서버 닿지 않음 — E20). 조각(`#`)은 서버로 가지 않음. 여는 단추는 iframe 안에 그리고(바깥 CSS가 닿지 않음 — T-31), iframe 크기는 `scs:resize`의 폭 · 높이를 바깥 화면 크기 안으로 줄여 씀 — 바깥 화면이 위젯 칸보다 좁으면 화면 전체(360 전체 폭 · 위젯은 자기 창 폭이 칸보다 좁으면 테두리 · 여는 단추 없이 화면을 채움), 낮기만 하면 높이만 화면 높이로 줄임(창 안 메시지 흐름이 스크롤). `scs:ready` 전에는 크기 0(README N31 · 결정 D-036)
 - `GET /w/<공개 식별자>` — iframe 문서(T-38 · T-55)
   - 없는 공개 식별자 404
   - 머리글: `Content-Security-Policy: frame-ancestors <그 고객사의 허용 출처 목록>; …` · `Cache-Control: no-store` · `Referrer-Policy: no-referrer` · `X-Content-Type-Options: nosniff`
@@ -212,13 +212,13 @@
 
 ## 위젯 메시지(postMessage)
 
-| 방향          | 종류(`type`) | 칸                              | 받는 쪽 확인                                                                           |
-| ------------- | ------------ | ------------------------------- | -------------------------------------------------------------------------------------- |
-| 바깥 → iframe | `scs:open`   | 없음                            | `event.origin`이 허용 목록 · `event.source === window.parent` · 꼴 `{ v: 1, type }`    |
-| 바깥 → iframe | `scs:close`  | 없음                            | 같음                                                                                   |
-| iframe → 바깥 | `scs:ready`  | 없음                            | `embed.js`: `event.origin`이 서버 출처 · `event.source`가 자기가 끼운 iframe의 창 · 꼴 |
-| iframe → 바깥 | `scs:resize` | `{ state: "closed" \| "open" }` | 같음                                                                                   |
-| iframe → 바깥 | `scs:unread` | `{ count }`(0 – 99)             | 같음                                                                                   |
+| 방향          | 종류(`type`) | 칸                                                                                              | 받는 쪽 확인                                                                           |
+| ------------- | ------------ | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| 바깥 → iframe | `scs:open`   | 없음                                                                                            | `event.origin`이 허용 목록 · `event.source === window.parent` · 꼴 `{ v: 1, type }`    |
+| 바깥 → iframe | `scs:close`  | 없음                                                                                            | 같음                                                                                   |
+| iframe → 바깥 | `scs:ready`  | 없음                                                                                            | `embed.js`: `event.origin`이 서버 출처 · `event.source`가 자기가 끼운 iframe의 창 · 꼴 |
+| iframe → 바깥 | `scs:resize` | `{ state: "closed" \| "open", width, height }`(정수 CSS 픽셀 1 – 4000 — 위젯이 자기 칸을 잰 값) | 같음                                                                                   |
+| iframe → 바깥 | `scs:unread` | `{ count }`(0 – 99)                                                                             | 같음                                                                                   |
 
 - 보낼 때 받는 쪽 출처를 정확히 적습니다 — iframe은 확인한 바깥 출처, `embed.js`는 서버 출처. `*`를 쓰지 않습니다(T-36)
 - iframe이 바깥 출처를 아는 법: 주소 조각 `#o=<출처>`가 허용 목록에 있고, `location.ancestorOrigins`가 있는 브라우저면 그 첫 값과도 같을 때만 그 출처를 「확인한 바깥 출처」로 둡니다. 맞지 않으면 `scs:ready`를 보내지 않습니다(→ 단추 숨김). 조각은 꾸밀 수 있으나 `frame-ancestors`가 목록 밖 페이지를 막으므로, 목록 안 다른 쇼핑몰 출처를 적어도 메시지가 그 페이지에 닿지 않을 뿐입니다(README N29)
@@ -228,19 +228,19 @@
 
 `POST /api/w/<공개 식별자>/conversations` — 새 대화(토큰 없이 되는 유일한 쓰기 · T-43)
 
-| 칸   | 값                                                                                                                                                                                                                                                                                                                   |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 본문 | `{ "body", "clientId" }` — 첫 글                                                                                                                                                                                                                                                                                     |
-| 처리 | 방문자 · 토큰 · 대화 · 메시지 · 이벤트(`conversation.created` · `message.created`)를 한 트랜잭션. 방문자: 그 고객사의 유효한 `Authorization: Bearer` 토큰이 함께 오면 그 토큰의 방문자, 없거나 무효면 새 방문자(README N28). 토큰은 대화마다 새로 · 암호용 난수 32바이트 · DB에는 해시만(T-51) · 되찾기 값도 늘 새로 |
-| 성공 | 201 `{ "conversationId", "token", "message" }` + 되찾기 쿠키 `Set-Cookie: __Host-scs_rv=<되찾기 값>; HttpOnly; Secure; SameSite=None; Partitioned; Path=/; Max-Age=604800`                                                                                                                                           |
-| 거절 | 없는 공개 식별자 404 · 빈도 429 · 고객사 대화 수 상한 429 `tenant_full`                                                                                                                                                                                                                                              |
+| 칸   | 값                                                                                                                                                                                                                                                                                                                                                                             |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 본문 | `{ "body", "clientId" }` — 첫 글                                                                                                                                                                                                                                                                                                                                               |
+| 처리 | 방문자 · 토큰 · 대화 · 메시지 · 이벤트(`conversation.created` · `message.created`)를 한 트랜잭션. 방문자: 그 고객사의 유효한 `Authorization: Bearer` 토큰이 함께 오면 그 토큰의 방문자, 없거나 서버가 모르는 토큰이면 새 방문자, 다른 고객사의 유효한 토큰이면 404(T-41 · README N28). 토큰은 대화마다 새로 · 암호용 난수 32바이트 · DB에는 해시만(T-51) · 되찾기 값도 늘 새로 |
+| 성공 | 201 `{ "conversationId", "token", "message" }` + 되찾기 쿠키 `Set-Cookie: __Host-scs_rv=<되찾기 값>; HttpOnly; Secure; SameSite=None; Partitioned; Path=/; Max-Age=604800`                                                                                                                                                                                                     |
+| 거절 | 없는 공개 식별자 404 · 빈도 429 · 고객사 대화 수 상한 429 `tenant_full`                                                                                                                                                                                                                                                                                                        |
 
 - **토큰이 실리는 곳은 이 응답과 되찾기 응답의 본문뿐**입니다. 다른 응답 · 주소 · 로그 · SSE 이벤트 · 바깥 페이지로 가는 메시지에는 넣지 않습니다(T-50)
 - 위젯은 토큰을 `localStorage`(쇼핑몰 사이트별로 분할됨)에 둡니다. 저장소를 쓸 수 없으면 메모리에만 두고 [SC-8.2](screens.md#sc-8--sc-81--sc-82--sc-83-위젯) 「저장소 막힘」을 보입니다(T-52)
 
 `POST /api/w/conversations/<id>/messages` — `Authorization: Bearer <토큰>` · 본문 `{ "body", "clientId" }`
 
-- 성공: 201 `{ "message" }`(같은 `clientId`면 200 처음 것) · `message` = `{ id, author: "customer", body, createdAt }`(방문자에게는 `agentName` · `viaSuggestion` 칸 없음 — 메시지 칸은 스트림 `message.created` · 스냅샷과 같음) · 손님 글은 `unread`를 하나 올림
+- 성공: 201 `{ "message" }`(같은 `clientId`면 200 처음 것) · `message` = `{ id, author, agentName, body, createdAt }`(인박스 메시지 칸에서 `viaSuggestion`만 뺌 — 스트림 `message.created` · 스냅샷의 메시지와 같은 칸 · 손님 글은 `author: "customer"` · `agentName: null`) · 손님 글은 `unread`를 하나 올림
 - 토큰 없음 401 `unauthenticated`(E30)
 
 - 토큰이 이 대화의 것이 아니면 404(남의 대화가 있는지 알리지 않음 — T-42) · 서버가 모르는 토큰이면 401 `token_unknown`(서버가 다시 뜸 · 되찾기로 바뀜 — T-49 · T-54)

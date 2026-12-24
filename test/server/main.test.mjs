@@ -75,6 +75,8 @@ describe("서버 프로세스 — 뜰 때 순서", () => {
         NODE_ENV: "production",
         SCS_FAULT_FILL: "fail",
         APP_ORIGIN: "http://127.0.0.1:4323",
+        SHOP_ORIGINS_A: "http://shop-a.localhost:4311",
+        SHOP_ORIGINS_B: "http://shop-b.localhost:4312",
       },
     })
     try {
@@ -96,6 +98,35 @@ describe("서버 프로세스 — 뜰 때 순서", () => {
       assert.equal(s.events().includes("boot.api_open"), false)
     } finally {
       await s.stop()
+    }
+  })
+
+  it("T-06 운영(NODE_ENV=production)에서 쇼핑몰 허용 출처(SHOP_ORIGINS_A · B)가 없거나 틀리면 열지 않고 종료 코드 1", async () => {
+    for (const shops of [
+      {},
+      { SHOP_ORIGINS_A: "http://shop-a.localhost:4311" },
+      {
+        SHOP_ORIGINS_A: "http://shop-a.localhost:4311/path",
+        SHOP_ORIGINS_B: "http://shop-b.localhost:4312",
+      },
+    ]) {
+      const s = await startServer({
+        port: 4328,
+        env: {
+          NODE_ENV: "production",
+          APP_ORIGIN: "http://127.0.0.1:4328",
+          SHOP_ORIGINS_A: "",
+          SHOP_ORIGINS_B: "",
+          ...shops,
+        },
+      })
+      try {
+        assert.equal(await s.waitExit(), 1, JSON.stringify(shops))
+        assert.ok(s.events().includes("boot.failed"))
+        assert.equal(s.events().includes("boot.listen"), false)
+      } finally {
+        await s.stop()
+      }
     }
   })
 })

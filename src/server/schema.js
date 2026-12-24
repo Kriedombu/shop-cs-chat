@@ -1,6 +1,6 @@
 // 뜰 때 만드는 스키마. 표는 그 기능을 만드는 순서에서 더한다(docs/spec/data-model.md가 기준 — 더할 때 그 문서와 같은지 본다)
 // boot: 이 파일을 채운 세대 하나만 — 「채우기 두 번」을 DB에서도 막는다(id = 1 하나뿐)
-// B3: 상담원 · 세션 · 대화 · 메시지 · 이벤트 기록. 방문자 · 라벨 · 주문 등의 칸 · 표는 그 순서가 더한다
+// B3: 상담원 · 세션 · 대화 · 메시지 · 이벤트 기록. B4: 공개 식별자 · 허용 출처 · 방문자 · 방문자 토큰. 라벨 · 주문 등의 칸 · 표는 그 순서가 더한다
 
 export const SCHEMA = `
 CREATE TABLE boot (
@@ -10,7 +10,19 @@ CREATE TABLE boot (
 );
 CREATE TABLE tenant (
   id TEXT PRIMARY KEY,
-  name TEXT NOT NULL
+  name TEXT NOT NULL,
+  widget_id TEXT NOT NULL UNIQUE
+);
+CREATE TABLE tenant_origin (
+  tenant_id TEXT NOT NULL REFERENCES tenant(id),
+  origin TEXT NOT NULL,
+  PRIMARY KEY (tenant_id, origin)
+);
+CREATE TABLE visitor (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenant(id),
+  recover_hash TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL
 );
 CREATE TABLE agent (
   id TEXT PRIMARY KEY,
@@ -31,7 +43,7 @@ CREATE TABLE conversation (
   channel TEXT NOT NULL CHECK (channel IN ('web', 'store', 'email')),
   status TEXT NOT NULL CHECK (status IN ('waiting', 'in_progress', 'done')),
   customer_label TEXT NOT NULL,
-  visitor_id TEXT,
+  visitor_id TEXT REFERENCES visitor(id),
   external_id TEXT,
   subject TEXT,
   unread INTEGER NOT NULL DEFAULT 0 CHECK (unread >= 0),
@@ -53,6 +65,16 @@ CREATE TABLE message (
   created_at TEXT NOT NULL,
   CHECK ((author = 'agent') = (agent_id IS NOT NULL))
 );
+CREATE TABLE visitor_token (
+  token_hash TEXT PRIMARY KEY,
+  visitor_id TEXT NOT NULL REFERENCES visitor(id),
+  conversation_id TEXT NOT NULL REFERENCES conversation(id),
+  tenant_id TEXT NOT NULL REFERENCES tenant(id),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  revoked_at TEXT
+);
+CREATE INDEX visitor_conversation ON conversation (visitor_id, last_message_at);
 CREATE UNIQUE INDEX message_client ON message (conversation_id, client_id);
 CREATE INDEX message_order ON message (conversation_id, created_at, id);
 CREATE TABLE event (

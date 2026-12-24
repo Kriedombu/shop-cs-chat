@@ -21,10 +21,11 @@ after(async () => {
 let n = 0
 
 /**
- * @param {{ seed?: (db: import("node:sqlite").DatabaseSync) => Promise<void>, now?: () => number }} [o]
+ * 로그는 버린다 — log를 주면 그쪽으로(토큰이 로그에 없는지 보는 시험 — T-50)
+ * @param {{ seed?: (db: import("node:sqlite").DatabaseSync) => Promise<void>, now?: () => number, log?: { info: (...a: any[]) => void, error: (...a: any[]) => void } }} [o]
  */
 export async function startApp(o = {}) {
-  const log = { info: () => {}, error: () => {} }
+  const log = o.log ?? { info: () => {}, error: () => {} }
   const boot = createBoot({
     dbPath: join(TMP, `db-${++n}.sqlite`),
     log,

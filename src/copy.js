@@ -98,6 +98,39 @@ export const COPY = {
     notReady: "서버를 준비하고 있습니다. 잠시 뒤 다시 시도해 주십시오.",
     notFound: "찾는 주소가 없습니다.",
   },
+  /** 채팅 위젯(SC-8 여는 단추 · SC-8.1 대화 창 · SC-8.2 상태 — 순서 B4 · 시안 C) */
+  widget: {
+    /** 위젯 손님의 목록 표시 이름(인박스 쪽) @param {number} n */
+    visitorLabel: (n) => `방문자 #${n}`,
+    /** 쇼핑몰 페이지에 끼우는 iframe의 접근 이름(embed.js — 서버가 채움) */
+    frameTitle: "상담 위젯",
+    open: "상담 창 열기",
+    close: "상담 창 닫기",
+    me: "나",
+    agent: "상담원",
+    auto: "자동 답변",
+    messages: "대화",
+    greeting: "무엇을 도와드릴까요?",
+    greetingHint: "첫 글을 보내면 상담이 시작되고 상담원이 이 창에서 답합니다.",
+    input: "메시지",
+    placeholder: "메시지를 입력해 주십시오",
+    send: "보내기",
+    sending: "보내는 중",
+    sendFailed: "보내지 못했습니다 · ",
+    rateLimited: "잠시 뒤 다시 보내 주십시오 · ",
+    resend: "다시 보내기",
+    connecting: "연결하는 중입니다.",
+    connectingHint: "연결되기 전에도 글을 쓸 수 있습니다.",
+    storageBlocked:
+      "이 브라우저에서는 새로고침하면 이 대화로 돌아오지 못합니다.",
+    storageBlockedHint: "글은 그대로 보낼 수 있습니다.",
+    notReady: "서버를 준비하고 있습니다.",
+    notReadyHint: "잠시 뒤 저절로 다시 연결합니다.",
+    lost: "대화가 복구되지 않았습니다.",
+    lostHint:
+      "앞의 대화를 찾지 못했습니다. 쓰던 글은 입력 칸에 그대로 있고, 새 대화로 보내면 상담원이 이어서 봅니다.",
+    newConversation: "새 대화로 보내기",
+  },
   /** API 오류 본문의 message — 오류 유형마다 하나(docs/spec/exceptions.md · api.md 「공통 규칙」) */
   errors: {
     unauthenticated: "세션이 끝났습니다. 다시 로그인해 주십시오.",
@@ -106,6 +139,8 @@ export const COPY = {
     rate_limited: "요청이 많습니다. 잠시 뒤 다시 시도해 주십시오.",
     invalid: "입력한 값을 확인해 주십시오.",
     not_found: "찾을 수 없습니다.",
+    token_unknown: "대화를 이어 갈 수 없습니다. 다시 연결합니다.",
+    tenant_full: "지금은 새 상담을 열 수 없습니다.",
     internal: "처리하지 못했습니다. 잠시 뒤 다시 시도해 주십시오.",
   },
 }

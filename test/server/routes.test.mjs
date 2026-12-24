@@ -1,13 +1,20 @@
 // 라우트 목록 시험 — 앱에 붙은 라우트를 Express 라우터에서 모두 뽑아 문지기를 지나는지 본다(데모 A D-011 D10 꼴 · plan B3 판정 A9)
-//   뒤 순서가 더하는 라우트도 저절로 들어간다 — 목록을 손으로 적지 않는다. 세션 없이 되는 라우트만 아래 PUBLIC에 적는다
-//   POST(상태 변경): 다른 출처 403 · Origin 없음 403 · 폼 본문 415 · 세션 없음 401(PUBLIC 뺌)
-//   /api의 GET: 세션 없음 401(PUBLIC 뺌)
+//   뒤 순서가 더하는 라우트도 저절로 들어간다 — 목록을 손으로 적지 않는다. 세션 · 토큰 없이 되는 라우트만 아래 PUBLIC에 적는다
+//   POST(상태 변경): 다른 출처 403 · Origin 없음 403 · 폼 본문 415 · 세션 · 방문자 토큰 없음 401(PUBLIC 뺌)
+//   /api의 GET: 세션 · 방문자 토큰 없음 401(PUBLIC 뺌)
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import { startApp } from "../helpers/app.mjs"
 
-/** 세션 없이 되는 라우트 — 늘리면 까닭을 api.md에 */
-const PUBLIC = ["POST /api/session"]
+/**
+ * 세션 · 토큰 없이 되는 라우트 — 늘리면 까닭을 api.md에
+ *   로그인 · 위젯 새 대화(토큰을 받는 곳 — 「토큰 없이 되는 유일한 쓰기」) · 되찾기(쿠키 + 전용 머리글 — 결정 D-004)
+ */
+const PUBLIC = [
+  "POST /api/session",
+  "POST /api/w/:widgetId/conversations",
+  "POST /api/w/:widgetId/recover",
+]
 
 /**
  * 라우터를 따라 내려가며 (메서드, 전체 경로)를 모은다 — 걸친 경로는 layer.rawPath(Express 5 · router 2)
@@ -30,6 +37,12 @@ function routesOf(router, prefix = "") {
   })
 }
 
+/**
+ * 라우트가 Origin 단계에서 더 보는 전용 머리글(되찾기 — api.md 「되찾기」) — 폼 · 인증 확인은 이 머리글을 실어 그다음 단계를 본다
+ * @type {Record<string, Record<string, string>>}
+ */
+const EXTRA = { "POST /api/w/:widgetId/recover": { "x-scs-recover": "1" } }
+
 /** 경로 인자를 아무 값으로 @param {string} path */
 const fill = (path) => path.replace(/:\w+/g, "c_xxxxxxxxxx")
 
@@ -49,7 +62,7 @@ describe("라우트 목록 — 문지기", async () => {
     assert.ok(all.includes("POST /api/inbox/conversations/:id/status"))
   })
 
-  it("T-17 T-18 T-19 T-13 모든 POST: 다른 출처 403 · Origin 없음 403 · 폼 415 · 세션 없음 401", async () => {
+  it("T-17 T-18 T-19 T-13 T-40 모든 POST: 다른 출처 403 · Origin 없음 403 · 폼 415 · 세션 · 토큰 없음 401", async () => {
     for (const r of posts) {
       const path = fill(r.path)
       const name = `${r.method} ${r.path}`
@@ -60,6 +73,7 @@ describe("라우트 목록 — 문지기", async () => {
       const form = await app.post(path, null, {
         type: "application/x-www-form-urlencoded",
         raw: "a=1",
+        headers: EXTRA[name],
       })
       assert.equal(form.status, 415, `${name} 폼 본문`)
       if (!PUBLIC.includes(name)) {
@@ -69,7 +83,7 @@ describe("라우트 목록 — 문지기", async () => {
     }
   })
 
-  it("T-13 /api의 모든 GET: 세션 없음 401", async () => {
+  it("T-13 T-40 /api의 모든 GET: 세션 · 토큰 없음 401", async () => {
     assert.ok(gets.length >= 3, JSON.stringify(gets))
     for (const r of gets) {
       const name = `${r.method} ${r.path}`

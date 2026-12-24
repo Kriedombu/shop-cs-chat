@@ -2,9 +2,12 @@
 //   PORT(기본 4310 — 결정 D-010) · HOST(기본 0.0.0.0) · SCS_DB_PATH(기본 data/shop-cs-chat.sqlite)
 //   APP_ORIGIN(서버 출처 — 상태를 바꾸는 요청의 Origin이 같아야 함. 로컬 기본 http://localhost:<PORT> · 운영은 없으면 뜨지 않음)
 //   TRUST_PROXY(앞에 선 프록시 수 — 빈도 한도의 주소를 X-Forwarded-For에서. 기본 0)
+//   SHOP_ORIGINS_A · SHOP_ORIGINS_B(위젯을 끼울 수 있는 쇼핑몰 출처 — 띄어 쓴 목록 · 로컬 기본은 origins.js · 운영은 없으면 뜨지 않음)
 import { createApp } from "./app.js"
 import { createBoot, faultFromEnv } from "./boot.js"
 import { createLog } from "./log.js"
+import { shopOriginsFromEnv } from "./origins.js"
+import { seed } from "./seed.js"
 
 export const DEFAULT_PORT = 4310
 
@@ -12,9 +15,21 @@ const log = createLog()
 const port = Number(process.env.PORT ?? DEFAULT_PORT)
 const host = process.env.HOST ?? "0.0.0.0"
 
+/** @type {Record<"a" | "b", string[]>} */
+let origins
+try {
+  origins = shopOriginsFromEnv(process.env)
+} catch (e) {
+  log.error("boot.failed", "쇼핑몰 출처 값이 틀림 — 뜨지 않고 끝냄", {
+    error: e instanceof Error ? e.message : String(e),
+  })
+  process.exit(1)
+}
+
 const boot = createBoot({
   dbPath: process.env.SCS_DB_PATH ?? "data/shop-cs-chat.sqlite",
   log,
+  seed: (db) => seed(db, { origins }),
   beforeCommit: faultFromEnv(process.env),
 })
 const appOrigin =
