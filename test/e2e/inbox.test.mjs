@@ -565,6 +565,9 @@ describe("Chrome — 상담 인박스 화면", () => {
         `/inbox/c/${c.id}`,
       )
       await shown(page, 'button[data-account="agent-a"]')
+      // 처음 온 때(쿠키 없음)는 「세션이 끝났습니다」 띠 없음
+      assert.equal(new URL(page.url()).searchParams.get("ended"), null)
+      assert.equal(await page.$(".a-slot .s-banner"), null, "처음 온 때 띠")
       await page.click('button[data-account="agent-a"]')
       await until(() => new URL(page.url()).pathname === `/inbox/c/${c.id}`, {
         what: "돌아옴",
@@ -586,6 +589,12 @@ describe("Chrome — 상담 인박스 화면", () => {
         new URL(page.url()).searchParams.get("next"),
         back.pathname + back.search,
         "돌아올 주소 = 보던 대화 + 거르기",
+      )
+      // 쓰는 도중 끝남 → 경고 띠(시안 C 권한 없음)
+      await shown(page, ".a-slot .s-banner")
+      assert.equal(
+        await page.$eval(".a-slot .s-banner", (e) => e.textContent),
+        T.loginEnded,
       )
       await login(page)
 

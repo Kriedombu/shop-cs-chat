@@ -865,7 +865,13 @@ describe("서버가 다시 뜸(T-70 · T-77 — 서버를 바꾸므로 마지막
         new URL(page.url()).searchParams.get("next"),
         `/inbox/c/${v.conversationId}`,
       )
+      // 다시 뜬 서버가 세션을 모름 → 「세션이 끝났습니다」 띠(SC-1)
+      assert.equal(new URL(page.url()).searchParams.get("ended"), "1")
       await shown(page, 'button[data-account="agent-a"]')
+      assert.equal(
+        await page.$eval(".a-slot .s-banner", (e) => e.textContent),
+        T.loginEnded,
+      )
       await page.click('button[data-account="agent-a"]')
       await shown(page, ".a-slot .s-banner[data-lost]")
       const lost = await page.$eval(

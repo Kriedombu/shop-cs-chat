@@ -6,7 +6,7 @@ import { safeNext as serverNext } from "../../src/server/pages.js"
 import { startApp } from "../helpers/app.mjs"
 
 describe("화면 라우트", () => {
-  it("T-20 세션 없이 /inbox · /inbox/c/<ID>를 열면 /login?next=<그 주소>로 · 세션이 있으면 껍데기", async () => {
+  it("T-20 세션 없이 /inbox · /inbox/c/<ID>를 열면 /login?next=<그 주소>로(서버가 모르는 세션 쿠키면 &ended=1) · 세션이 있으면 껍데기", async () => {
     const app = await startApp()
     for (const path of [
       "/inbox",
@@ -21,6 +21,15 @@ describe("화면 라우트", () => {
       )
       assert.equal(r.headers.get("cache-control"), "no-store")
     }
+    // 세션 쿠키는 있는데 서버가 모름(만료 · 서버가 다시 뜸) → 「세션이 끝났습니다」 띠 표시(&ended=1)
+    assert.equal(
+      (
+        await app.get("/inbox/c/c_abc123", {
+          cookie: "__Host-sid=unknown-token",
+        })
+      ).headers.get("location"),
+      `/login?next=${encodeURIComponent("/inbox/c/c_abc123")}&ended=1`,
+    )
     // 쿼리로 꾸민 돌아올 주소는 /inbox로
     assert.equal(
       (await app.get("/inbox?x=//evil.test")).headers.get("location"),

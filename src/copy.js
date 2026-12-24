@@ -34,6 +34,8 @@ export const COPY = {
     entering: "들어가는 중",
     loginFailed: "로그인하지 못했습니다. 다시 시도해 주십시오.",
     loginLimited: "잠시 뒤 다시 시도해 주십시오.",
+    /** 세션이 끝나 로그인으로 온 때만(`ended=1` — 처음 온 때는 없음 · 시안 C 권한 없음) */
+    loginEnded: "세션이 끝났습니다. 다시 로그인해 주십시오.",
     loginTitle: "로그인",
     sections: "구역",
     railLabel: "상담원 메뉴",

@@ -1,5 +1,6 @@
 // SC-1 상담원 로그인 — 데모 계정 단추 둘(고객사 A · B) · 데모 표시(순서 B3 · 시안 C)
 // 상태(screens.md 상태 명세): 로딩(누른 단추만 「들어가는 중」 · 두 번 누를 수 없음) · 오류 · 거절(빈도 한도) · 성공(목록으로) · 데모 상태(준비 중 — 단추 비활성)
+//   세션이 끝나 온 때(`ended=1` — 서버가 모르는 쿠키 · 쓰는 도중 401)만 경고 띠 「세션이 끝났습니다」(시안 C 권한 없음 · 처음 온 때는 띠 없음)
 import { COPY } from "../../copy.js"
 import { el, part, setIcons } from "../ui/parts.js"
 import { api, safeNext } from "./lib.js"
@@ -68,6 +69,8 @@ async function main(root) {
   /** @param {string} t @param {"danger" | "warning"} tone */
   const show = (t, tone) =>
     notice.replaceChildren(part({ k: "banner", tone, t }))
+  if (new URLSearchParams(location.search).get("ended") === "1")
+    show(T.loginEnded, "warning")
 
   /** 준비 중 — 단추를 끄고, 준비되면 다시 켬 */
   async function waitReady() {

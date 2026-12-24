@@ -10,10 +10,10 @@ export const safeNext = (path) =>
     ? path
     : "/inbox"
 
-/** 세션이 끝났거나 서버가 다시 떴음 → 로그인으로(지금 주소를 돌아올 곳으로) */
+/** 세션이 끝났거나 서버가 다시 떴음 → 로그인으로(지금 주소를 돌아올 곳으로 · 「세션이 끝났습니다」 띠) */
 export function toLogin() {
   const next = safeNext(location.pathname + location.search)
-  location.assign(`/login?next=${encodeURIComponent(next)}`)
+  location.assign(`/login?next=${encodeURIComponent(next)}&ended=1`)
 }
 
 /**

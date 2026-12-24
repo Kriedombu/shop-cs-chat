@@ -1,12 +1,13 @@
 // 상담 인박스 화면 — HTML 껍데기 · 정적 파일 · 보안 머리글(순서 B3 · 계획 3-D · 설계 결정 S2)
 // 서버는 쪽 껍데기만 주고 쪽 스크립트(src/public/app)가 API로 그린다(빌드 없음 · 결정 D-001).
 // 세션 없이 /inbox*를 열면 /login?next=<경로>로 — 돌아올 주소는 /inbox로 시작할 때만 쓴다(열린 이동 막음 · 쪽 스크립트도 다시 확인)
+//   세션 쿠키는 있는데 서버가 모르면(만료 · 로그아웃한 다른 탭 · 서버가 다시 뜸) `&ended=1` — 로그인 화면이 「세션이 끝났습니다」 띠(SC-1)
 // 위젯(순서 B4): /embed.js(iframe을 끼우는 스크립트 한 줄) · /w/<공개 식별자>(iframe 문서 — 고객사 허용 출처로 frame-ancestors · no-store · T-38 · T-55)
 import express from "express"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { COPY } from "../copy.js"
-import { loadSession } from "./gate.js"
+import { cookieOf, loadSession, SESSION_COOKIE } from "./gate.js"
 import { originsOf, tenantOfWidget } from "./widget.js"
 
 const PUBLIC = fileURLToPath(new URL("../public", import.meta.url))
@@ -94,9 +95,10 @@ export function mountPages(app, { db, now, retryScale = 1 }) {
     const s = loadSession(db(), req.headers.cookie, now())
     res.set("Cache-Control", "no-store")
     if (s) return res.type("html").send(inboxHtml)
+    const ended = cookieOf(req.headers.cookie, SESSION_COOKIE) ? "&ended=1" : ""
     res.redirect(
       302,
-      `/login?next=${encodeURIComponent(safeNext(req.originalUrl))}`,
+      `/login?next=${encodeURIComponent(safeNext(req.originalUrl))}${ended}`,
     )
   })
 
