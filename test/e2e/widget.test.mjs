@@ -129,20 +129,79 @@ async function settled(f) {
   )
 }
 
+/**
+ * 누른 자리 기록 — 안쪽 · 바깥 문서에 pointerdown을 받는 대로 적어 둠(실패하면 오류 글에 실어 클릭이 어디에 떨어졌는지 남김)
+ * @param {import("puppeteer").Page | import("puppeteer").Frame} f
+ */
+const recordHits = (f) =>
+  f.evaluate(() => {
+    const w = /** @type {any} */ (window)
+    w.__hits = []
+    if (w.__hitsOn) return
+    w.__hitsOn = true
+    addEventListener(
+      "pointerdown",
+      (e) => {
+        const t = /** @type {Element} */ (e.target)
+        w.__hits.push(
+          `${e.clientX},${e.clientY} ${t.tagName}.${t.getAttribute("class") ?? ""}`,
+        )
+      },
+      { capture: true },
+    )
+  })
+
+/**
+ * 여는 단추를 눌러 상태를 바꿈(크기가 맞춰진 뒤) — 바뀌지 않으면 누른 자리 · 단추 · iframe 자리를 오류 글에
+ * @param {import("puppeteer").Frame} f @param {"open" | "closed"} want
+ */
+async function pressLauncher(f, want) {
+  const page = f.page()
+  await settled(f)
+  await recordHits(f)
+  await recordHits(page)
+  await f.click(".a-launch")
+  try {
+    await until(() => f.$(`.a-widget[data-state='${want}']`), {
+      what: want === "open" ? "위젯 열림" : "닫힘",
+    })
+  } catch (e) {
+    const inner = await f.evaluate(() => {
+      const r = document.querySelector(".a-launch")?.getBoundingClientRect()
+      const w = document.querySelector(".a-widget")
+      return {
+        hits: /** @type {any} */ (window).__hits,
+        launch: r && [r.x, r.y, r.width, r.height].map(Math.round).join(","),
+        size: `${innerWidth}×${innerHeight}`,
+        state: w?.getAttribute("data-state"),
+        fit: w?.getAttribute("data-fit"),
+      }
+    })
+    const outer = await page.evaluate(() => {
+      const r = document.querySelector("iframe")?.getBoundingClientRect()
+      return {
+        hits: /** @type {any} */ (window).__hits,
+        frame: r && [r.x, r.y, r.width, r.height].map(Math.round).join(","),
+      }
+    })
+    throw new Error(
+      `${/** @type {Error} */ (e).message} — 안 ${JSON.stringify(inner)} · 바깥 ${JSON.stringify(outer)}`,
+      { cause: e },
+    )
+  }
+  await settled(f)
+}
+
 /** 위젯 열기(단추 — 크기가 맞춰진 뒤 누름) @param {import("puppeteer").Frame} f */
 async function openWidget(f) {
   await settled(f)
-  await f.click(".a-launch")
-  await until(() => f.$(".a-widget[data-state='open']"), { what: "위젯 열림" })
-  await settled(f)
+  await pressLauncher(f, "open")
 }
 
 /** 위젯 닫기(단추 — 크기가 맞춰진 뒤 누름) @param {import("puppeteer").Frame} f */
 async function closeWidget(f) {
   await settled(f)
-  await f.click(".a-launch")
-  await until(() => f.$(".a-widget[data-state='closed']"), { what: "닫힘" })
-  await settled(f)
+  await pressLauncher(f, "closed")
 }
 
 /** 입력 칸에 쓰고 Enter @param {import("puppeteer").Frame} f @param {string} text */
