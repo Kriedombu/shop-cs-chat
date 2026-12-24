@@ -35,6 +35,7 @@ export default [
     // 브라우저에서 도는 JS — 디자인 견본(src/design) · 찍기 스크립트의 page.evaluate 안 함수
     files: [
       "src/design/**/*.js",
+      "src/public/**/*.js",
       "scripts/wire-shots.mjs",
       "scripts/sian-shots.mjs",
       "scripts/sian-compare.mjs",

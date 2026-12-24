@@ -1,0 +1,38 @@
+/* 와이어프레임 · 시안 견본에서만 쓰는 창 자리 — 여는 영역에 붙이는 anchor positioning(찍기 도구의 Chrome에서만 봄)
+   제품 화면 CSS(src/public/ui)는 baseline 아닌 기능을 쓰지 않으므로 그 규칙들의 자리(inset · position-anchor · position-try)만 여기 둔다(eslint 견본 예외 · 결정 D-034).
+   나머지(position · 폭 · 바깥 여백)는 frame.css 「위에 뜨는 창 — 여는 영역에 붙임」 제자리. 자리 선언끼리는 차례 그대로 모아, 겹침 결과가 옮기기 전과 같다(그림 바이트 대조) */
+
+.w-ov[data-from] .w-win {
+  position-anchor: --w-from;
+  inset-block-start: anchor(end);
+  inset-inline: 0;
+}
+
+.w-ov[data-from][data-kind="sheet"] .w-win {
+  inset-block-start: auto;
+  inset-block-end: anchor(start);
+}
+
+@media (min-width: 768px) {
+  .w-ov[data-from][data-kind="popover"] .w-win {
+    inset-inline-start: auto;
+    inset-inline-end: anchor(end);
+    position-try-fallbacks: flip-inline;
+  }
+
+  .w-ov[data-from][data-kind="popover"]:is(
+      [data-at="rail"],
+      [data-at="rail-end"]
+    )
+    .w-win {
+    inset-inline-start: anchor(end);
+    inset-inline-end: auto;
+    inset-block-start: anchor(start);
+    position-try-fallbacks: none;
+  }
+
+  .w-ov[data-from][data-kind="popover"][data-at="rail-end"] .w-win {
+    inset-block-start: auto;
+    inset-block-end: anchor(end);
+  }
+}

@@ -2,14 +2,21 @@
 // 짝 kriedombu-ui 부품은 레포 밖 기준 앱이 같은 gallery.json · 같은 글로 그린다 — scripts/sian-compare.mjs가 두 쪽을 나란히 찍고 잰다
 // 주소: gallery.html?s=a&theme=light — 역할마다 <section data-role="<id>"> · 폭은 --g-w(px 수 · 1px = space-1 / 4)
 
-import { el, part, setIcons, tableOf, toastWin, winSlot } from "./parts.js"
+import {
+  el,
+  part,
+  setIcons,
+  tableOf,
+  toastWin,
+  winSlot,
+} from "../../public/ui/parts.js"
 
-/** @typedef {import("./parts.js").Part} Part */
+/** @typedef {import("../../public/ui/parts.js").Part} Part */
 /** @typedef {{ id: string, name: string, w: number, kui: string | null, part?: Part, cols?: Part[] }} Role */
 /** @typedef {{ id: string, name: string, w: number, kui: string | null, kind?: string, parts?: Part[], t?: string, d?: string }} Over */
 
 /**
- * 창 보기(?ov=<id>) — 화면 하나만 한 틀(.w-frame)에 그 창을 열린 채로. 창 자리 · 폭 규칙은 시안 화면과 같은 wire.css · sian.css
+ * 창 보기(?ov=<id>) — 화면 하나만 한 틀(.w-frame)에 그 창을 열린 채로. 창 자리 · 폭 규칙은 시안 화면과 같은 frame.css · parts.css
  * @param {Over} o @param {string} [close] 알림 닫기 단추 이름(parts.json copy.close) @returns {HTMLElement}
  */
 function overlayFrame(o, close) {
@@ -33,7 +40,7 @@ function overlayFrame(o, close) {
 async function main() {
   const base = new URL(".", import.meta.url)
   const [gallery, parts, icons] = await Promise.all(
-    ["gallery.json", "parts.json", "icons.json"].map((f) =>
+    ["gallery.json", "parts.json", "../../public/ui/icons.json"].map((f) =>
       fetch(new URL(f, base), { cache: "no-store" }).then((r) => r.json()),
     ),
   )

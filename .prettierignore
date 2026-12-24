@@ -5,5 +5,5 @@ data/
 src/public/theme.css
 src/public/tokens.css
 # pnpm sian:data가 만드는 파일(결정 D-029) — 만든 꼴 그대로 두고 sian:check가 원본과 같은지 봄
-src/design/sian/icons.json
+src/public/ui/icons.json
 src/design/sian/states.json

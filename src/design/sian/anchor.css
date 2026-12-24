@@ -1,0 +1,12 @@
+/* 시안 견본에서만 쓰는 말풍선 자리 — 단추 시작을 맞추고 넘치면 끝을 맞춤(SC-3.2 · anchor positioning)
+   나머지는 parts.css 「여는 단추에 붙는 말풍선(인박스 · 쪽 틀)」 제자리 · 틀 쪽 자리는 ../wire/anchor.css(이 파일보다 먼저 읽음 · 결정 D-034) */
+
+@media (min-width: 768px) {
+  .w-frame:is([data-frame="inbox"], [data-frame="page"])
+    .w-ov[data-from][data-kind="popover"]:not([data-at])
+    .w-win {
+    inset-inline-start: anchor(start);
+    inset-inline-end: auto;
+    position-try-fallbacks: flip-inline;
+  }
+}

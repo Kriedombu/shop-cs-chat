@@ -1,5 +1,5 @@
 /* 시안 부품 · 모양 값 묶음(디자인 게이트 ④ · 결정 D-029) — 값은 kriedombu-ui 토큰 · 테마 역할 색만(결정 D-015)
-   틀 · 열 · 창 자리는 와이어프레임(wire.css — 승인한 뼈대)을 그대로 쓰고, 여기서는 그 안의 부품과 시안 셋의 모양만 정한다
+   틀 · 열 · 창 자리는 와이어프레임(frame.css — 승인한 뼈대)을 그대로 쓰고, 여기서는 그 안의 부품과 시안 셋의 모양만 정한다
    시안 A(G2 꼴): compact · base · 평면 1px 선 · 목록 flush · 양쪽 가름 말풍선
    시안 B(G1 꼴): regular · base · 평면 셸 + 메일꼴 테두리 카드 · 넉넉한 여백
    시안 C(G3 · G7 꼴): compact · base · flush · 말풍선 없는 줄 · 테두리 없는 키-값 패널
@@ -7,7 +7,7 @@
 
 @font-face {
   font-family: "Pretendard";
-  src: url("../_font/PretendardVariable.woff2") format("woff2");
+  src: url("../font/PretendardVariable.woff2") format("woff2");
   font-weight: 45 920;
   font-display: block;
 }
@@ -120,7 +120,7 @@ html[data-mark] [data-mark] {
   outline-offset: var(--kui-space-1);
 }
 
-/* 그 폭에서만 있는 부품(widths — wire.css와 같은 규칙이 부품에도 걸림) */
+/* 그 폭에서만 있는 부품(widths — frame.css와 같은 규칙이 부품에도 걸림) */
 
 /* ───── 가로 줄 ───── */
 .s-row,
@@ -3831,17 +3831,6 @@ strong.s-text {
   .w-col
   > :is(.s-field, .s-fields, .s-radios, .s-toggle, .s-check, .s-seg, .s-group) {
   max-inline-size: var(--kui-form-max);
-}
-
-/* 여는 단추에 붙는 말풍선(인박스 · 쪽 틀) — 단추 시작(왼쪽)을 맞추고 오른쪽으로 넘치면 끝을 맞춤(와이어프레임은 늘 끝 맞춤 — 열 가운데 단추가 연 말풍선이 왼쪽 열을 덮었음 · SC-3.2) · 위젯은 와이어프레임대로 */
-@media (min-width: 768px) {
-  .w-frame:is([data-frame="inbox"], [data-frame="page"])
-    .w-ov[data-from][data-kind="popover"]:not([data-at])
-    .w-win {
-    inset-inline-start: anchor(start);
-    inset-inline-end: auto;
-    position-try-fallbacks: flip-inline;
-  }
 }
 
 /* 열 바로 안의 단추는 글 폭만(차단 · 새 글 n개 …) — 목록 끝 「더 보기」는 목록 폭 그대로 · 360은 와이어프레임대로 전체 폭 */

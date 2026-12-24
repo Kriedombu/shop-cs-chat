@@ -1,6 +1,6 @@
 // 시안 부품 — 와이어프레임 영역 하나를 실제 부품 하나로 그린다(디자인 게이트 ④ · 결정 D-029)
 // 부품 꼴(k)과 실제 같은 글은 parts.json에 있다(견본 자료 — 화면 글 파일 src/copy.js가 아님 · 제품 화면은 B3부터 copy.js로).
-// 여기서는 textContent로만 넣고, 크기 · 색은 sian.css(토큰 · 테마 역할 색)만 쓴다 — 클래스 · data 속성만 단다
+// 여기서는 textContent로만 넣고, 크기 · 색은 parts.css(토큰 · 테마 역할 색)만 쓴다 — 클래스 · data 속성만 단다
 // 아이콘은 kriedombu-ui와 같은 lucide(ISC) 모양을 icons.json으로 뽑아 쓴다(pnpm sian:data)
 
 /**
@@ -38,7 +38,7 @@ const KUI_SLOTS = /** @type {Record<string, string>} */ ({
   "s-banner": "alert",
 })
 
-// 하이픈으로 이은 번호 · 날짜(주문 번호 · 「11-03」 · 가린 전화 번호) — 좁은 칸에서 하이픈 뒤로 꺾이지 않게 s-nw로 감싼다(sian.css)
+// 하이픈으로 이은 번호 · 날짜(주문 번호 · 「11-03」 · 가린 전화 번호) — 좁은 칸에서 하이픈 뒤로 꺾이지 않게 s-nw로 감싼다(parts.css)
 const NOWRAP = /[0-9A-Za-z*]+(?:-[0-9A-Za-z*]+)+/g
 
 /**
@@ -125,7 +125,7 @@ export function glyph(kind, narrow = false) {
 }
 
 /**
- * kui 도넛 — 어조 없는 조각은 강조색 100%에서 40%까지 고르게(바탕 쪽으로). 색은 sian.css 사다리 --s-a40 – --s-a100(5 간격)에서 — 5 배수가 아니면 가까운 칸(조각 4개까지는 딱 맞음)
+ * kui 도넛 — 어조 없는 조각은 강조색 100%에서 40%까지 고르게(바탕 쪽으로). 색은 parts.css 사다리 --s-a40 – --s-a100(5 간격)에서 — 5 배수가 아니면 가까운 칸(조각 4개까지는 딱 맞음)
  * @param {number} k @param {number} n
  */
 function shade(k, n) {
@@ -554,7 +554,7 @@ function list(p) {
   return wrap
 }
 
-/** 메시지 흐름 — 꼴은 시안마다 sian.css가 바꿈(양쪽 말풍선 · 메일꼴 카드 · 말풍선 없는 줄) @param {Part} p */
+/** 메시지 흐름 — 꼴은 시안마다 parts.css가 바꿈(양쪽 말풍선 · 메일꼴 카드 · 말풍선 없는 줄) @param {Part} p */
 function messages(p) {
   const wrap = el("div", "s-msgs")
   wrap.setAttribute("role", "log")

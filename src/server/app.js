@@ -13,6 +13,18 @@ export const RETRY_AFTER_SECONDS = 2
 /** 서버 출처의 로컬 기본값 — 운영은 APP_ORIGIN을 꼭 준다(main.js) */
 export const DEFAULT_APP_ORIGIN = "http://localhost:4310"
 
+/** Pretendard 가변 글꼴 파일(패키지 pretendard) — 견본과 제품 화면이 같은 파일 @returns {import("express").RequestHandler} */
+function fontStatic() {
+  return express.static(
+    fileURLToPath(
+      new URL(
+        "../../node_modules/pretendard/dist/web/variable/woff2",
+        import.meta.url,
+      ),
+    ),
+  )
+}
+
 /**
  * @param {{
  *   boot: import("./boot.js").Boot,
@@ -64,22 +76,17 @@ export function createApp({
     const design = express.static(
       fileURLToPath(new URL("../design", import.meta.url)),
     )
-    app.use(
-      "/design/_theme",
-      express.static(fileURLToPath(new URL("../public", import.meta.url))),
+    const pub = express.static(
+      fileURLToPath(new URL("../public", import.meta.url)),
     )
-    // 글꼴 — 데모 A와 같은 Pretendard 가변 글꼴(결정 D-029 · 패키지 pretendard)
-    app.use(
-      "/design/_font",
-      express.static(
-        fileURLToPath(
-          new URL(
-            "../../node_modules/pretendard/dist/web/variable/woff2",
-            import.meta.url,
-          ),
-        ),
-      ),
-    )
+    app.use("/design/_theme", pub)
+    // 제품 화면과 같은 부품 코드 · 모양(src/public/ui — 결정 D-034) — 견본이 디스크와 같은 상대 경로(../../public/ui/…)로 부르게
+    app.use("/public", (req, res, next) => {
+      res.set("Cache-Control", "no-store")
+      pub(req, res, next)
+    })
+    // 글꼴 — 데모 A와 같은 Pretendard 가변 글꼴(결정 D-029 · 패키지 pretendard) · parts.css가 ../font/로 부름
+    app.use("/public/font", fontStatic())
     app.use("/design", (req, res, next) => {
       res.set("Cache-Control", "no-store")
       design(req, res, next)

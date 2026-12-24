@@ -12,12 +12,12 @@ import {
   tableOf,
   toastWin,
   winSlot,
-} from "./parts.js"
+} from "../../public/ui/parts.js"
 
 /** @typedef {import("../lib/layout.js").Region} Region @typedef {import("../lib/layout.js").Overlay} Overlay
  * @typedef {import("../lib/layout.js").Screen} Screen @typedef {import("../lib/layout.js").Shell} Shell
  * @typedef {import("../lib/layout.js").Data} Data @typedef {import("../lib/layout.js").Layout} Layout
- * @typedef {import("./parts.js").Part} Part
+ * @typedef {import("../../public/ui/parts.js").Part} Part
  * @typedef {{ regions: string[], more?: string, n?: number, cur?: string }} Group
  * @typedef {{ labels: Record<string, string>, sian: Record<string, { name: string, density: string, radius: string }>,
  *   states: string[], copy: Record<string, string>, shop?: Part[], here?: { menus: string[], screens: Record<string, string> }, groups: Group[], parts: Record<string, Part> }} Parts
@@ -253,7 +253,7 @@ function actsTogether(wrap) {
   wrap.append(g)
 }
 
-/** 표(가로 묶음의 열들) — 360에서는 줄마다 쌓은 카드(sian.css) @param {Region[]} cols @param {Ctx} ctx @returns {Element} */
+/** 표(가로 묶음의 열들) — 360에서는 줄마다 쌓은 카드(parts.css) @param {Region[]} cols @param {Ctx} ctx @returns {Element} */
 function table(cols, ctx) {
   const specs = cols.map((c) => {
     const p = /** @type {Part} */ (spec(ctx.ids, c.n))
@@ -656,7 +656,7 @@ function frameOf(s, ctx, errors, notice) {
     else errors.push(`from ${name}`)
   }
   dropTwice(frame)
-  // 위젯 틀 안 메시지는 손님이 보는 쪽(sian.css의 data-v="widget")
+  // 위젯 틀 안 메시지는 손님이 보는 쪽(parts.css의 data-v="widget")
   if (lay.frame === "widget")
     for (const m of frame.querySelectorAll(".s-msgs"))
       if (m instanceof HTMLElement) m.dataset.v = "widget"
@@ -708,9 +708,13 @@ function index(root) {
 async function main() {
   const base = new URL(".", import.meta.url)
   const [data, parts, states, icons] = await Promise.all(
-    ["../wire/screens.json", "parts.json", "states.json", "icons.json"].map(
-      (f) =>
-        fetch(new URL(f, base), { cache: "no-store" }).then((r) => r.json()),
+    [
+      "../wire/screens.json",
+      "parts.json",
+      "states.json",
+      "../../public/ui/icons.json",
+    ].map((f) =>
+      fetch(new URL(f, base), { cache: "no-store" }).then((r) => r.json()),
     ),
   )
   D = { data, parts, states }

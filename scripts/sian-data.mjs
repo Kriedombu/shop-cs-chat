@@ -5,11 +5,13 @@
 //   ③ 모르는 꼴 · 묶음 줄 이름 · 없는 아이콘 0 ④ 시안 셋 · 상태 이름이 명세와 같음
 import { readFile, writeFile } from "node:fs/promises"
 import { createRequire } from "node:module"
-import { dirname, join } from "node:path"
-import { KINDS } from "../src/design/sian/parts.js"
+import { dirname, join, relative } from "node:path"
+import { KINDS } from "../src/public/ui/parts.js"
 
 const ROOT = join(import.meta.dirname, "..")
 const DIR = join(ROOT, "src/design/sian")
+// 아이콘 표는 부품 코드(parts.js)와 함께 앱 공용 자리에 — 시안 견본과 제품 화면이 같은 파일을 씀(결정 D-034)
+const UI = join(ROOT, "src/public/ui")
 const SPEC = join(ROOT, "docs/spec/screens.md")
 const SCREENS = join(ROOT, "src/design/wire/screens.json")
 
@@ -234,14 +236,15 @@ async function main() {
   const problems = out.missing.map((n) => `없는 아이콘 ${n}`)
   if (mode === "build") {
     await writeFile(join(DIR, "states.json"), out.states)
-    await writeFile(join(DIR, "icons.json"), out.icons)
+    await writeFile(join(UI, "icons.json"), out.icons)
   } else if (!withFiles().length) {
     for (const [f, want] of [
-      ["states.json", out.states],
-      ["icons.json", out.icons],
+      [join(DIR, "states.json"), out.states],
+      [join(UI, "icons.json"), out.icons],
     ]) {
-      const have = await readFile(join(DIR, f), "utf8").catch(() => "")
-      if (have !== want) problems.push(`${f}가 원본과 다름 — pnpm sian:data`)
+      const have = await readFile(f, "utf8").catch(() => "")
+      if (have !== want)
+        problems.push(`${relative(ROOT, f)}가 원본과 다름 — pnpm sian:data`)
     }
   }
   const data = JSON.parse(await readFile(SCREENS, "utf8"))

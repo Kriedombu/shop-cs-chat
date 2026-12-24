@@ -291,3 +291,10 @@
 - 시드 대화 · 메시지 자료는 `src/server/seed-data.json` — 손님 말투가 섞인 데모 자료라 화면 글 파일(`src/copy.js` · 합니다체 검사)에 두지 않는다. 시각은 뜰 때 기준 「몇 분 전」이라 언제 띄워도 최근 대화로 보인다. 웹 채팅 시드 대화에는 방문자 ID만 있다(표 제약 `web` ⇔ `visitor_id` — 방문자 표 · 토큰은 B4)
 - 위반 주입(옛 꼴 빨강 → 되돌려 초록): 들고 온 토큰 이어 씀(T-11) · Origin 검사 뺌(T-17 · T-18 · 라우트 목록) · 본문 · 머리글의 고객사 값을 읽음(T-16) · 같은 `clientId` 두 번에 두 메시지(T-22) · 같은 상태 바꾸기에 이벤트(T-23) · 문지기 없는 POST 라우트를 더함(라우트 목록)
 - 서버 로그: API 요청마다 `api.request`(요청 ID · 고객사 ID · 경로만 — 쿼리 문자열 · 쿠키는 남기지 않음) · 처리 중 오류는 `api.internal` + 500 `internal`
+
+## D-034 시안 부품 코드 · CSS를 제품 화면과 같은 파일로 (2026-12-24 · B3 화면 설계 S1 — M5-B3 계획 승인)
+
+- 시안 C(D-030)를 제품 화면이 그대로 쓰도록 부품 코드 · 모양을 `src/public/ui/`로 옮겼다 — `parts.js`(부품 꼴) · `icons.json`(`pnpm sian:data`가 만듦) · `frame.css`(옛 `src/design/wire/wire.css` — 틀 · 열 · 창) · `parts.css`(옛 `src/design/sian/sian.css` — 부품 · 시안 모양). 견본(`src/design/`)과 제품이 한 벌을 써서, 판정받은 시안과 실제 화면이 갈라지지 않는다
+- 견본은 디스크와 같은 상대 경로(`../../public/ui/…`)로 부르고, 서버는 `LAYOUT_PREVIEW=1`일 때만 `/public`(no-store) · `/public/font`(Pretendard)를 연다 — 타입 검사가 같은 경로로 모듈을 찾는다
+- 여는 단추에 붙이는 창 자리(anchor positioning — baseline 아님)는 제품 CSS 린트(`css/use-baseline`)가 막으므로, 그 규칙들의 자리 선언(`inset*` · `position-anchor` · `position-try*`)만 견본 전용 `src/design/wire/anchor.css`(틀 쪽 — 와이어프레임 · 시안) · `src/design/sian/anchor.css`(부품 쪽 — 시안만)로 뺐다. 규칙째 옮기면 겹침 차례가 바뀌어 같은 무게의 선언이 뒤집혔다(시안 말풍선 4장 폭 · 내 상태 창 자리 · 와이어프레임 말풍선 4장) — 자리 선언끼리는 원래 차례로 모으고 나머지(position · 폭 · 바깥 여백)는 제자리에 두었다
+- 확인: 옮기기 전(HEAD 작업 트리)과 뒤의 그림 바이트 대조 — 시안 C 밝음 103화면 × 3폭 309장 같음 · 창이 붙는 10화면은 와이어프레임 30장 · 시안 30장 같음 · 시안 검사 3,090칸 통과. 제품 화면의 상태 펼침 자리(SC-3.6)는 anchor 없이 앱 CSS에서 잡는다
