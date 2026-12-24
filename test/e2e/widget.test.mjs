@@ -88,17 +88,61 @@ async function widgetFrame(page) {
     },
     { what: "위젯 준비" },
   )
-  // 바깥이 scs:ready · scs:resize를 받아 iframe 크기를 걸 때까지
-  await until(() => page.$eval("iframe", (f) => Number(f.width) > 0), {
-    what: "iframe 크기",
-  })
+  await settled(frame)
   return frame
 }
 
-/** 위젯 열기(단추) @param {import("puppeteer").Frame} f */
+/**
+ * 위젯 크기가 맞춰질 때까지 — 바깥 iframe 크기 = 위젯이 원한 크기(바깥 화면 안으로 줄인 값) = 안쪽 창 크기
+ * iframe은 다른 프로세스라 바깥이 크기를 바꾼 뒤 안쪽 레이아웃이 늦게 따라온다 — 그 사이에 누르거나 재면 옛 자리를 봄
+ * (2026-12-24 CI: 연 직후 · 새로고침 직후 누른 클릭이 빗나감 — 크기 걸기를 늦춘 주입으로 재현)
+ * @param {import("puppeteer").Frame} f
+ */
+async function settled(f) {
+  const page = f.page()
+  await until(
+    async () => {
+      const [fw, fh, vw, vh] = await page.$eval("iframe", (fr) => [
+        Number(fr.width),
+        Number(fr.height),
+        document.documentElement.clientWidth,
+        innerHeight,
+      ])
+      const [iw, ih, pw, ph] = await f.evaluate(() => {
+        const st = document
+          .querySelector(".a-widget")
+          ?.getAttribute("data-state")
+        const p = document
+          .querySelector(`.a-probe[data-state='${st}']`)
+          ?.getBoundingClientRect()
+        return [
+          innerWidth,
+          innerHeight,
+          Math.round(p?.width ?? -1),
+          Math.round(p?.height ?? -1),
+        ]
+      })
+      const [ww, wh] = pw > vw ? [vw, vh] : [pw, Math.min(ph, vh)]
+      return fw === ww && fh === wh && iw === fw && ih === fh
+    },
+    { what: "위젯 크기 맞춤" },
+  )
+}
+
+/** 위젯 열기(단추 — 크기가 맞춰진 뒤 누름) @param {import("puppeteer").Frame} f */
 async function openWidget(f) {
+  await settled(f)
   await f.click(".a-launch")
   await until(() => f.$(".a-widget[data-state='open']"), { what: "위젯 열림" })
+  await settled(f)
+}
+
+/** 위젯 닫기(단추 — 크기가 맞춰진 뒤 누름) @param {import("puppeteer").Frame} f */
+async function closeWidget(f) {
+  await settled(f)
+  await f.click(".a-launch")
+  await until(() => f.$(".a-widget[data-state='closed']"), { what: "닫힘" })
+  await settled(f)
 }
 
 /** 입력 칸에 쓰고 Enter @param {import("puppeteer").Frame} f @param {string} text */
@@ -215,12 +259,23 @@ describe("붙기 · 격리 · 메시지(T-30 – T-37)", () => {
     const { conversationId } = await authOf(f)
     await agentReply(conversationId, "내일 도착합니다")
     await seen(f, "내일 도착합니다")
-    await f.click(".a-launch")
-    await until(() => f.$(".a-widget[data-state='closed']"), { what: "닫힘" })
+    await closeWidget(f)
     await until(async () => (await frameSize(page))[0] === w0, {
       what: "닫힌 크기",
     })
-    await openWidget(f)
+    // 열자마자(바깥이 iframe 크기를 바꾸기 전 — 같은 작업 안에서는 끼어들 수 없음) 여는 단추가 숨지 않음
+    // 닫힘 폭을 「바깥 화면이 좁음」으로 잘못 보면 화면 전체 꼴이 되어 단추가 사라졌다 나타남(2026-12-24 CI에서 찾음)
+    const shownAtOpen = await f.evaluate(() => {
+      const b = /** @type {HTMLElement} */ (document.querySelector(".a-launch"))
+      b.click()
+      return [
+        document.querySelector(".a-widget")?.getAttribute("data-state"),
+        getComputedStyle(b).display,
+      ]
+    })
+    assert.equal(shownAtOpen[0], "open")
+    assert.notEqual(shownAtOpen[1], "none", "연 직후 여는 단추")
+    await settled(f)
     await seen(f, "내일 도착합니다")
     assert.deepEqual(errors, [])
   })
@@ -361,8 +416,7 @@ describe("붙기 · 격리 · 메시지(T-30 – T-37)", () => {
         got.push({ origin: e.origin, data: e.data }),
       )
     })
-    await f.click(".a-launch")
-    await until(() => f.$(".a-widget[data-state='closed']"), { what: "닫힘" })
+    await closeWidget(f)
     await page.evaluate((server) => {
       const fr = /** @type {HTMLIFrameElement} */ (
         document.querySelector("iframe")
@@ -376,6 +430,7 @@ describe("붙기 · 격리 · 메시지(T-30 – T-37)", () => {
     await until(() => f.$(".a-widget[data-state='open']"), {
       what: "바깥 메시지로 열림",
     })
+    await settled(f)
     const got = /** @type {any[]} */ (
       await until(
         () =>
@@ -419,16 +474,24 @@ describe("붙기 · 격리 · 메시지(T-30 – T-37)", () => {
       b.click()
       return seen
     })
+    await settled(f)
     assert.ok(targets.length >= 2, JSON.stringify(targets))
     assert.deepEqual([...new Set(targets)], [outerOrigin])
 
     // embed.js 쪽: 서버 출처 · 끼운 iframe의 창 · 표의 꼴이 아니면 크기를 바꾸지 않음
+    // 폭이 거쳐 간 값을 모두 기록(MutationObserver · oldValue — 콜백은 같은 작업 안의 변화를 묶어 알리므로 지금 값만 읽으면 중간 값을 놓침)
+    // 틀린 메시지를 늦게 반영해도 잡히게, 대조(맞는 메시지)가 반영될 때까지 다시 봄
     const size = await frameSize(page)
-    const changed = await page.evaluate((server) => {
+    await page.evaluate((server) => {
       const fr = /** @type {HTMLIFrameElement} */ (
         document.querySelector("iframe")
       )
-      const before = `${fr.width}×${fr.height}`
+      const widths = /** @type {string[]} */ ([])
+      ;/** @type {any} */ (window).__widths = widths
+      new MutationObserver((recs) => {
+        for (const r of recs) widths.push(r.oldValue ?? "")
+        widths.push(fr.width)
+      }).observe(fr, { attributeFilter: ["width"], attributeOldValue: true })
       const big = {
         v: 1,
         type: "scs:resize",
@@ -441,18 +504,30 @@ describe("붙기 · 격리 · 메시지(T-30 – T-37)", () => {
         window.dispatchEvent(
           new MessageEvent("message", { data, origin, source }),
         )
-      fire(big, "http://evil.test", fr.contentWindow)
-      fire(big, server, window)
+      fire({ ...big, width: 31 }, "http://evil.test", fr.contentWindow)
+      fire({ ...big, width: 32 }, server, window)
       fire({ ...big, width: 4001 }, server, fr.contentWindow)
-      fire({ ...big, extra: 1 }, server, fr.contentWindow)
-      fire({ ...big, v: 2 }, server, fr.contentWindow)
+      fire({ ...big, width: 33, extra: 1 }, server, fr.contentWindow)
+      fire({ ...big, width: 34, v: 2 }, server, fr.contentWindow)
       fire({ ...big, width: 1.5 }, server, fr.contentWindow)
-      const after = `${fr.width}×${fr.height}`
       fire(big, server, fr.contentWindow)
-      return { before, after, control: `${fr.width}×${fr.height}` }
     }, SERVER)
-    assert.equal(changed.after, changed.before, "틀린 메시지로 바뀜")
-    assert.equal(changed.control, "30×30", "대조: 맞는 메시지")
+    const widths = await until(
+      () =>
+        page.evaluate(() => {
+          const v = /** @type {string[]} */ (
+            /** @type {any} */ (window).__widths
+          )
+          return v.includes("30") ? v : null
+        }),
+      { what: "대조: 맞는 메시지로 폭 30" },
+    )
+    assert.deepEqual(
+      [...new Set(widths)].sort(),
+      [String(size[0]), "30"].sort(),
+      "틀린 메시지로 바뀜",
+    )
+    assert.equal(await frameSize(page).then((v) => v.join("×")), "30×30")
     assert.ok(size[0] > 30)
   })
 
@@ -709,6 +784,7 @@ describe("상태 · 모양(T-140 – T-145 · SC-8 – SC-10)", () => {
       await until(() => f.$(".a-widget[data-state='open']"), {
         what: "Enter로 열림",
       })
+      await settled(f)
       await until(
         () => f.evaluate(() => document.activeElement?.tagName === "TEXTAREA"),
         {

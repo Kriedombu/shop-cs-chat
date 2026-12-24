@@ -202,7 +202,7 @@
 
 ## 위젯 문서
 
-- `GET /embed.js` — 공용 스크립트(고객사마다 같음) · `Cache-Control: public, max-age=300`. 하는 일: `data-widget` 값으로 iframe 주소 `/w/<공개 식별자>#o=<바깥 페이지 출처>`를 만들어 끼움(sandbox `allow-scripts allow-same-origin allow-forms` — 결정 D-007) · 여닫기 · [위젯 메시지](#위젯-메시지postmessage). iframe을 끼운 뒤 10초 안에 `scs:ready`가 안 오면 여는 단추를 숨김(허용 목록 밖 · 서버 닿지 않음 — E20). 조각(`#`)은 서버로 가지 않음. 여는 단추는 iframe 안에 그리고(바깥 CSS가 닿지 않음 — T-31), iframe 크기는 `scs:resize`의 폭 · 높이를 바깥 화면 크기 안으로 줄여 씀 — 바깥 화면이 위젯 칸보다 좁으면 화면 전체(360 전체 폭 · 위젯은 자기 창 폭이 칸보다 좁으면 테두리 · 여는 단추 없이 화면을 채움), 낮기만 하면 높이만 화면 높이로 줄임(창 안 메시지 흐름이 스크롤). `scs:ready` 전에는 크기 0(README N31 · 결정 D-036)
+- `GET /embed.js` — 공용 스크립트(고객사마다 같음) · `Cache-Control: public, max-age=300`. 하는 일: `data-widget` 값으로 iframe 주소 `/w/<공개 식별자>#o=<바깥 페이지 출처>`를 만들어 끼움(sandbox `allow-scripts allow-same-origin allow-forms` — 결정 D-007) · 여닫기 · [위젯 메시지](#위젯-메시지postmessage). iframe을 끼운 뒤 10초 안에 `scs:ready`가 안 오면 여는 단추를 숨김(허용 목록 밖 · 서버 닿지 않음 — E20). 조각(`#`)은 서버로 가지 않음. 여는 단추는 iframe 안에 그리고(바깥 CSS가 닿지 않음 — T-31), iframe 크기는 `scs:resize`의 폭 · 높이를 바깥 화면 크기 안으로 줄여 씀 — 바깥 화면이 위젯 칸보다 좁으면 화면 전체(360 전체 폭 · 위젯은 iframe 폭이 연 칸보다 좁고 닫힘 칸보다 넓으면 테두리 · 여는 단추 없이 화면을 채움 — 연 직후 바깥이 크기를 바꾸기 전 닫힘 폭에서는 창 꼴 그대로), 낮기만 하면 높이만 화면 높이로 줄임(창 안 메시지 흐름이 스크롤). `scs:ready` 전에는 크기 0(README N31 · 결정 D-036)
 - `GET /w/<공개 식별자>` — iframe 문서(T-38 · T-55)
   - 없는 공개 식별자 404
   - 머리글: `Content-Security-Policy: frame-ancestors <그 고객사의 허용 출처 목록>; …` · `Cache-Control: no-store` · `Referrer-Policy: no-referrer` · `X-Content-Type-Options: nosniff`

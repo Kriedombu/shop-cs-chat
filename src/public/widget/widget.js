@@ -131,8 +131,11 @@ function tellSize() {
 
 /** iframe이 연 창보다 좁으면 화면 전체(바깥이 화면 폭으로 줄였음) */
 function fit() {
-  const want = $["probe-open"].getBoundingClientRect().width
-  $.widget.dataset.fit = innerWidth < Math.round(want) ? "full" : "window"
+  const open = Math.round($["probe-open"].getBoundingClientRect().width)
+  const closed = Math.round($["probe-closed"].getBoundingClientRect().width)
+  // 바깥이 아직 닫힘 폭으로 둔 동안(연 뒤 크기를 받기 전 · 닫은 뒤)은 창 꼴 — 화면 전체로 잘못 보면 단추가 사라졌다 나타남
+  $.widget.dataset.fit =
+    innerWidth < open && innerWidth > closed ? "full" : "window"
 }
 
 // ───── 토큰 ─────
