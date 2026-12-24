@@ -699,9 +699,10 @@ describe("Chrome — 인박스 실시간 반영(순서 B5)", () => {
       const hold = () => {
         net.hook = (r) => (is(r, STREAM) ? (held.push(r), true) : false)
       }
+      // 앱이 닫은 요청(EventSource.close)은 이미 끝나 풀 수 없음 — 그 오류만 넘김
       const release = async () => {
         net.hook = null
-        for (const r of held.splice(0)) await r.continue()
+        for (const r of held.splice(0)) await r.continue().catch(() => {})
       }
       /** @param {string} what */
       const clean = async (what) =>
@@ -734,8 +735,10 @@ describe("Chrome — 인박스 실시간 반영(순서 B5)", () => {
             what: "목록 오류",
           })
           await clean(`거듭 실패(스냅샷 전) ${at}`)
-          net.hook = null
+          // 고장을 거두지 않고 붙잡기로 — 거두면 앱이 스스로 다시 붙어 누를 단추가 바뀜(위생 ⑫)
+          hold()
           await page.click(".w-top > .s-banner .s-btn")
+          await release()
           await phase(page, null)
           await shown(page, "a.s-item")
 
@@ -783,8 +786,9 @@ describe("Chrome — 인박스 실시간 반영(순서 B5)", () => {
           await phase(page, "failing")
           assert.ok((await text(page)).includes(T.failed))
           await clean(`거듭 실패(스냅샷 뒤) ${at}`)
-          net.hook = null
+          hold()
           await page.click(".w-top > .s-banner .s-btn")
+          await release()
           await phase(page, null)
 
           // 새 글 N개(위를 보는 동안 다른 탭의 답장)

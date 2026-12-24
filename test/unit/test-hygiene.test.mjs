@@ -21,6 +21,8 @@
 // ⑪ 한 시험이 앞 쪽을 닫지 않은 채 새 쪽을 열고 누르기 · 키 입력을 하면 그 시험에 `bringToFront`가 있어야 한다
 //    까닭(B6 T-81): 새 쪽이 앞 탭이 되면 앞 쪽은 뒤 탭이라 그리기가 멈추고, Puppeteer click은 그려진 자리를 기다려 멈춘다(Runtime.callFunctionOn 180초 시간 넘김).
 //    누를 쪽을 앞으로 가져온다(업계 사례 — 뒤 탭 클릭 멈춤 · bringToFront). 다른 탭은 읽기만
+// ⑫ 고장 손잡이(요청 가로채기 hook)를 거둔 바로 다음 줄에서 누르지 않는다 — 그 고장이 만든 단추(다시 시도 등)를 누를 때는 고장을 「붙잡기」로 바꿔 두고 누른 뒤 푼다
+//    까닭(B6 끝 H-6 반복 7/10): 고장(500)을 거두자 앱이 스스로 다시 붙어 띠가 「연결하는 중」으로 바뀌었고, 그 사이 Puppeteer가 찾은 「다시 시도」가 바뀌어 Node is detached
 // 뒤 순서에서 더할 것: ⑨를 웹훅 기록(B8)으로 넓힘 · 「시각 · 날짜에 따라 바뀌는 수를 단언하지 않음」(데모 A R-310)
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync, statSync } from "node:fs"
@@ -242,6 +244,24 @@ export function backTabViolations(files) {
   return bad
 }
 
+/** ⑫ 고장을 거둔 바로 다음 줄에서 누름 — `hook = null` 다음 줄이 click이면 위반 @param {F[]} files */
+export function liftThenClickViolations(files) {
+  /** @type {string[]} */
+  const bad = []
+  for (const { file, src } of files) {
+    const lines = src.split("\n")
+    lines.forEach((l, i) => {
+      if (!/\bhook = null\b/.test(l)) return
+      const next = lines.slice(i + 1).find((x) => x.trim()) ?? ""
+      if (/\.click\(/.test(next))
+        bad.push(
+          `${file}:${i + 1}: 고장을 거둔 바로 다음에 누름(붙잡기로 바꾸고 누른 뒤 풂)`,
+        )
+    })
+  }
+  return bad
+}
+
 describe("시험 위생", () => {
   const all = read(["test", "scripts"])
   const tests = read(["test"])
@@ -286,6 +306,10 @@ describe("시험 위생", () => {
     assert.deepEqual(backTabViolations(tests), [])
   })
 
+  it("⑫ 고장을 거둔 바로 다음에 그 고장의 단추를 누르지 않음", () => {
+    assert.deepEqual(liftThenClickViolations(tests), [])
+  })
+
   it("⑩ 시드 줄은 conversationOf로만 고름 · 고르는 순서가 늘 같음", () => {
     assert.deepEqual(seedPickViolations(tests), [])
     // conversationOf는 마지막 메시지 시각 순 — 고객사 안에서 겹치지 않아야 늘 같은 줄
@@ -300,6 +324,23 @@ describe("시험 위생", () => {
   })
 
   it("검사가 위반을 잡음(견본)", () => {
+    assert.deepEqual(
+      liftThenClickViolations([
+        {
+          file: "lift.mjs",
+          src: '      net.hook = null\n      await page.click(".w-top .s-btn")',
+        },
+        {
+          file: "held.mjs",
+          src: '      hold()\n      await page.click(".w-top .s-btn")\n      await release()',
+        },
+        {
+          file: "later.mjs",
+          src: '      net.hook = null\n      await phase(page, null)\n      await page.click("a")',
+        },
+      ]).map((v) => v.split(":")[0]),
+      ["lift.mjs"],
+    )
     assert.deepEqual(
       backTabViolations([
         {

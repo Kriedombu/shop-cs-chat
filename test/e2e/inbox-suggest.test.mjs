@@ -804,8 +804,8 @@ describe("Chrome — 답변 후보 판 상태 화면(T-140 T-141 T-145)", () => 
               ),
             { what: "받기 단추 풀림" },
           )
-          net.hook = null
           await page.click(".a-sug .s-ibtn")
+          net.hook = null
           await gone(page, ".a-sug")
           // 다음 폭은 쓰던 글 없이
           await page.evaluate(() => sessionStorage.clear())

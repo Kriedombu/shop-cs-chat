@@ -624,8 +624,14 @@ describe("Chrome — 상담 인박스 화면", () => {
         what: "목록 오류(스트림 거듭 실패)",
       })
       await shown(page, ".w-top .s-banner[data-phase='failing'] .s-btn")
-      hook = null
+      // 고장을 거두지 않고 붙잡기로 — 거두면 앱이 스스로 다시 붙어 누를 단추가 바뀜(위생 ⑫) · 누른 뒤 풂
+      /** @type {import("puppeteer").HTTPRequest[]} */
+      const streamHeld = []
+      hook = (r) =>
+        is(r, "/api/inbox/stream") ? (streamHeld.push(r), true) : false
       await page.click(".w-top .s-banner[data-phase='failing'] .s-btn")
+      hook = null
+      for (const r of streamHeld.splice(0)) await r.continue().catch(() => {})
       await shown(page, "a.s-item")
 
       // 빈 — 꾸민 스냅샷(대화 0) · 다른 세대 ID라 다시 붙으면 서버가 진짜 스냅샷으로 바꿈
