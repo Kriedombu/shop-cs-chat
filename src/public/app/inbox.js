@@ -1539,6 +1539,9 @@ function suggestPanel(id, ta, changed) {
   )
   opener.dataset.act = "suggest"
   const label = sub(opener, ".s-bt")
+  // 받는 동안 아이콘 자리는 도는 표시 하나(시안 C 로딩 — 부품 busy 꼴 · 아이콘과 함께 두지 않음)
+  const mark = sub(opener, ".s-i")
+  const spin = el("span", "s-spin")
   let seq = 0
   let busy = false
   /** 빈도 한도로 막힌 동안(Retry-After) */
@@ -1549,11 +1552,13 @@ function suggestPanel(id, ta, changed) {
   const setBusy = (/** @type {boolean} */ on) => {
     busy = on
     label.textContent = on ? S.getting : S.get
-    opener.querySelector(".s-spin")?.remove()
     if (on) {
       opener.setAttribute("aria-busy", "true")
-      opener.prepend(el("span", "s-spin"))
-    } else opener.removeAttribute("aria-busy")
+      mark.replaceWith(spin)
+    } else {
+      opener.removeAttribute("aria-busy")
+      spin.replaceWith(mark)
+    }
     sync()
   }
   /** @param {boolean} back 받기 단추로 초점 */

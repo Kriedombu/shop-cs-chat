@@ -204,6 +204,15 @@ async function typeReply(page, t) {
   await page.type(TA, t)
 }
 
+/** 받기 단추의 도는 표시 수 · 아이콘 이름 @param {import("puppeteer").Page} page */
+const marksOf = (page) =>
+  page.$eval(OPENER, (b) => [
+    b.querySelectorAll(".s-spin").length,
+    [...b.querySelectorAll("svg.s-i")].map(
+      (i) => /** @type {SVGElement} */ (i).dataset.i,
+    ),
+  ])
+
 /** 확인 창이 열렸는지 @param {import("puppeteer").Page} page */
 const dialogOpen = (page) =>
   page
@@ -695,6 +704,8 @@ describe("Chrome — 답변 후보 판 상태 화면(T-140 T-141 T-145)", () => 
             ),
             true,
           )
+          // 아이콘 자리는 도는 표시 하나(시안 C 로딩 — 부품 busy 꼴)
+          assert.deepEqual(await marksOf(page), [1, []], `로딩 단추 ${at}`)
           await clean(`로딩 ${at}`)
           // 성공(모의) · 긴 글
           await respondJson(
@@ -706,6 +717,11 @@ describe("Chrome — 답변 후보 판 상태 화면(T-140 T-141 T-145)", () => 
             what: "후보 셋",
           })
           assert.ok((await panelOf(page)).head.includes(S.mock))
+          assert.deepEqual(
+            await marksOf(page),
+            [0, ["sparkles"]],
+            `받은 뒤 단추 ${at}`,
+          )
           await clean(`성공 모의 긴 글 ${at}`)
 
           // 「바꿀까요」 확인 창
