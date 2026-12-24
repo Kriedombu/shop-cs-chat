@@ -6,7 +6,8 @@ export const SCHEMA = `
 CREATE TABLE boot (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   generation TEXT NOT NULL,
-  filled_at TEXT NOT NULL
+  filled_at TEXT NOT NULL,
+  pruned_through INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE tenant (
   id TEXT PRIMARY KEY,

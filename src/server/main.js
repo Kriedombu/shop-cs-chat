@@ -5,9 +5,11 @@
 //   SHOP_ORIGINS_A · SHOP_ORIGINS_B(위젯을 끼울 수 있는 쇼핑몰 출처 — 띄어 쓴 목록 · 로컬 기본은 origins.js · 운영은 없으면 뜨지 않음)
 import { createApp } from "./app.js"
 import { createBoot, faultFromEnv } from "./boot.js"
+import { pruneEvents, setEventInsertFault } from "./events.js"
 import { createLog } from "./log.js"
 import { shopOriginsFromEnv } from "./origins.js"
 import { seed } from "./seed.js"
+import { tuningFromEnv } from "./stream.js"
 
 export const DEFAULT_PORT = 4310
 
@@ -17,12 +19,19 @@ const host = process.env.HOST ?? "0.0.0.0"
 
 /** @type {Record<"a" | "b", string[]>} */
 let origins
+/** @type {ReturnType<typeof tuningFromEnv>} */
+let tuning
 try {
   origins = shopOriginsFromEnv(process.env)
+  tuning = tuningFromEnv(process.env)
 } catch (e) {
-  log.error("boot.failed", "쇼핑몰 출처 값이 틀림 — 뜨지 않고 끝냄", {
-    error: e instanceof Error ? e.message : String(e),
-  })
+  log.error(
+    "boot.failed",
+    "쇼핑몰 출처 · 스트림 조정 값이 틀림 — 뜨지 않고 끝냄",
+    {
+      error: e instanceof Error ? e.message : String(e),
+    },
+  )
   process.exit(1)
 }
 
@@ -47,7 +56,23 @@ const server = createApp({
   appOrigin,
   log,
   trustProxy: Number(process.env.TRUST_PROXY ?? 0),
+  stream: tuning.stream,
 }).listen(port, host)
+setEventInsertFault(tuning.eventInsertFault)
+
+/** 보존 정리 — 간격마다 쓰기 트랜잭션 하나(data-model.md 「보존 정리」) */
+const prune = () => {
+  if (!boot.ready) return
+  pruneEvents(
+    boot.db,
+    new Date(Date.now() - tuning.retentionMs).toISOString(),
+  ).catch((/** @type {unknown} */ e) =>
+    log.error("events.prune_failed", "보존 정리 실패 — 다음 간격에 다시", {
+      error: e instanceof Error ? e.message : String(e),
+    }),
+  )
+}
+setInterval(prune, tuning.pruneEveryMs).unref()
 
 server.once("listening", async () => {
   log.info("boot.listen", "준비 문 열림(/healthz) — 나머지는 준비 중", { port })

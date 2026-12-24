@@ -60,6 +60,9 @@ describe("라우트 목록 — 문지기", async () => {
     const all = routes.map((r) => `${r.method} ${r.path}`)
     for (const p of PUBLIC) assert.ok(all.includes(p), p)
     assert.ok(all.includes("POST /api/inbox/conversations/:id/status"))
+    // 두 스트림도 아래 GET 훑기에 들어감(T-13의 SSE 몫 — plan B3 결정 S5)
+    assert.ok(all.includes("GET /api/inbox/stream"))
+    assert.ok(all.includes("GET /api/w/stream"))
   })
 
   it("T-17 T-18 T-19 T-13 T-40 모든 POST: 다른 출처 403 · Origin 없음 403 · 폼 415 · 세션 · 토큰 없음 401", async () => {

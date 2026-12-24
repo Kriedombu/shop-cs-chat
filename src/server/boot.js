@@ -7,6 +7,7 @@
 // 로그에 세대 만들기 → DB 초기화 → 시드 끝 → API 열림이 이 차례로 남는다
 import { randomBytes } from "node:crypto"
 import { existsSync } from "node:fs"
+import { DatabaseSync } from "node:sqlite"
 import { setTimeout as wait } from "node:timers/promises"
 import { openFresh, transaction } from "./db.js"
 import { SCHEMA } from "./schema.js"
@@ -95,6 +96,16 @@ export function createBoot({ dbPath, log, seed = defaultSeed, beforeCommit }) {
       if (state !== "ready" || !db)
         throw new Error("준비 끝 전에는 DB를 쓰지 않는다")
       return db
+    },
+    /**
+     * 읽기 전용 연결 — 스트림이 (확인 + 저장분) · (스냅샷 + 기준 ID)를 한 읽기 트랜잭션에서 읽을 때마다 새로 열고 닫는다
+     * (WAL 읽기 트랜잭션은 첫 읽기 시점에 고정 · 쓰기 연결의 쓰기 · 정리를 보지 않음 — data-model.md · 결정 D-037)
+     * 읽기마다 새로 여는 까닭: 늦춤 주입이 트랜잭션을 연 채 기다리는 동안 다른 스트림의 읽기가 같은 연결에서 BEGIN을 부르지 않게
+     */
+    openReader() {
+      if (state !== "ready" || !db)
+        throw new Error("준비 끝 전에는 DB를 쓰지 않는다")
+      return new DatabaseSync(dbPath, { readOnly: true })
     },
     /** 채우기 — 두 번 불러도 한 번만 돈다(같은 약속을 돌려줌) */
     fill() {

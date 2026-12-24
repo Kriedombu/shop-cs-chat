@@ -13,7 +13,7 @@ import {
   RECOVER_LIMIT,
   VISITOR_MESSAGE_LIMIT,
 } from "./widget.js"
-import { mountWidgetStream } from "./widget-stream.js"
+import { mountStreams } from "./stream.js"
 
 /** 준비 중 응답의 다시 시도 간격(초) */
 export const RETRY_AFTER_SECONDS = 2
@@ -29,10 +29,12 @@ export const DEFAULT_APP_ORIGIN = "http://localhost:4310"
  *   now?: () => number,
  *   log?: import("./log.js").Log,
  *   trustProxy?: number,
+ *   stream?: import("./stream.js").StreamTuning,
  * }} o
  *   preview — 디자인 견본을 열지(기본: 환경 변수 LAYOUT_PREVIEW가 "1"일 때만)
  *   appOrigin — 상태를 바꾸는 요청의 Origin이 같아야 하는 서버 출처(api.md 「공통 규칙」 1)
  *   now — 시각(시험이 고정할 때만) · log — 요청 · 오류 로그 · trustProxy — 앞에 선 프록시 수(빈도 한도의 주소를 X-Forwarded-For에서)
+ *   stream — 스트림 조정 값 · 시험 손잡이(main.js가 운영이 아닐 때만 환경 변수에서 · 시험은 직접)
  */
 export function createApp({
   boot,
@@ -41,6 +43,7 @@ export function createApp({
   now = Date.now,
   log,
   trustProxy = 0,
+  stream = {},
 }) {
   const app = express()
   app.disable("x-powered-by")
@@ -130,8 +133,15 @@ export function createApp({
     now,
     limiter: createLimiter({ max: MESSAGE_LIMIT, now }),
   })
-  // 위젯(방문자) — 스트림은 /w/:widgetId 꼴 라우트보다 먼저(같은 GET 경로가 아니지만 차례를 분명히)
-  mountWidgetStream(api, { db, now, generation: boot.generation })
+  // 스트림(인박스 · 위젯) — /w/:widgetId 꼴 라우트보다 먼저(같은 GET 경로가 아니지만 차례를 분명히)
+  mountStreams(api, {
+    db,
+    openReader: () => boot.openReader(),
+    now,
+    generation: boot.generation,
+    tuning: stream,
+    ...(log ? { log } : {}),
+  })
   mountWidget(api, {
     appOrigin,
     db,

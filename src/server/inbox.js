@@ -137,6 +137,40 @@ const messagesOf = (db, conversationId) =>
       .all(conversationId)
   ).map(messageOut)
 
+/** 인박스 스냅샷의 대화 상한(README N4 · 고객사 대화 수 상한과 같음) */
+export const SNAPSHOT_MAX = 1000
+
+/**
+ * 인박스 스냅샷 — 그 고객사 대화 전부(요약 + 메시지 · api.md 이벤트 표 `snapshot`). 라벨 · 주문 · 충돌 칸은 그 순서(B7 · B11 · B8)가 더한다
+ * 스트림이 읽기 연결의 한 트랜잭션 안에서 부른다(기준 ID와 같은 시점 — data-model.md 「이벤트 ID 확인」)
+ * @param {DB} db @param {string} tenantId
+ */
+export function agentSnapshot(db, tenantId) {
+  const rows = /** @type {any[]} */ (
+    db
+      .prepare(
+        `${SUMMARY_SQL} WHERE c.tenant_id = ? ORDER BY c.last_message_at DESC, c.id DESC LIMIT ${SNAPSHOT_MAX}`,
+      )
+      .all(tenantId)
+  )
+  /** @type {Map<string, ReturnType<typeof messageOut>[]>} */
+  const by = new Map()
+  for (const m of /** @type {any[]} */ (
+    db
+      .prepare(
+        `SELECT m.conversation_id, m.id, m.author, m.body, m.created_at, a.name AS agent_name
+         FROM message m LEFT JOIN agent a ON a.id = m.agent_id
+         WHERE m.tenant_id = ? ORDER BY m.created_at, m.id`,
+      )
+      .all(tenantId)
+  )) {
+    const list = by.get(m.conversation_id) ?? []
+    list.push(messageOut(m))
+    by.set(m.conversation_id, list)
+  }
+  return rows.map((r) => ({ ...summary(r), messages: by.get(r.id) ?? [] }))
+}
+
 /**
  * 대화 상세 — 열면 안 읽은 수를 0으로(바뀔 때만 이벤트 conversation.read · 한 트랜잭션)
  * @param {DB} db @param {Session} s @param {string} id @param {string} at

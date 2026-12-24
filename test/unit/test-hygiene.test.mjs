@@ -12,7 +12,10 @@
 // ⑧ 위젯 여는 단추는 pressLauncher로만 누르고(f.click(".a-launch") 금지), pressLauncher는 누르기 전에 크기 맞춤(settled)과
 //    입력 경로 확인(마우스를 옮겨 안쪽이 받은 pointermove가 단추 위인지 — __over)을 기다린다
 //    까닭(B4 CI): iframe은 다른 프로세스라 바깥이 크기를 바꾼 뒤 안쪽 레이아웃 · 브라우저의 hit-test 자료가 늦게 따라온다 — 그 사이 누른 클릭이 빗나감
-// 뒤 순서에서 더할 것: 「시험은 자기가 남긴 것만 읽음」(SSE 이벤트 · 웹훅 기록 — B5 · B8) · 「시각 · 날짜에 따라 바뀌는 수를 단언하지 않음」(데모 A R-310)
+// ⑨ 시험은 자기가 남긴 것만 읽는다(SSE 이벤트 — 순서 B5): 받은 이벤트를 종류(type)만으로 거르지 않고 그 시험의 표지(본문 · 대화 ID · 스냅샷)로 거른 뒤 센다 ·
+//    assert에서 받은 이벤트 수(.events.length) · 이벤트 표 줄 수(count(…, "event"))를 그대로 세지 않는다(0 · 앞 값과 견줄 때만 됨 — 「하나도 없음」 · 「바뀌지 않음」은 남의 것이 섞여도 같은 뜻)
+//    까닭: 시드 · 다른 시험 · 같은 화면의 다른 요청이 남긴 이벤트가 섞이면 수가 바뀐다(데모 A 꼴)
+// 뒤 순서에서 더할 것: ⑨를 웹훅 기록(B8)으로 넓힘 · 「시각 · 날짜에 따라 바뀌는 수를 단언하지 않음」(데모 A R-310)
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
@@ -147,6 +150,53 @@ export function launcherClickViolations(files) {
   return bad
 }
 
+/**
+ * ⑨ 여는 괄호 뒤부터 짝이 맞는 닫는 괄호까지
+ * @param {string} src @param {number} open 여는 괄호 자리
+ */
+function callBody(src, open) {
+  let depth = 0
+  for (let i = open; i < src.length; i++) {
+    if (src[i] === "(") depth++
+    else if (src[i] === ")" && --depth === 0) return src.slice(open + 1, i)
+  }
+  return src.slice(open + 1)
+}
+
+/** ⑨ @param {F[]} files */
+export function ownEventViolations(files) {
+  const OWN = /body|conversationId|"snapshot"|mark\b|\.id\b/
+  /** @type {string[]} */
+  const bad = []
+  for (const { file, src } of files) {
+    for (const m of src.matchAll(/\.events\.filter\(/g)) {
+      const body = callBody(
+        src,
+        /** @type {number} */ (m.index) + m[0].length - 1,
+      )
+      if (!OWN.test(body))
+        bad.push(
+          `${file}: 받은 이벤트를 표지 없이 거름 — ${body.trim().slice(0, 60)}`,
+        )
+    }
+    for (const m of src.matchAll(/assert\.\w+\(/g)) {
+      const args = callBody(
+        src,
+        /** @type {number} */ (m.index) + m[0].length - 1,
+      )
+      const counted =
+        /\.events\.length/.test(args) || /count\(.*?["']event["']\)/.test(args)
+      // 0 · 앞 값(변경 0)과 견주는 것만 됨 — 「하나도 없음」 · 「바뀌지 않음」은 남의 것이 섞여도 같은 뜻
+      const zero = /,\s*(0|[\w.()]*before[\w.()]*)\s*(,|$)/.test(args.trim())
+      if (counted && !zero)
+        bad.push(
+          `${file}: 받은 이벤트 · 이벤트 표를 그대로 셈 — ${args.trim().slice(0, 60)}`,
+        )
+    }
+  }
+  return bad
+}
+
 describe("시험 위생", () => {
   const all = read(["test", "scripts"])
   const tests = read(["test"])
@@ -181,7 +231,34 @@ describe("시험 위생", () => {
     assert.deepEqual(launcherClickViolations(tests), [])
   })
 
+  it("⑨ 시험은 자기가 남긴 이벤트만 셈", () => {
+    assert.ok(tests.some((f) => f.src.includes(".events.filter(")))
+    assert.deepEqual(ownEventViolations(tests), [])
+  })
+
   it("검사가 위반을 잡음(견본)", () => {
+    assert.deepEqual(
+      ownEventViolations([
+        {
+          file: "ok.mjs",
+          src: 's.events.filter((e) => e.data.message.body === mark)\nassert.equal(s.events.length, 0)\nassert.equal(count(d, "event"), 0)\ns.events.filter((e) => e.type === "snapshot")',
+        },
+        {
+          file: "type.mjs",
+          src: 's.events.filter((e) => e.type === "message.created").length',
+        },
+        { file: "len.mjs", src: "assert.equal(s.events.length, 3)" },
+        {
+          file: "table.mjs",
+          src: 'assert.equal(count(app.db(), "event"), before + 1)',
+        },
+      ]),
+      [
+        'type.mjs: 받은 이벤트를 표지 없이 거름 — (e) => e.type === "message.created"',
+        "len.mjs: 받은 이벤트 · 이벤트 표를 그대로 셈 — s.events.length, 3",
+        'table.mjs: 받은 이벤트 · 이벤트 표를 그대로 셈 — count(app.db(), "event"), before + 1',
+      ],
+    )
     assert.deepEqual(
       launcherClickViolations([
         {

@@ -2,6 +2,7 @@
 //   토큰 = 암호용 난수 32바이트 · DB에는 SHA-256만 · 로그인마다 새 토큰(들고 온 쿠키를 이어 쓰지 않음 — T-11)
 //   들고 온 쿠키가 살아 있는 세션이면 그 행은 지운다(같은 브라우저가 다른 고객사로 다시 로그인 — REQ-51) · 다른 세션은 그대로(T-12)
 //   서버가 다시 뜨면 DB가 새로 채워져 세션이 모두 사라진다 → 401 → 화면은 로그인으로(T-20 · README)
+import { endSessionStreams } from "./stream.js"
 import { transaction } from "./db.js"
 import {
   SESSION_COOKIE,
@@ -92,6 +93,8 @@ export function mountAuth(api, { appOrigin, db, now, limiter }) {
           s.tokenHash,
         )
       })
+      // 그 세션의 열린 스트림을 모두 닫음(다른 탭 포함 · api.md 「인박스 스트림」)
+      endSessionStreams(s.tokenHash)
       res.set("Set-Cookie", clearedSessionCookie())
       res.status(204).end()
     },

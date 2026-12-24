@@ -1,5 +1,6 @@
 // 위젯 API · 문서 · 스트림(REQ-03 · REQ-06 · REQ-09 – REQ-12 · api.md 「위젯 문서」 – 「되찾기」) — 앱을 이 프로세스에 띄워 실제 HTTP로
 // 브라우저가 하는 확인(frame-ancestors로 막힘 · postMessage · 저장소)은 화면 시험(test/e2e/widget.test.mjs)이 본다
+import { openSse } from "../helpers/sse.mjs"
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import { COPY } from "../../src/copy.js"
@@ -92,48 +93,11 @@ const recover = (app, widget, o = {}) =>
   )
 
 /**
- * 위젯 스트림을 열고 받은 이벤트를 모은다 — close()로 끊음
+ * 위젯 스트림을 열고 받은 이벤트를 모은다 — close()로 끊음(읽기는 test/helpers/sse.mjs 하나)
  * @param {App} app @param {string} token
  */
-async function stream(app, token) {
-  const ac = new AbortController()
-  const res = await fetch(`${app.base}/api/w/stream`, {
-    headers: { authorization: `Bearer ${token}`, accept: "text/event-stream" },
-    signal: ac.signal,
-  })
-  /** @type {{ id: string, type: string, data: any }[]} */
-  const events = []
-  let raw = ""
-  if (res.ok && res.body) {
-    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
-    ;(async () => {
-      let buf = ""
-      try {
-        for (;;) {
-          const { value, done } = await reader.read()
-          if (done) break
-          raw += value
-          buf += value
-          for (let i = buf.indexOf("\n\n"); i >= 0; i = buf.indexOf("\n\n")) {
-            const block = buf.slice(0, i)
-            buf = buf.slice(i + 2)
-            const e = { id: "", type: "", data: /** @type {any} */ (null) }
-            for (const line of block.split("\n")) {
-              if (line.startsWith("id: ")) e.id = line.slice(4)
-              else if (line.startsWith("event: ")) e.type = line.slice(7)
-              else if (line.startsWith("data: "))
-                e.data = JSON.parse(line.slice(6))
-            }
-            if (e.type) events.push(e)
-          }
-        }
-      } catch {
-        // 끊음
-      }
-    })()
-  }
-  return { res, events, raw: () => raw, close: () => ac.abort() }
-}
+const stream = (app, token) =>
+  openSse(`${app.base}/api/w/stream`, { authorization: `Bearer ${token}` })
 
 describe("위젯 문서 · 스크립트", () => {
   it("T-38 T-55 A 문서 뒤 B 문서 → 그 고객사의 frame-ancestors · no-store · no-referrer · nosniff · 허용 출처를 문서에", async () => {
