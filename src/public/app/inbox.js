@@ -92,6 +92,8 @@ const state = {
   /** @type {string | null} */ openId: null,
   /** 거르기에 맞지 않게 되어도 목록에 남기는 줄(마지막으로 연 대화 — 거르기를 바꾸면 풂) @type {string | null} */
   stick: /** @type {string | null} */ (null),
+  /** 말풍선이 열려 미룬 대화 머리(닫히면 그림 · 없으면 undefined) @type {Summary | null | undefined} */
+  headLater: /** @type {Summary | null | undefined} */ (undefined),
   /** 대화 칸에 뼈대를 그려 둔 대화(같으면 답장 칸을 다시 만들지 않음) @type {string | null} */
   drawnId: /** @type {string | null} */ (null),
   /** 대화 칸이 「복구되지 않았습니다」를 보이는지 */
@@ -269,6 +271,8 @@ function popover(anchor, opener, label, build) {
     opener.setAttribute("aria-expanded", "false")
     document.removeEventListener("pointerdown", outside, true)
     if (back) opener.focus()
+    // 닫혔음을 알림 — 열린 동안 미룬 다시 그리기(대화 머리)가 이때 그림
+    anchor.dispatchEvent(new Event("a-closed", { bubbles: true }))
   }
   const outside = (/** @type {Event} */ e) => {
     if (!anchor.contains(/** @type {Node} */ (e.target))) close(false)
@@ -1031,6 +1035,13 @@ function drawConversation(id) {
   msgs.setAttribute("aria-busy", "true")
   const fresh = el("div", "a-slot")
   $.head = head
+  // 초점이 옮겨 가는 도중(focusout으로 닫힘)에 다시 그리면 옮겨 갈 단추가 떨어져 초점이 쪽으로 빠짐 — 옮김이 끝난 뒤 그림
+  head.addEventListener("a-closed", () =>
+    queueMicrotask(() => {
+      if (state.headLater !== undefined) drawHead(state.headLater)
+    }),
+  )
+  state.headLater = undefined
   $.convNotice = notice
   $.msgs = msgs
   $.fresh = fresh
@@ -1149,6 +1160,12 @@ function backButton() {
 function drawHead(c) {
   const sig = c ? JSON.stringify([c.customer, c.channel, c.status]) : ""
   if ($.head.dataset.sig === sig && $.head.childElementCount) return
+  // 상태 말풍선이 열린 동안은 다시 그리지 않고 닫힌 뒤 그림 — 서버 이벤트(보낸 뒤 상태 바뀜 등)가 쓰는 중인 메뉴를 닫고 초점을 옮기지 않게
+  if ($.head.querySelector(".w-ov")) {
+    state.headLater = c
+    return
+  }
+  state.headLater = undefined
   $.head.dataset.sig = sig
   const row1 = el("div", "s-row")
   const h = part({
@@ -1159,6 +1176,10 @@ function drawHead(c) {
   })
   h.setAttribute("tabindex", "-1")
   const hadFocus = $.head.contains(document.activeElement)
+  // 다시 그린 뒤 같은 이름의 단추로 초점을 돌림(없으면 제목)
+  const focusName = hadFocus
+    ? (document.activeElement?.getAttribute("aria-label") ?? null)
+    : null
   row1.append(backButton(), h)
   if (c) row1.append(statusControl(c))
   const meta = el("div", "s-row")
@@ -1168,8 +1189,14 @@ function drawHead(c) {
       statusBadge(c.status),
     )
   $.head.replaceChildren(row1, meta)
-  if (hadFocus && document.activeElement === document.body)
-    /** @type {HTMLElement} */ (h).focus()
+  if (hadFocus && document.activeElement === document.body) {
+    /** @type {HTMLElement | null} */
+    const same = focusName
+      ? $.head.querySelector(`[aria-label="${CSS.escape(focusName)}"]`)
+      : null
+    const to = /** @type {HTMLElement} */ (same ?? h)
+    to.focus()
+  }
 }
 
 /**

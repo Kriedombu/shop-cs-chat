@@ -467,8 +467,48 @@ describe("Chrome — 상담 인박스 화면", () => {
         await page.keyboard.press("Enter")
         await shown(page, ".a-head .w-win [role='menuitem']")
         assert.equal((await focus()).cls, "s-mi")
+        // 열린 동안 상태 이벤트가 옴(보낸 뒤 상태 바뀜이 늦게 온 꼴 — CI) → 메뉴 · 초점 그대로 · 닫은 뒤 새 상태로 다시 그림
+        const id = new URL(page.url()).pathname.split("/").pop() ?? ""
+        const to = await page.evaluate(async (i) => {
+          const now = (
+            await (await fetch(`/api/inbox/conversations/${i}`)).json()
+          ).status
+          const next = now === "waiting" ? "in_progress" : "waiting"
+          await fetch(`/api/inbox/conversations/${i}/status`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ status: next }),
+          })
+          return next
+        }, id)
+        await until(
+          async () =>
+            (
+              await page.$eval(
+                `a.s-item[data-id="${id}"]`,
+                (a) => a.textContent,
+              )
+            )?.includes(
+              T.status[/** @type {"waiting" | "in_progress"} */ (to)],
+            ),
+          { what: "상태 이벤트가 옴" },
+        )
+        assert.ok(await page.$(".a-head .w-win"), "이벤트가 와도 메뉴 그대로")
+        assert.equal((await focus()).cls, "s-mi", "이벤트가 와도 초점 그대로")
         await page.keyboard.press("Escape")
         assert.equal((await focus()).label, T.changeStatus, "Esc 뒤 연 단추로")
+        await until(
+          async () =>
+            (await page.$eval(".a-head", (h) => h.textContent))?.includes(
+              T.status[/** @type {"waiting" | "in_progress"} */ (to)],
+            ),
+          { what: "닫은 뒤 머리가 새 상태" },
+        )
+        assert.equal(
+          (await focus()).label,
+          T.changeStatus,
+          "다시 그린 뒤에도 연 단추로",
+        )
 
         await page.keyboard.press("Enter")
         await shown(page, ".a-head .w-win [role='menuitem']")
