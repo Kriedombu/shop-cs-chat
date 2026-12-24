@@ -6,11 +6,13 @@ import { transaction } from "./db.js"
 import { writeEvent } from "./events.js"
 import { fail, guard, requireSession } from "./gate.js"
 import { newId } from "./ids.js"
+import { cleanLabelName, labelKey } from "../public/ui/label-name.js"
 
-/** 고객사마다 라벨 수 · 대화마다 라벨 수 · 이름 길이(README 정한 값 「라벨」) */
+export { cleanLabelName, labelKey }
+
+/** 고객사마다 라벨 수 · 대화마다 라벨 수(README 정한 값 「라벨」 — 이름 규칙은 ui/label-name.js) */
 export const LABEL_MAX = 30
 export const CONVERSATION_LABEL_MAX = 5
-export const LABEL_NAME_MAX = 20
 /** 라벨 쓰기(만들기 · 대화 라벨) 빈도 한도 — 세션마다 1분 30번(README 정한 값 「빈도 한도」) */
 export const LABEL_LIMIT = 30
 /** 한 요청에 바꿀 라벨 ID 수(add + remove) */
@@ -21,22 +23,6 @@ export const LABEL_ID = /^l_[A-Za-z0-9_-]{10}$/
 /** @typedef {import("./gate.js").Session} Session @typedef {import("./gate.js").Req} Req */
 /** @typedef {import("node:sqlite").DatabaseSync} DB */
 /** @typedef {{ id: string, name: string }} Label */
-
-/**
- * 라벨 이름 정리(README N45): NFC → 제어 문자 · 줄바꿈 거절 → 앞뒤 공백 뺌 → 안쪽 거듭 공백 한 칸 → 1 – 20자(코드 포인트)
- * @param {unknown} v @returns {string | null} 정리한 이름 · 틀리면 null
- */
-export function cleanLabelName(v) {
-  if (typeof v !== "string") return null
-  const n = v.normalize("NFC")
-  if (/\p{Cc}/u.test(n)) return null
-  const out = n.trim().replace(/\s+/gu, " ")
-  const len = [...out].length
-  return len >= 1 && len <= LABEL_NAME_MAX ? out : null
-}
-
-/** 같은 이름을 가리는 열쇠 — 정리한 이름의 소문자 @param {string} name */
-export const labelKey = (name) => name.toLowerCase()
 
 /**
  * 대화마다 달린 라벨을 요약에 싣는 SQL 칸(별칭 c — inbox.js SUMMARY_SQL) — 단 차례(`created_at` · 행 차례)

@@ -10,8 +10,13 @@
 // SC-3.1 답변 후보 판(순서 B6 · 계획 3-D · 결정 D-038): 입력 칸 바로 위 카드 · 받기 단추는 입력 칸 아래 줄 맨 앞(와이어프레임 판정 W3b-1 · 시안 C)
 //   고른 후보 참조(runId · index)는 쓰던 글과 함께 탭 저장소에 — 보낼 때 실어 보내고 「고쳐 보냄」 · 「그대로 보냄」은 서버가 정함(A7)
 //   받는 도중 다른 대화로 가면(답장 칸을 새로 만듦) 늦게 온 응답은 버림(A12) · 실패는 실패로 보이고 모의 후보로 바꾸지 않음
+// SC-3.2 라벨 달기 · SC-2.1 라벨 거르기(순서 B7 · 결정 D-039): 고객사 라벨은 스냅샷 `labels` + 이벤트 label.created(README N47)
+//   대화 머리 라벨 칸 → 고르기 말풍선(체크하면 바로 바꿀 것만 보냄 · 한 대화에 요청 하나씩 · 말풍선은 열린 채 — N51)
+//   1280 레일 「라벨 묶음」 · 768 · 360은 목록 머리 보기 이름 단추 → 서랍(N49) · 거르기는 상태 탭 · 채널과 함께 · 주소 ?label=(N50)
+//   색 점은 만든 차례로 역할 색 넷을 돌림(N48)
 import { COPY } from "../../copy.js"
 import { isNewer, parseEventId } from "../ui/event-id.js"
+import { cleanLabelName, labelKey } from "../ui/label-name.js"
 import { el, part, setIcons, toastWin, winSlot } from "../ui/parts.js"
 import {
   FAIL_AFTER,
@@ -33,9 +38,11 @@ import {
 
 const T = COPY.inbox
 const S = COPY.suggest
+const L = COPY.labels
 /** @typedef {"waiting" | "in_progress" | "done"} Status */
 /** @typedef {"web" | "store" | "email"} Channel */
-/** @typedef {{ id: string, channel: Channel, status: Status, customer: string, preview: string, lastMessageAt: string, unread: number }} Summary */
+/** @typedef {{ id: string, name: string }} Label */
+/** @typedef {{ id: string, channel: Channel, status: Status, customer: string, preview: string, lastMessageAt: string, unread: number, labels: Label[] }} Summary */
 /** @typedef {{ id: string, author: "customer" | "agent" | "auto", agentName: string | null, body: string, createdAt: string, viaSuggestion?: "as_is" | "edited" | null }} Message */
 /** @typedef {Summary & { messages: Message[] }} Conversation */
 /** @typedef {{ runId: string, index: number }} SuggestionRef */
@@ -54,6 +61,16 @@ const STATUS_ICON = {
   done: "circle-check",
 }
 const CHANNEL_ICON = { web: "message-circle", store: "store", email: "mail" }
+/** 라벨 색 점 — 만든 차례로 돌림(위험은 오류와 헷갈려 뺌 · README N48) */
+const LABEL_TONES = /** @type {const} */ ([
+  "accent",
+  "info",
+  "success",
+  "warning",
+])
+/** 대화마다 · 고객사마다 라벨 상한(README 정한 값 「라벨」 — 서버가 다시 검사) */
+const CONVERSATION_LABEL_MAX = 5
+const LABEL_MAX = 30
 /** 알림이 저절로 사라지기까지(ms) — 닫기 단추로도 닫힘 */
 const TOAST_MS = 5000
 /** 답장 글 상한 — 서버 입력 검사와 같음(api.md) */
@@ -72,6 +89,8 @@ const EVENTS = /** @type {const} */ ([
   "message.created",
   "conversation.status",
   "conversation.read",
+  "conversation.labels",
+  "label.created",
 ])
 /** 다시 붙기 간격 배수 — 서버가 문서에 실음(시험 손잡이 · 운영은 1) */
 const RETRY_SCALE = retryScaleOf(document.documentElement)
@@ -79,6 +98,10 @@ const RETRY_SCALE = retryScaleOf(document.documentElement)
 const state = {
   /** @type {(typeof TABS)[number]} */ tab: "waiting",
   /** @type {Channel | null} */ channel: null,
+  /** 거르는 라벨 ID(주소 ?label= — 이 고객사에 없으면 「찾을 수 없습니다」) @type {string | null} */
+  label: /** @type {string | null} */ (null),
+  /** 고객사 라벨 전부 — 만든 차례(스냅샷 labels + label.created · README N47) @type {Label[]} */
+  labels: /** @type {Label[]} */ ([]),
   /** 스냅샷 + 이벤트로 맞춘 서버 상태(그 고객사 대화 전부) @type {Map<string, Conversation>} */
   convs: new Map(),
   /** 스냅샷을 한 번이라도 받았는지 */
@@ -207,6 +230,37 @@ const statusBadge = (s) =>
 const channelGlyph = (c) =>
   part({ k: "glyph", i: CHANNEL_ICON[c], t: T.channel[c] })
 
+/** 라벨 색 — 만든 차례로 돌림(README N48) @param {string} id */
+const labelTone = (id) => {
+  const i = state.labels.findIndex((l) => l.id === id)
+  return i < 0 ? "neutral" : LABEL_TONES[i % LABEL_TONES.length]
+}
+
+/** 라벨 알약(색 점 · 한 줄로 자르고 전체는 칸 제목 — 화면 정리 A5) @param {Label} l */
+function labelBadge(l) {
+  const b = /** @type {HTMLElement} */ (
+    part({
+      k: "badge",
+      v: "outline",
+      dot: true,
+      tone: labelTone(l.id),
+      t: l.name,
+    })
+  )
+  b.title = l.name
+  b.dataset.label = l.id
+  return b
+}
+
+/** 라벨마다 달린 대화 수(스냅샷 상태에서 셈 — README N47) */
+function labelCounts() {
+  /** @type {Map<string, number>} */
+  const n = new Map()
+  for (const c of state.convs.values())
+    for (const l of c.labels ?? []) n.set(l.id, (n.get(l.id) ?? 0) + 1)
+  return n
+}
+
 /** 안의 요소(꼭 있음) @param {Element} root @param {string} sel */
 const sub = (root, sel) => /** @type {HTMLElement} */ (root.querySelector(sel))
 
@@ -256,8 +310,9 @@ function toast(t) {
  * 여는 단추에 붙는 말풍선(창 꼴 popover · 안에 메뉴) — Esc · 바깥 누름 · 초점이 나가면 닫고 연 단추로 초점을 돌린다(공통 디자인 규칙 11)
  * 자리는 anchor positioning 없이 감싼 칸 기준(app.css) · 오른쪽으로 넘치면 끝을 맞춤(data-flip)
  * @param {HTMLElement} anchor 감싼 칸(.a-anchor) @param {HTMLButtonElement} opener @param {string} label @param {() => Element[]} build
+ * @param {{ focus?: string }} [o] focus: 열 때 초점을 줄 칸(없으면 첫 메뉴 항목)
  */
-function popover(anchor, opener, label, build) {
+function popover(anchor, opener, label, build, o = {}) {
   opener.setAttribute("aria-haspopup", "dialog")
   opener.setAttribute("aria-expanded", "false")
   /** @type {HTMLElement | null} */
@@ -285,6 +340,8 @@ function popover(anchor, opener, label, build) {
     win.setAttribute("role", "dialog")
     win.setAttribute("aria-label", label)
     win.dataset.slot = "popover"
+    // 안쪽의 초점 못 받는 곳(체크 상자 그림 · 제목)을 눌러도 초점이 창에 남게 — 없으면 초점이 body로 빠져 아래 focusout이 닫음
+    win.tabIndex = -1
     win.append(...build())
     wrap.append(win)
     anchor.append(wrap)
@@ -301,7 +358,9 @@ function popover(anchor, opener, label, build) {
         close(false)
     })
     const first = /** @type {HTMLElement | null} */ (
-      win.querySelector("[role^='menuitem']:not([aria-disabled='true'])")
+      win.querySelector(
+        o.focus ?? "[role^='menuitem']:not([aria-disabled='true'])",
+      )
     )
     ;(first ?? win).focus()
   }
@@ -413,7 +472,17 @@ function shell(session) {
   }
   const me = railRow({ t: session.agent.name }, session.agent.name)
   me.classList.add("a-me")
-  rail.append(railRow({ i: "store" }, session.tenant.name), nav, me, logout())
+  // 라벨 묶음(SC-2.1 · 1280만 — 768 · 360은 목록 머리 보기 이름 단추의 서랍 · README N49)
+  const labelNav = el("div", "a-labels")
+  labelNav.dataset.widths = "1280"
+  $.labelNav = labelNav
+  rail.append(
+    railRow({ i: "store" }, session.tenant.name),
+    nav,
+    labelNav,
+    me,
+    logout(),
+  )
 
   // 본문(main) 안에 목록 · 대화 칸 — 360에서 한 칸만 보여도 main은 하나(axe landmark-one-main)
   const body = el("main", "w-body")
@@ -585,8 +654,12 @@ function onSnapshot(e) {
   state.generation = id.generation
   state.lastId = id
   state.convs = new Map(
-    /** @type {Conversation[]} */ (data.conversations).map((c) => [c.id, c]),
+    /** @type {Conversation[]} */ (data.conversations).map((c) => [
+      c.id,
+      { ...c, labels: c.labels ?? [] },
+    ]),
   )
+  state.labels = Array.isArray(data.labels) ? data.labels : []
   state.ready = true
   state.expectSnap = false
   state.failures = 0
@@ -594,7 +667,9 @@ function onSnapshot(e) {
   setPhase("live")
   put($.listNotice, null)
   drawRows()
+  drawLabelNav()
   refreshOpen(changed)
+  labelUi.fill?.()
 }
 
 /** 이벤트 하나 — 들고 있는 것보다 새것만(E48) @param {(typeof EVENTS)[number]} type @param {MessageEvent} e */
@@ -611,8 +686,17 @@ function onEvent(type, e) {
   }
   if (type === "conversation.created") {
     if (state.convs.has(d.id)) return
-    state.convs.set(d.id, { ...d, messages: [] })
+    state.convs.set(d.id, { ...d, labels: d.labels ?? [], messages: [] })
     drawRows()
+    return
+  }
+  if (type === "label.created") {
+    if (state.labels.some((l) => l.id === d.id)) return
+    state.labels.push({ id: d.id, name: d.name })
+    drawLabelNav()
+    // 주소의 라벨이 이제 생겼으면(드묾) 거른 목록도 다시
+    if (state.label === d.id) drawRows()
+    labelUi.fill?.()
     return
   }
   const c = state.convs.get(d.conversationId)
@@ -642,6 +726,17 @@ function onEvent(type, e) {
     if (c.unread === 0) return
     c.unread = 0
     drawRows()
+  } else if (type === "conversation.labels") {
+    /** @type {Label[]} */
+    const next = d.labels
+    if (JSON.stringify(next) === JSON.stringify(c.labels)) return
+    c.labels = next
+    drawRows()
+    drawLabelNav()
+    // 말풍선이 열린 동안은 체크만 제자리에서 바꾸고 머리 알약은 닫힌 뒤(README N44 · N51)
+    if (labelUi.id === c.id) labelUi.fill?.()
+    if (state.openId === c.id && state.drawnId === c.id && !state.lost)
+      drawHead(c)
   }
 }
 
@@ -669,11 +764,26 @@ function listColumn() {
     })
     onItems(m, (_li, i) => {
       pop.close()
-      setFilter(state.tab, opts[i])
+      setFilter(state.tab, opts[i], state.label)
     })
     return [m]
   })
-  head.append(part({ k: "title", lv: 2, t: T.listTitle }), anchor)
+  // 보기 이름 — 1280은 제목 글 · 768 · 360은 누르면 라벨 서랍(와이어프레임 W13 권고 · README N49)
+  const title = /** @type {HTMLElement} */ (
+    part({ k: "title", lv: 2, t: T.listTitle })
+  )
+  const titleText = sub(title, "span")
+  titleText.dataset.widths = "1280"
+  const viewBtn = /** @type {HTMLButtonElement} */ (
+    part({ k: "button", v: "ghost", t: T.listTitle, caret: true })
+  )
+  viewBtn.dataset.widths = "360 768"
+  viewBtn.setAttribute("aria-haspopup", "dialog")
+  viewBtn.addEventListener("click", () => openLabelDrawer(viewBtn))
+  title.append(viewBtn)
+  $.viewTitle = titleText
+  $.viewBtn = viewBtn
+  head.append(title, anchor)
 
   const tabs = part({
     k: "tabs",
@@ -714,14 +824,16 @@ function tabButtons(tabs, panel) {
     b.type = "button"
     b.id = `a-tab-${TABS[i]}`
     b.setAttribute("aria-controls", panel.id)
-    b.addEventListener("click", () => setFilter(TABS[i], state.channel))
+    b.addEventListener("click", () =>
+      setFilter(TABS[i], state.channel, state.label),
+    )
     b.addEventListener("keydown", (e) => {
       if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return
       e.preventDefault()
       const j =
         (i + (e.key === "ArrowRight" ? 1 : -1) + all.length) % all.length
       all[j].focus()
-      setFilter(TABS[j], state.channel)
+      setFilter(TABS[j], state.channel, state.label)
     })
   })
   markTab()
@@ -751,10 +863,14 @@ function markTab() {
   }
 }
 
-/** 거르기 — 스냅샷 상태 안에서(목록 API를 부르지 않음 · README N32) @param {(typeof TABS)[number]} tab @param {Channel | null} channel */
-function setFilter(tab, channel) {
+/**
+ * 거르기 — 스냅샷 상태 안에서(목록 API를 부르지 않음 · README N32) · 상태 탭 · 채널 · 라벨이 함께 걸림(README N50)
+ * @param {(typeof TABS)[number]} tab @param {Channel | null} channel @param {string | null} label
+ */
+function setFilter(tab, channel, label) {
   state.tab = tab
   state.channel = channel
+  state.label = label
   state.limit = PAGE
   state.stick = null
   markTab()
@@ -763,6 +879,7 @@ function setFilter(tab, channel) {
   // 줄을 비우고 그림 — 열어 둔 줄도 새 거르기를 따름
   $.rows.replaceChildren()
   drawRows()
+  drawLabelNav()
 }
 
 /** 주소 쿼리 → 거르기(모르는 값은 기본) — 바뀌었으면 true */
@@ -770,13 +887,20 @@ function readFilter() {
   const q = new URLSearchParams(location.search)
   const tab = /** @type {any} */ (q.get("status"))
   const ch = /** @type {any} */ (q.get("channel"))
+  // 라벨은 모르는 값도 그대로 둠 — 이 고객사에 없으면 「찾을 수 없습니다」(README N50 · E89)
+  const label = q.get("label") || null
   const next = {
     tab: TABS.includes(tab) ? tab : "waiting",
     channel: CHANNELS.includes(ch) ? ch : null,
+    label,
   }
-  const changed = next.tab !== state.tab || next.channel !== state.channel
+  const changed =
+    next.tab !== state.tab ||
+    next.channel !== state.channel ||
+    next.label !== state.label
   state.tab = next.tab
   state.channel = next.channel
+  state.label = next.label
   return changed
 }
 
@@ -785,6 +909,7 @@ function filterQuery() {
   const q = new URLSearchParams()
   if (state.tab !== "waiting") q.set("status", state.tab)
   if (state.channel) q.set("channel", state.channel)
+  if (state.label) q.set("label", state.label)
   const s = q.toString()
   return s ? `?${s}` : ""
 }
@@ -826,7 +951,8 @@ const filtered = (keep) =>
       (c) =>
         c.id === keep ||
         ((state.tab === "all" || c.status === state.tab) &&
-          (!state.channel || c.channel === state.channel)),
+          (!state.channel || c.channel === state.channel) &&
+          (!state.label || c.labels.some((l) => l.id === state.label))),
     )
     .sort(byRecent)
 
@@ -839,6 +965,7 @@ const rowSig = (c) =>
     c.lastMessageAt,
     c.customer,
     c.channel,
+    c.labels.map((l) => [l.id, l.name, labelTone(l.id)]),
   ])
 
 /** 줄 옮기기 — 상태를 지키며 옮기는 moveBefore가 있으면 그것(초점이 남음) @param {Element} row @param {Element | null} ref */
@@ -870,19 +997,30 @@ function drawRows() {
   const all = filtered(stuck)
   const shown = all.slice(0, state.limit)
   if (!shown.length) {
-    const narrowed = state.tab !== "all" || state.channel !== null
+    const narrowed =
+      state.tab !== "all" || state.channel !== null || state.label !== null
+    // 주소의 라벨이 이 고객사에 없음(남의 것 · 서버가 다시 떠 사라짐) — 몰래 풀지 않고 알림(README N50 · E89)
+    const missing =
+      state.label !== null && !state.labels.some((l) => l.id === state.label)
     /** @type {any[]} */
     const act = []
     const e = part({
       k: "empty",
-      i: narrowed ? "list-filter" : "inbox",
-      t: narrowed ? T.emptyFiltered : T.emptyAll,
+      i: missing ? "search" : narrowed ? "list-filter" : "inbox",
+      t: missing
+        ? L.missing
+        : state.label
+          ? L.emptyFiltered
+          : narrowed
+            ? T.emptyFiltered
+            : T.emptyAll,
+      d: missing ? L.missingHint : undefined,
       act: narrowed
         ? [{ k: "button", v: "secondary", sz: "sm", t: T.clearFilter }]
         : act,
     })
     e.querySelector("button")?.addEventListener("click", () =>
-      setFilter("all", null),
+      setFilter("all", null, null),
     )
     $.rows.replaceChildren(e)
     put($.more, null)
@@ -962,8 +1100,8 @@ function rowOf(c) {
     part({ k: "text", strong: true, t: c.customer }),
     part({ k: "text", tone: "muted", size: "x", t: clock(c.lastMessageAt) }),
   )
-  const pills = el("div", "s-row")
-  pills.append(statusBadge(c.status))
+  const pills = el("div", "s-row a-pills")
+  pills.append(statusBadge(c.status), ...c.labels.map(labelBadge))
   a.append(first, part({ k: "text", t: c.preview }), pills)
   a.addEventListener("click", (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
@@ -1158,7 +1296,14 @@ function backButton() {
 
 /** 머리 — 뒤로(360) · 손님 이름 · 상태 단추 · 채널. 보이는 값이 같으면 다시 그리지 않음(말풍선 · 초점을 지킴) @param {Summary | null} c */
 function drawHead(c) {
-  const sig = c ? JSON.stringify([c.customer, c.channel, c.status]) : ""
+  const sig = c
+    ? JSON.stringify([
+        c.customer,
+        c.channel,
+        c.status,
+        c.labels.map((l) => [l.id, l.name, labelTone(l.id)]),
+      ])
+    : ""
   if ($.head.dataset.sig === sig && $.head.childElementCount) return
   // 상태 말풍선이 열린 동안은 다시 그리지 않고 닫힌 뒤 그림 — 서버 이벤트(보낸 뒤 상태 바뀜 등)가 쓰는 중인 메뉴를 닫고 초점을 옮기지 않게
   if ($.head.querySelector(".w-ov")) {
@@ -1188,7 +1333,7 @@ function drawHead(c) {
       part({ k: "text", tone: "muted", size: "x", t: T.channel[c.channel] }),
       statusBadge(c.status),
     )
-  $.head.replaceChildren(row1, meta)
+  $.head.replaceChildren(row1, meta, ...(c ? [labelControl(c)] : []))
   if (hadFocus && document.activeElement === document.body) {
     /** @type {HTMLElement | null} */
     const same = focusName
@@ -1309,6 +1454,412 @@ async function changeStatus(id, to, busy, back) {
   }
   if (r.data?.changed !== false) toast(T.statusChanged(T.status[to]))
   return true
+}
+
+// ───── 라벨(SC-3.2 달기 · SC-2.1 거르기 — 순서 B7 · 결정 D-039) ─────
+
+/** 열린 라벨 고르기 말풍선(대화 ID · 제자리 다시 그리기) — 이벤트가 오면 체크만 바꿈(README N51) */
+const labelUi = {
+  /** @type {string | null} */ id: /** @type {string | null} */ (null),
+  /** @type {(() => void) | null} */ fill: /** @type {(() => void) | null} */ (
+    null
+  ),
+}
+/** 열린 라벨 서랍(768 · 360) */
+const drawerUi = {
+  /** @type {(() => void) | null} */ fill: /** @type {(() => void) | null} */ (
+    null
+  ),
+}
+
+/** 찾기 칸 글 → 견줄 열쇠(이름 정리와 같은 꼴 · 길이는 보지 않음) @param {string} v */
+const searchKey = (v) =>
+  labelKey(v.normalize("NFC").trim().replace(/\s+/gu, " "))
+
+/** 라벨 API 실패 글 @param {{ status: number, data: any }} r */
+function labelError(r) {
+  if (r.status === 429) return L.rate
+  if (r.status === 409 && r.data?.error === "duplicate") return L.duplicate
+  if (r.status === 409 && r.data?.error === "limit")
+    return r.data.scope === "tenant" ? L.tenantLimit : L.conversationLimit
+  return L.failed
+}
+
+/**
+ * 대화 머리 라벨 칸(시안 C 「SC-3.2/라벨」) — 달린 라벨 알약 + 「라벨」 단추(고르기 말풍선) · 없으면 「라벨 없음」
+ * @param {Summary} c
+ */
+function labelControl(c) {
+  const row = el("div", "s-row a-labelrow")
+  if (c.labels.length) row.append(...c.labels.map(labelBadge))
+  else row.append(part({ k: "text", tone: "muted", size: "x", t: L.none }))
+  const anchor = el("div", "a-anchor")
+  const opener = /** @type {HTMLButtonElement} */ (
+    part({ k: "button", v: "ghost", sz: "sm", i: "plus", t: L.title })
+  )
+  // 보이는 글 「라벨」을 담은 접근 이름(WCAG 2.5.3)
+  opener.setAttribute("aria-label", L.pick)
+  anchor.append(opener)
+  row.append(anchor)
+  const id = c.id
+  popover(anchor, opener, L.pick, () => labelPicker(id), { focus: "input" })
+  // 닫히면 제자리 다시 그리기를 끊음(머리 다시 그리기는 head의 a-closed가 함)
+  anchor.addEventListener("a-closed", () => {
+    if (labelUi.id === id) {
+      labelUi.id = null
+      labelUi.fill = null
+    }
+  })
+  return row
+}
+
+/**
+ * 라벨 고르기 말풍선 안(시안 C 「라벨 찾기 칸」 · 「라벨 목록」 · 「새 라벨 만들기」 · 「라벨 한도 안내」) — README N51
+ * 줄은 라벨 ID로 이어 씀(초점이 든 줄을 떼지 않음 — 뗀 초점은 말풍선을 닫게 함) · 한 대화에 요청 하나씩
+ * @param {string} id 대화 ID
+ */
+function labelPicker(id) {
+  const err = el("div", "a-slot")
+  const field = /** @type {HTMLElement} */ (
+    part({ k: "field", type: "search", ph: L.search })
+  )
+  const input = /** @type {HTMLInputElement} */ (sub(field, "input"))
+  input.setAttribute("aria-label", L.search)
+  // 고객사 라벨은 30개까지 — 목록 칸만 높이를 묶어 안에서 스크롤(말풍선이 화면 밖으로 길어지지 않게)
+  const listSlot = el("div", "a-slot a-labellist")
+  const createBtn = /** @type {HTMLButtonElement} */ (
+    part({ k: "button", v: "ghost", sz: "sm", i: "plus", t: L.create })
+  )
+  const limitSlot = el("div", "a-slot")
+  /** 바꾸는 중인 라벨(새로 만드는 중이면 "new") · 바라는 체크 @type {string | null} */
+  let busy = null
+  let busyWant = false
+  /** @type {Map<string, { li: HTMLElement, box: HTMLInputElement, meta: HTMLElement }>} */
+  const rows = new Map()
+  /** @type {HTMLElement | null} */
+  let ul = null
+  const conv = () => state.convs.get(id)
+
+  /** 초점이 든 칸을 막거나 떼기 전에 찾기 칸으로 옮김 @param {Element} e */
+  const moveFocusOff = (e) => {
+    if (e.contains(document.activeElement)) input.focus()
+  }
+
+  /** @param {Label} l */
+  const rowFor = (l) => {
+    const had = rows.get(l.id)
+    if (had) return had
+    const w = part({
+      k: "list",
+      items: [{ check: false, t: l.name, meta: "0" }],
+    })
+    const li = /** @type {HTMLElement} */ (sub(w, "li"))
+    li.dataset.label = l.id
+    const box = /** @type {HTMLInputElement} */ (sub(li, "input"))
+    box.setAttribute("aria-label", l.name)
+    box.addEventListener("click", (e) => {
+      // 바꾸는 동안은 다른 줄을 받지 않음(한 대화에 요청 하나씩) — disabled는 초점을 떼므로 누름만 막음
+      if (busy) e.preventDefault()
+    })
+    box.addEventListener("change", () => void toggle(l.id, box.checked))
+    // 이름 · 개수를 눌러도 체크(상자는 label 안 — 그 밖을 누른 때만)
+    li.addEventListener("click", (e) => {
+      const t = /** @type {Element} */ (e.target)
+      if (t.closest("label") || box.disabled) return
+      box.focus()
+      box.click()
+    })
+    const r = { li, box, meta: /** @type {HTMLElement} */ (sub(li, ".s-lm")) }
+    rows.set(l.id, r)
+    return r
+  }
+
+  const fill = () => {
+    const c = conv()
+    if (!c) return
+    const on = new Set(c.labels.map((l) => l.id))
+    const full = on.size >= CONVERSATION_LABEL_MAX
+    const counts = labelCounts()
+    const key = searchKey(input.value)
+    if (!state.labels.length) {
+      for (const r of rows.values()) moveFocusOff(r.li)
+      rows.clear()
+      ul = null
+      put(listSlot, part({ k: "empty", i: "tag", t: L.none }))
+    } else {
+      if (!ul) {
+        const w = part({ k: "list", items: [] })
+        ul = /** @type {HTMLElement} */ (sub(w, "ul"))
+        put(listSlot, w)
+      }
+      const shown = state.labels.filter(
+        (l) => !key || labelKey(l.name).includes(key),
+      )
+      const keep = new Set(shown.map((l) => l.id))
+      for (const [lid, r] of rows)
+        if (!keep.has(lid)) {
+          moveFocusOff(r.li)
+          r.li.remove()
+          rows.delete(lid)
+        }
+      shown.forEach((l, i) => {
+        const r = rowFor(l)
+        const mine = busy === l.id
+        r.box.checked = mine ? busyWant : on.has(l.id)
+        const dis = !r.box.checked && full
+        if (dis) moveFocusOff(r.box)
+        r.box.disabled = dis
+        r.meta.textContent = mine ? T.changing : String(counts.get(l.id) ?? 0)
+        if (mine) r.li.setAttribute("aria-busy", "true")
+        else r.li.removeAttribute("aria-busy")
+        const at = /** @type {HTMLElement} */ (ul).children[i] ?? null
+        if (at !== r.li) /** @type {HTMLElement} */ (ul).insertBefore(r.li, at)
+      })
+    }
+    // 새 라벨 만들기 — 같은 이름이 있으면 숨김 · 30개 · 이 대화 5개면 막음(만든 뒤 바로 닮)
+    const name = cleanLabelName(input.value)
+    const exact =
+      key !== "" && state.labels.some((l) => labelKey(l.name) === key)
+    const tenantFull = state.labels.length >= LABEL_MAX
+    const label = /** @type {HTMLElement} */ (sub(createBtn, ".s-bt"))
+    label.textContent =
+      busy === "new" ? T.changing : name ? L.createNamed(name) : L.create
+    if (exact || tenantFull || full) moveFocusOff(createBtn)
+    createBtn.hidden = exact
+    createBtn.disabled = tenantFull || full
+    if (busy === "new") createBtn.setAttribute("aria-busy", "true")
+    else createBtn.removeAttribute("aria-busy")
+    // 한도 띠(있을 때만) · 20자 넘는 이름
+    const lim = [
+      ...(full ? [L.conversationLimit] : []),
+      ...(tenantFull ? [L.tenantLimit] : []),
+    ]
+    const tooLong = key !== "" && !name && [...key].length > 20
+    put(
+      limitSlot,
+      lim.length || tooLong
+        ? part({
+            k: "banner",
+            tone: "warning",
+            t: tooLong ? L.tooLong : lim[0],
+            d: tooLong ? lim[0] : lim[1],
+          })
+        : null,
+    )
+  }
+
+  /**
+   * 실패 띠 — 거절(409 같은 이름 · 한도 · 429 빈도)은 경고 띠 · 그 밖은 위험 띠 + 「다시 시도」(시안 C 「SC-3.2/라벨」 거절 · 오류)
+   * @param {{ status: number, data: any }} r @param {() => void} again
+   */
+  const fail = (r, again) => {
+    if (r.status === 409 || r.status === 429) {
+      put(err, part({ k: "banner", tone: "warning", t: labelError(r) }))
+      return
+    }
+    const b = part({
+      k: "banner",
+      tone: "danger",
+      t: L.failed,
+      act: [{ k: "button", v: "secondary", sz: "sm", t: T.retry }],
+    })
+    b.querySelector("button")?.addEventListener("click", again)
+    put(err, b)
+  }
+  /** 띠를 비움 — 초점이 든 「다시 시도」를 떼기 전에 찾기 칸으로 */
+  const clearErr = () => {
+    moveFocusOff(err)
+    put(err, null)
+  }
+
+  /** 서버 답을 상태에 · 실패는 띠 @param {{ status: number, data: any }} r @param {() => void} again */
+  const settle = (r, again) => {
+    const c = conv()
+    if (r.status === 200 && c) {
+      c.labels = r.data.labels
+      put(err, null)
+      drawRows()
+      drawLabelNav()
+      // 말풍선이 열려 있으면 머리는 닫힌 뒤(N44)
+      if (state.drawnId === id && !state.lost) drawHead(c)
+    } else fail(r, again)
+    fill()
+  }
+
+  /** 체크 하나 — 바꿀 것만(README N46) @param {string} lid @param {boolean} want */
+  const toggle = async (lid, want) => {
+    if (busy) return
+    busy = lid
+    busyWant = want
+    clearErr()
+    fill()
+    const r = await api(
+      `/api/inbox/conversations/${encodeURIComponent(id)}/labels`,
+      { method: "POST", body: want ? { add: [lid] } : { remove: [lid] } },
+    )
+    busy = null
+    settle(r, () => void toggle(lid, want))
+  }
+
+  /** 새 라벨 만들기 → 바로 이 대화에 닮 */
+  const create = async () => {
+    const n = cleanLabelName(input.value)
+    if (!n) {
+      input.focus()
+      return
+    }
+    if (busy || createBtn.disabled) return
+    busy = "new"
+    clearErr()
+    fill()
+    const r = await api("/api/inbox/labels", {
+      method: "POST",
+      body: { name: n },
+    })
+    if (r.status !== 201) {
+      busy = null
+      fail(r, () => void create())
+      fill()
+      return
+    }
+    /** @type {Label} */
+    const made = { id: r.data.id, name: r.data.name }
+    if (!state.labels.some((l) => l.id === made.id)) state.labels.push(made)
+    drawLabelNav()
+    input.value = ""
+    busy = made.id
+    busyWant = true
+    fill()
+    rows.get(made.id)?.box.focus()
+    const r2 = await api(
+      `/api/inbox/conversations/${encodeURIComponent(id)}/labels`,
+      { method: "POST", body: { add: [made.id] } },
+    )
+    busy = null
+    settle(r2, () => void toggle(made.id, true))
+  }
+
+  input.addEventListener("input", fill)
+  input.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return
+    e.preventDefault()
+    const key = searchKey(input.value)
+    const same = state.labels.find((l) => labelKey(l.name) === key)
+    if (same) rows.get(same.id)?.box.click()
+    else void create()
+  })
+  createBtn.addEventListener("click", () => void create())
+  labelUi.id = id
+  labelUi.fill = fill
+  fill()
+  return [err, field, listSlot, createBtn, limitSlot]
+}
+
+/** 라벨 묶음(시안 C 「라벨 묶음」 — 색 점 · 이름 · 대화 수 · 고르면 거름) @param {() => void} after 고른 뒤(서랍 닫기) */
+function labelNavOf(after) {
+  const counts = labelCounts()
+  if (!state.labels.length) {
+    const w = el("div", "a-labelnav")
+    w.append(
+      part({ k: "nav", v: "sub", title: L.title, label: L.nav, items: [] }),
+      part({ k: "text", tone: "muted", size: "x", t: L.emptyAll }),
+    )
+    return w
+  }
+  const nav = part({
+    k: "nav",
+    v: "sub",
+    title: L.title,
+    label: L.nav,
+    items: state.labels.map((l) => ({
+      dot: labelTone(l.id),
+      t: l.name,
+      n: String(counts.get(l.id) ?? 0),
+      sel: state.label === l.id,
+    })),
+  })
+  nav.querySelectorAll("a").forEach((a, i) => {
+    const l = state.labels[i]
+    const q = new URLSearchParams(location.search)
+    q.set("label", l.id)
+    a.setAttribute("href", `/inbox?${q}`)
+    a.dataset.label = l.id
+    a.title = l.name
+    a.addEventListener("click", (e) => {
+      e.preventDefault()
+      setFilter(state.tab, state.channel, state.label === l.id ? null : l.id)
+      after()
+    })
+  })
+  return nav
+}
+
+/** 목록 머리 보기 이름 · 레일 라벨 묶음 · 열린 서랍 — 같은 라벨 링크로 초점을 돌림 */
+function drawLabelNav() {
+  const cur = state.labels.find((l) => l.id === state.label)
+  const view = cur ? L.view(cur.name) : T.listTitle
+  $.viewTitle.textContent = view
+  sub($.viewBtn, ".s-bt").textContent = view
+  $.viewBtn.title = view
+  redrawKeepingFocus($.labelNav, () => labelNavOf(() => {}))
+  drawerUi.fill?.()
+}
+
+/** 칸을 새로 그리되 초점이 든 라벨 링크는 같은 라벨 링크로 @param {HTMLElement} box @param {() => Element} make */
+function redrawKeepingFocus(box, make) {
+  const a = /** @type {HTMLElement | null} */ (document.activeElement)
+  const had = box.contains(a) ? (a?.dataset.label ?? "") : null
+  box.replaceChildren(make())
+  if (had === null) return
+  const same = /** @type {HTMLElement | null} */ (
+    had ? box.querySelector(`a[data-label="${CSS.escape(had)}"]`) : null
+  )
+  ;(same ?? /** @type {HTMLElement | null} */ (box.querySelector("a")))?.focus()
+}
+
+/** 768 · 360 라벨 서랍(kui Drawer — 모달 dialog · Esc · 닫으면 연 단추로) @param {HTMLButtonElement} from */
+function openLabelDrawer(from) {
+  const dlg = /** @type {HTMLDialogElement} */ (el("dialog", "w-ov a-dialog"))
+  dlg.dataset.kind = "drawer"
+  const win = el("section", "w-win s-win")
+  const head = el("div", "s-row")
+  const title = /** @type {HTMLElement} */ (
+    part({ k: "title", lv: 2, t: L.nav })
+  )
+  title.id = "a-label-drawer-title"
+  dlg.setAttribute("aria-labelledby", title.id)
+  const x = /** @type {HTMLButtonElement} */ (
+    part({ k: "icon", i: "x", t: T.close })
+  )
+  head.dataset.v = "between"
+  head.append(title, x)
+  const body = el("div", "a-labelbox")
+  win.append(head, body)
+  winSlot("drawer", win)
+  dlg.append(win)
+  let done = false
+  const close = () => {
+    if (done) return
+    done = true
+    drawerUi.fill = null
+    dlg.close()
+    dlg.remove()
+    from.focus()
+  }
+  const fill = () => redrawKeepingFocus(body, () => labelNavOf(close))
+  x.addEventListener("click", close)
+  dlg.addEventListener("cancel", (e) => {
+    e.preventDefault()
+    close()
+  })
+  fill()
+  drawerUi.fill = fill
+  $.frame.append(dlg)
+  dlg.showModal()
+  const first = /** @type {HTMLElement | null} */ (
+    body.querySelector("a[aria-current='page']") ?? body.querySelector("a")
+  )
+  ;(first ?? x).focus()
 }
 
 /** 메시지 한 개의 부품 항목 @param {Conversation} c @param {Message} m */

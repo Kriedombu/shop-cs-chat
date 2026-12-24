@@ -85,8 +85,8 @@ a.s-item:hover {
   }
 }
 
-/* 머리 줄의 상태 단추는 줄 끝 */
-.a-head > .s-row > .a-anchor {
+/* 머리 줄의 상태 단추는 줄 끝(라벨 칸의 「라벨」 단추는 알약 바로 뒤 — 시안 SC-3.2) */
+.a-head > .s-row:not(.a-labelrow) > .a-anchor {
   margin-inline-start: auto;
 }
 
@@ -171,4 +171,39 @@ dialog.a-dialog:not([open]) {
 
 dialog.a-dialog::backdrop {
   background: transparent;
+}
+
+/* 라벨(SC-2.1 · SC-3.2 — 순서 B7) — 줄 알약 · 머리 라벨 칸은 넘치면 다음 줄로(README N52 · 가로 넘침 0) */
+.a-pills,
+.a-labelrow {
+  flex-wrap: wrap;
+}
+
+/* 1280 레일 라벨 묶음 · 서랍 안 묶음 — 쌓는 간격만 */
+.a-labels,
+.a-labelbox,
+.a-labelnav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kui-space-2);
+}
+
+/* 라벨 고르기 말풍선은 단추가 아니라 라벨 줄의 시작에 맞춤(시안 SC-3.2 세 폭) — 단추 기준으로 뒤집으면 대화 열 밖으로 잘림(768 잼) */
+.a-labelrow > .a-anchor {
+  position: static;
+}
+
+.a-labelrow > .a-anchor > .w-ov[data-from][data-kind="popover"] .w-win {
+  inset-inline-start: 0;
+  inset-inline-end: auto;
+  inline-size: max-content;
+  max-inline-size: min(calc(var(--kui-space-9) * 5), 100%);
+}
+
+/* 라벨 고르기 목록 — 30개(고객사 한도)여도 말풍선은 화면 안 · 목록 칸만 스크롤(줄 넷 반쯤 보임)
+   relative: 숨긴 체크 상자(.s-sr — absolute)의 기준 상자를 이 칸으로 — 아니면 말풍선 창이 기준이 되어 스크롤 칸의 잘림을 벗어나 창이 넘침(창 잘림 · 360 잼) */
+.a-labellist {
+  position: relative;
+  max-block-size: calc(var(--kui-space-9) * 4.5);
+  overflow-y: auto;
 }

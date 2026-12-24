@@ -115,6 +115,29 @@ export const COPY = {
     copyDraft: "쓰던 글 복사",
     copied: "쓰던 글을 복사했습니다.",
   },
+  /** SC-3.2 라벨 달기 · SC-2.1 라벨 거르기(순서 B7 · 시안 C 「라벨 묶음」 · 「SC-3.2/라벨」 · 「라벨 찾기 칸」 · 「라벨 목록」 · 「새 라벨 만들기」 · 「라벨 한도 안내」) */
+  labels: {
+    title: "라벨",
+    nav: "라벨로 거르기",
+    /** 목록 머리 보기 이름(고른 라벨) @param {string} name */
+    view: (name) => `라벨 · ${name}`,
+    none: "라벨 없음",
+    pick: "라벨 고르기",
+    search: "라벨 찾기 · 새 이름",
+    create: "새 라벨 만들기",
+    /** @param {string} name */
+    createNamed: (name) => `「${name}」 라벨 만들기`,
+    tooLong: "라벨 이름은 20자까지 쓸 수 있습니다.",
+    failed: "라벨을 바꾸지 못했습니다.",
+    duplicate: "같은 이름의 라벨이 있습니다.",
+    rate: "잠시 뒤 다시 시도해 주십시오.",
+    conversationLimit: "라벨은 대화마다 5개까지 달 수 있습니다.",
+    tenantLimit: "고객사 라벨은 30개까지 만들 수 있습니다 — 지금 30개입니다.",
+    emptyAll: "라벨이 없습니다.",
+    emptyFiltered: "이 라벨이 달린 대화가 없습니다.",
+    missing: "찾을 수 없습니다.",
+    missingHint: "이 고객사에 없는 라벨입니다.",
+  },
   /** SC-3.1 답변 후보 판(순서 B6 · 시안 C 「답변 후보 받기」 · 「후보 판 머리」 · 「후보 셋」 · 「후보 보냄 표시」) */
   suggest: {
     get: "답변 후보 받기",
