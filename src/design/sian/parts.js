@@ -162,8 +162,10 @@ function badge(p) {
   const s = el("span", "s-badge")
   s.dataset.tone = p.tone ?? "neutral"
   if (p.v) s.dataset.v = p.v
-  // kui StatusBadge — 아이콘을 주면 그것, 아니면 중립이 아닌 어조에 상태 글리프(좁은 꼴 12)
+  // kui StatusBadge — 아이콘을 주면 그것, 아니면 중립이 아닌 어조에 상태 글리프(좁은 꼴 12).
+  //   라벨(outline)은 옆 메뉴 라벨과 같은 색 점 — kui Tag에 색 칸이 없어 근사
   if (p.i) s.append(icon(p.i))
+  else if (p.v === "outline" && p.dot) s.append(el("span", "s-bdot"))
   else if ((p.tone ?? "neutral") !== "neutral") s.append(glyph(p.tone, true))
   s.append(el("span", "", p.t))
   return s
