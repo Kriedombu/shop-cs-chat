@@ -6,6 +6,14 @@
 import { createServer } from "node:http"
 import { after } from "node:test"
 
+/** 열린 가짜 서버의 닫기 — 모듈 맨 위 after 하나로 파일 끝에 모두 닫음(server.mjs와 같은 꼴).
+ *  부른 자리의 after에 걸면 before 갈고리 안에서 부를 때 그 갈고리가 끝나자마자 닫혀 연결 실패(ai_failed · 닿은 수 0)가 남(B6 화면 시험) */
+/** @type {Set<() => Promise<unknown>>} */
+const live = new Set()
+after(async () => {
+  for (const close of live) await close()
+})
+
 export const DRAFTS = Object.freeze({
   direct: "가짜 바로 답 글입니다.",
   empathy: "가짜 공감 먼저 글입니다.",
@@ -95,12 +103,15 @@ export async function startFakeAnthropic() {
   })
   await new Promise((r) => server.listen(0, "127.0.0.1", () => r(undefined)))
   const addr = /** @type {import("node:net").AddressInfo} */ (server.address())
-  const close = () =>
-    new Promise((r) => {
+  const close = () => {
+    live.delete(close)
+    if (!server.listening) return Promise.resolve()
+    return new Promise((r) => {
       server.closeAllConnections()
       server.close(() => r(undefined))
     })
-  after(close)
+  }
+  live.add(close)
   return {
     url: `http://127.0.0.1:${addr.port}`,
     state,

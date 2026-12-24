@@ -18,6 +18,9 @@
 // ⑩ 시드 줄은 test/helpers/app.mjs conversationOf(db, 고객사, 조건)로만 고른다 — 시험 파일에서 SQL `LIMIT 1`로 직접 고르지 않음 · 기대는 상태는 조건에 적음
 //    까닭(B6 앞 CI): ID가 뜰 때마다 무작위라 `ORDER BY id LIMIT 1`이 실행마다 다른 시드 대화를 골랐고, 이미 「완료」인 대화를 고른 실행(약 25%)에서
 //    T-75의 「완료로 바꿈」이 변경 없음 200이 되어 빨강 · T-15는 상태 이벤트 없이 「새지 않음」을 단언해 확인한 것 없이 초록이었다. conversationOf는 마지막 메시지 시각 순(고객사 안에서 겹치지 않음 — 이 검사가 봄)이라 늘 같은 줄
+// ⑪ 한 시험이 앞 쪽을 닫지 않은 채 새 쪽을 열고 누르기 · 키 입력을 하면 그 시험에 `bringToFront`가 있어야 한다
+//    까닭(B6 T-81): 새 쪽이 앞 탭이 되면 앞 쪽은 뒤 탭이라 그리기가 멈추고, Puppeteer click은 그려진 자리를 기다려 멈춘다(Runtime.callFunctionOn 180초 시간 넘김).
+//    누를 쪽을 앞으로 가져온다(업계 사례 — 뒤 탭 클릭 멈춤 · bringToFront). 다른 탭은 읽기만
 // 뒤 순서에서 더할 것: ⑨를 웹훅 기록(B8)으로 넓힘 · 「시각 · 날짜에 따라 바뀌는 수를 단언하지 않음」(데모 A R-310)
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync, statSync } from "node:fs"
@@ -215,6 +218,30 @@ export function seedPickViolations(files) {
   return bad
 }
 
+/** ⑪ 뒤 탭 누르기 — 시험(it) 하나에서 열린 쪽이 둘 이상인 채로 누르기 · 키 입력을 하면 bringToFront가 있어야 함 @param {F[]} files */
+export function backTabViolations(files) {
+  /** @type {string[]} */
+  const bad = []
+  for (const { file, src } of files) {
+    for (const block of src.split(/\n\s*it\(/).slice(1)) {
+      let open = 0
+      let most = 0
+      for (const m of block.matchAll(
+        /await (?:newPage|openPage)\(|\b[A-Za-z]+(?:\??\.page)?\.close\(\)/g,
+      )) {
+        open += m[0].startsWith("await") ? 1 : -1
+        most = Math.max(most, open)
+      }
+      const acts = /\.click\(|\.keyboard\.|\.type\(/.test(block)
+      if (most >= 2 && acts && !block.includes(".bringToFront()"))
+        bad.push(
+          `${file}: 쪽 둘 이상을 연 채로 누름(누를 쪽을 bringToFront) — ${block.slice(0, 40).replace(/\s+/g, " ")}`,
+        )
+    }
+  }
+  return bad
+}
+
 describe("시험 위생", () => {
   const all = read(["test", "scripts"])
   const tests = read(["test"])
@@ -254,6 +281,11 @@ describe("시험 위생", () => {
     assert.deepEqual(ownEventViolations(tests), [])
   })
 
+  it("⑪ 쪽을 둘 이상 연 채로 누르면 누를 쪽을 앞으로(bringToFront)", () => {
+    assert.ok(tests.some((f) => f.src.includes(".bringToFront()")))
+    assert.deepEqual(backTabViolations(tests), [])
+  })
+
   it("⑩ 시드 줄은 conversationOf로만 고름 · 고르는 순서가 늘 같음", () => {
     assert.deepEqual(seedPickViolations(tests), [])
     // conversationOf는 마지막 메시지 시각 순 — 고객사 안에서 겹치지 않아야 늘 같은 줄
@@ -268,6 +300,27 @@ describe("시험 위생", () => {
   })
 
   it("검사가 위반을 잡음(견본)", () => {
+    assert.deepEqual(
+      backTabViolations([
+        {
+          file: "back.mjs",
+          src: '\n  it("둘", async () => {\n    const a = await newPage()\n    const b = await newPage()\n    await a.page.click("x")\n  })',
+        },
+        {
+          file: "front.mjs",
+          src: '\n  it("둘", async () => {\n    const a = await newPage()\n    const b = await newPage()\n    await a.page.bringToFront()\n    await a.page.click("x")\n  })',
+        },
+        {
+          file: "closed.mjs",
+          src: '\n  it("차례", async () => {\n    const { page } = await newPage()\n    await page.close()\n    const again = await newPage()\n    await again.click("x")\n  })',
+        },
+        {
+          file: "read.mjs",
+          src: '\n  it("읽기", async () => {\n    const a = await newPage()\n    const b = await newPage()\n    await b.evaluate(() => 1)\n  })',
+        },
+      ]).map((v) => v.split(":")[0]),
+      ["back.mjs"],
+    )
     assert.deepEqual(
       seedPickViolations([
         {
