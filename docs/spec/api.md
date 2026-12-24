@@ -13,10 +13,11 @@
 - **고객사는 서버가 정합니다** — 상담원은 세션, 방문자는 토큰이 묶인 대화, 웹훅은 훅 키. 본문 · 주소 · 머리글의 고객사 값은 읽지 않습니다(T-16)
 - **상태를 바꾸는 요청**(POST — 이 API는 상태 변경에 POST만 씁니다)은 아래를 모두 지나야 합니다(결정 D-009)
   1. `Origin` 머리글이 **있고** 서버 출처(`APP_ORIGIN`)와 같음 — 없거나 다르면 403 `origin_rejected`(T-17 · T-18). 위젯 API도 같습니다(iframe 문서가 같은 출처라 위젯이 보내는 `Origin`은 서버 출처). 되찾기는 여기에 더해 전용 머리글 · 쿠키를 봅니다 — [되찾기](#되찾기)
-  2. `Content-Type: application/json` — 아니면 415 `json_only`(T-19). 웹훅만 예외(원문 바이트로 서명 확인)
+  2. `Content-Type: application/json` — 아니면 415 `json_only`(T-19)
   3. 인증(상담원 세션 · 방문자 토큰) — 없으면 401 `unauthenticated` · 서버가 모르는 토큰(만료 · 없앰 포함)이면 401 `token_unknown`
   4. 빈도 한도 — 넘으면 429 `rate_limited` + `Retry-After`(T-57). 한도 값은 [README 정한 값](README.md#이-문서가-정한-값)
   5. 입력 검사 — 모르는 칸 · 틀린 꼴 · 길이 넘침 · 빈 글은 400 `invalid` + `fields`(칸 이름만)(T-58)
+- **웹훅(`/hooks/*`)은 위 1 – 3의 예외입니다** — 바깥 채널이 보내는 요청이라 `Origin`이 없고, 인증은 세션 · 토큰이 아니라 서명입니다. 이 경로는 앱 공통 처리(JSON 해석 · `Origin` · `json_only` · 세션) **앞**에 따로 붙고 본문을 원문 바이트로 받습니다 — 검사 차례는 [웹훅 받기](#웹훅-받기)(README N53)
 - 거절은 아무것도 바꾸지 않습니다(변경 0 · 이벤트 0)
 - 내 고객사에 없는 것(다른 고객사의 대화 · 라벨 · 처리 건 · 입금 · 규칙)은 404 `not_found` — 남의 것인지 알리지 않습니다(T-14)
 - 준비 끝 전에는 `/healthz` 말고 모두 503 `not_ready` + `Retry-After: 2`(결정 D-008)
@@ -83,8 +84,8 @@
 | `messages[]`               | `{ id, author: "customer" \| "agent" \| "auto", agentName, body, createdAt, viaSuggestion }` — 시간 순 |
 | `messages[].viaSuggestion` | 상담원 글만 · `"as_is"` · `"edited"` · `null`                                                          |
 | `order`                    | 연결된 주문([주문 정보](#주문-정보)) · 없으면 `null`                                                   |
-| `review`                   | 풀리지 않은 충돌 `{ currentStatus, incomingStatus, version, receivedAt }` · 없으면 `null`              |
-| `webhookLog[]`             | 웹훅 문의만 · `{ eventId, version, status, result, receivedAt }` 최근 20                               |
+| `review`                   | 풀리지 않은 충돌 `{ currentStatus, incomingStatus, version, receivedAt }` · 없으면 `null`(README N56)  |
+| `webhookLog[]`             | 웹훅 문의만 · `{ eventId, version, status, result, receivedAt }` 받은 차례 · 최근 20(웹 채팅은 `[]`)   |
 
 열면 그 대화의 `unread`를 0으로 합니다(이벤트 `conversation.read` — 상담원 쪽만). 인박스 화면은 대화를 열 때 이 요청을 읽음 처리로만 부르고, 메시지 줄은 스트림 상태로 그립니다(응답의 메시지로 그리지 않음 — 스트림과 엇갈리지 않게 · README N32). 이미 0이면 바꾸지 않고 이벤트도 쓰지 않습니다. 칸을 더하는 순서: `order`는 B11 · `review` · `webhookLog[]`는 B8 — 그 전 응답에는 없습니다. `messages[].viaSuggestion`은 답변 후보(B6) 전에는 늘 `null`
 
@@ -204,21 +205,21 @@
 
 이벤트 종류(`data` 칸은 화면에 필요한 값만)
 
-| 종류                   | 보는 사람       | `data`                                                                                                                                                                                                                                                             |
-| ---------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `snapshot`             | 상담원 · 방문자 | 상담원: `{ generation, labels: [{ id, name }], conversations: [대화 요약 + messages + order + review] }`(`labels`는 고객사 라벨 전부 · 만든 차례 — README N47 · 대화마다 달린 라벨은 요약의 `labels[]`) · 방문자: `{ generation, conversation: { id, messages } }` |
-| `label.created`        | 상담원          | `{ id, name }`                                                                                                                                                                                                                                                     |
-| `conversation.created` | 상담원          | 대화 요약                                                                                                                                                                                                                                                          |
-| `message.created`      | 상담원 · 방문자 | `{ conversationId, message }` — 방문자에게는 `viaSuggestion` 칸 없음                                                                                                                                                                                               |
-| `conversation.status`  | 상담원          | `{ conversationId, status }`                                                                                                                                                                                                                                       |
-| `conversation.read`    | 상담원          | `{ conversationId }`                                                                                                                                                                                                                                               |
-| `conversation.labels`  | 상담원          | `{ conversationId, labels }` — 바뀐 뒤 전부(`[{ id, name }]` · 단 차례)                                                                                                                                                                                            |
-| `conversation.tag`     | 상담원          | `{ conversationId, tag }`                                                                                                                                                                                                                                          |
-| `conversation.order`   | 상담원          | `{ conversationId, order }`                                                                                                                                                                                                                                        |
-| `conversation.review`  | 상담원          | `{ conversationId, review }`(충돌 생김 · 풀림 `null`)                                                                                                                                                                                                              |
-| `webhook.logged`       | 상담원          | `{ conversationId, eventId, version, status, result }`                                                                                                                                                                                                             |
-| `return.updated`       | 상담원          | 처리 건 요약                                                                                                                                                                                                                                                       |
-| `deposit.updated`      | 상담원          | 입금 줄                                                                                                                                                                                                                                                            |
+| 종류                   | 보는 사람       | `data`                                                                                                                                                                                                                                                                          |
+| ---------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `snapshot`             | 상담원 · 방문자 | 상담원: `{ generation, labels: [{ id, name }], conversations: [대화 요약 + messages + order + review + webhookLog] }`(`labels`는 고객사 라벨 전부 · 만든 차례 — README N47 · 대화마다 달린 라벨은 요약의 `labels[]`) · 방문자: `{ generation, conversation: { id, messages } }` |
+| `label.created`        | 상담원          | `{ id, name }`                                                                                                                                                                                                                                                                  |
+| `conversation.created` | 상담원          | 대화 요약                                                                                                                                                                                                                                                                       |
+| `message.created`      | 상담원 · 방문자 | `{ conversationId, message }` — 방문자에게는 `viaSuggestion` 칸 없음                                                                                                                                                                                                            |
+| `conversation.status`  | 상담원          | `{ conversationId, status }`                                                                                                                                                                                                                                                    |
+| `conversation.read`    | 상담원          | `{ conversationId }`                                                                                                                                                                                                                                                            |
+| `conversation.labels`  | 상담원          | `{ conversationId, labels }` — 바뀐 뒤 전부(`[{ id, name }]` · 단 차례)                                                                                                                                                                                                         |
+| `conversation.tag`     | 상담원          | `{ conversationId, tag }`                                                                                                                                                                                                                                                       |
+| `conversation.order`   | 상담원          | `{ conversationId, order }`                                                                                                                                                                                                                                                     |
+| `conversation.review`  | 상담원          | `{ conversationId, review }`(충돌 생김 · 겹친 충돌로 바뀜 — 새 `review` · 풀림 `null` — README N56)                                                                                                                                                                             |
+| `webhook.logged`       | 상담원          | `{ conversationId, eventId, version, status, result, receivedAt }` — 대화가 있는 웹훅 기록마다 하나(같은 이벤트 W01은 기록이 없어 이벤트도 없음 · 대화가 없는 기록은 대화가 생길 때 스냅샷 · 상세로 — README N55)                                                               |
+| `return.updated`       | 상담원          | 처리 건 요약                                                                                                                                                                                                                                                                    |
+| `deposit.updated`      | 상담원          | 입금 줄                                                                                                                                                                                                                                                                         |
 
 ## 인박스 스트림
 
@@ -294,45 +295,84 @@
 
 ## 웹훅 받기
 
-`POST /hooks/<채널>/<훅 키>` — 채널 `store` · `email` · 훅 키는 고객사마다 하나(공개 식별자와 다른 값 · 시드 고정)
+`POST /hooks/<채널>/<훅 키>` — 채널 `store` · `email` · 훅 키는 고객사마다 하나(공개 식별자와 다른 값 · 시드 고정 `seed-data.json` — 주소에 실리므로 비밀이 아니고, 인증은 서명입니다)
 
-| 칸     | 값                                                                                                                                                                                                  |
-| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 머리글 | `X-Signature: t=<보낸 시각 · 초>,v1=<hex HMAC-SHA256(비밀, "<t>.<원문 본문 바이트>")>` · `Content-Type: application/json`                                                                           |
-| 본문   | `{ "eventId", "inquiryId", "version", "status": "waiting" \| "in_progress" \| "done", "sentAt", "customer": { "name" }, "subject", "body", "orderNo"? }` — `orderNo`는 store만 · 64KB 이하          |
-| 확인   | ① 훅 키 → 고객사(없으면 404) ② 서명: 원문 바이트로 계산 · 상수 시간 비교(T-102) ③ `t`가 지금 ±5분 안 ④ 필수 칸 · 꼴. 하나라도 틀리면 400 · **아무것도 바꾸지 않음**                                 |
-| 처리   | [판정 규칙 W01 – W06](data-model.md#웹훅-상태-전이-표와-충돌-규칙)을 한 트랜잭션에(웹훅 기록 + 문의 상태 · 메시지 + 이벤트)                                                                         |
-| 성공   | 200 `{ "result": "applied" \| "duplicate" \| "stale" \| "same" \| "conflict" \| "not_allowed" }` · 처리한 이벤트 ID가 다시 오면 **처음 응답 본문 그대로** + `X-Webhook-Replay: 1`(README N3 · T-91) |
-| 거절   | 400 `signature_invalid` · `timestamp_out_of_range` · `invalid_payload` · 404(훅 키) · 413(64KB 넘음) · 429 `tenant_full`                                                                            |
+| 칸     | 값                                                                                                                                                                                                                                                                                                                                                        |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 머리글 | `X-Signature: t=<보낸 시각 · 10진 초>,v1=<64자 소문자 16진 HMAC-SHA256(비밀, "<t>.<원문 본문 바이트>")>` · `Content-Type: application/json`                                                                                                                                                                                                               |
+| 본문   | `{ "eventId", "inquiryId", "version", "status": "waiting" \| "in_progress" \| "done", "sentAt", "customer": { "name" }, "subject", "body"?, "orderNo"? }` — 칸 꼴은 아래 · 64KB 이하                                                                                                                                                                      |
+| 확인   | 이 차례로 보고 처음 틀린 것에서 멈춥니다 · **아무것도 바꾸지 않음**(`webhook_event`에도 없음): ① 채널 · 훅 키 → 고객사(없으면 404 `not_found`) ② 원문 바이트 64KB(넘으면 413 `payload_too_large`) ③ 서명 400 `signature_invalid`(T-96 · T-102) ④ `t`가 지금 ±300초 안 — 아니면 400 `timestamp_out_of_range`(T-98) ⑤ JSON · 칸 400 `invalid_payload`(T-97) |
+| 처리   | [판정 규칙 W01 – W06](data-model.md#웹훅-상태-전이-표와-충돌-규칙)을 한 쓰기 트랜잭션에(웹훅 기록 + 문의 상태 · 메시지 + 충돌 + 이벤트) · 응답은 커밋 뒤                                                                                                                                                                                                  |
+| 성공   | 200 `{ "result": "applied" \| "stale" \| "same" \| "conflict" \| "not_allowed" }` · 처리한 이벤트 ID가 다시 오면(W01) **처음 응답 본문 그대로** + `X-Webhook-Replay: 1`(README N3 · N59 · T-91)                                                                                                                                                           |
+| 거절   | 위 확인 · 새 문의(「없음 → 대기」)인데 고객사 대화가 1,000개면 429 `tenant_full`(기록 0 — 상한이 풀린 뒤 같은 이벤트를 다시 보내면 처리 · 이미 있는 문의의 상태 이벤트는 받음 · T-57)                                                                                                                                                                     |
 
-- 비밀은 고객사 × 채널마다 하나 · 환경 변수(`WEBHOOK_SECRET_<고객사>_<채널>`)가 없으면 뜰 때 무작위로 만듦(README N14) · 로그 · 응답에 찍지 않음
+서명 확인(README N53)
+
+- 머리글 꼴이 `t=<1 – 12자리 수>,v1=<64자 16진>`(쉼표 하나 · 이 차례 · 공백 없음)이 아니면 `signature_invalid` — 서버 오류(500)로 가지 않습니다
+- `v1`을 32바이트로 바꾸고, 같은 비밀로 `"<t>.<원문 바이트>"`의 HMAC-SHA256(32바이트)을 계산해 `crypto.timingSafeEqual`로 견줍니다(길이는 꼴 검사가 32로 맞춰 둠 — 길이가 다르면 이 함수가 던짐). JSON을 해석한 뒤 다시 직렬화한 글로 계산하지 않습니다 — 공백 · 칸 차례가 달라져 정상 웹훅도 거절됩니다(T-102)
+- 시각은 서명을 확인한 뒤에 봅니다(`t`는 서명에 들어 있어 꾸밀 수 없음)
+
+칸 꼴(⑤ — 모르는 칸이 있어도 400)
+
+| 칸              | 꼴                                                                                                               |
+| --------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `eventId`       | 1 – 64자 `[A-Za-z0-9_-]`                                                                                         |
+| `inquiryId`     | 1 – 64자 `[A-Za-z0-9_-]` — 고객사 · 채널 안에서 바깥 문의 하나(대화 `external_id`)                               |
+| `version`       | 정수 1 – 1,000,000,000                                                                                           |
+| `status`        | `waiting` · `in_progress` · `done`                                                                               |
+| `sentAt`        | ISO 시각 글(기록용 — 허용 시차는 머리글 `t`로 봄)                                                                |
+| `customer.name` | 1 – 60자(앞뒤 공백 뺀 뒤)                                                                                        |
+| `subject`       | 1 – 200자(앞뒤 공백 뺀 뒤)                                                                                       |
+| `body`          | 1 – 2,000자(앞뒤 공백 뺀 뒤) — **새 문의(「없음 → 대기」)에서만 필수** · 그 밖은 있으면 손님 추가 글(README N54) |
+| `orderNo`       | `store`만 · 1 – 32자 `[A-Za-z0-9-]` · `email`에 있으면 400 — 주문 연결은 B11(그 전에는 꼴만 봄)                  |
+
+- 비밀은 고객사 × 채널마다 하나 · 환경 변수(`WEBHOOK_SECRET_<고객사>_<채널>` — 예 `WEBHOOK_SECRET_A_STORE`)가 없으면 뜰 때 암호용 난수 32바이트로 만듦(README N14 — 발신기가 같은 서버라 바깥에 줄 필요가 없음) · 로그 · 응답 · 화면 문서 · 스냅샷에 싣지 않음(T-103)
 - 응답을 쓰기 전에 커밋합니다 — 커밋 뒤 응답이 가지 않으면 발신 쪽이 다시 보내고 W01로 버려집니다(T-100)
+- 같은 이벤트 둘이 함께 와도 「이벤트 ID 찾기 → 판정 → 기록」이 한 쓰기 트랜잭션(`BEGIN IMMEDIATE`)이라 차례로 지나고, 둘째는 W01입니다. 기본 키 (`tenant_id`, `channel`, `event_id`)가 뒤를 받칩니다(E59)
+- 이 데모의 웹훅은 모두 [모의 발신기](#모의-발신기)가 보냅니다 — 화면의 「모의 채널 사고」 표시는 그래서 늘 붙습니다
 
 ## 모의 발신기
 
-`POST /api/inbox/mock-channel/send` — 로그인한 상담원만(REQ-21 · SC-7)
+로그인한 상담원만(REQ-21 · SC-7 · 세션 없음 401). 발신기는 바깥 채널 흉내이고, 바깥 상태는 **복사본**(`mock_outbox` — README N15 · 장부 C-026)에만 둡니다. 복사본의 버전 · 상태는 인박스 표에서 읽지 않습니다 — `conversationId`만 결과 링크를 위해 고객사 · 채널 · 문의 ID로 찾아 싣습니다(README N58).
 
-| 칸   | 값                                                                                                                                                                                              |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 본문 | `{ "channel": "store" \| "email", "scenario": "new" \| "advance" \| "replay" \| "stale" \| "conflict" \| "not_allowed", "inquiryId"? }` — `new` 말고는 `inquiryId`(이 발신기가 보낸 적 있는 것) |
-| 처리 | 발신기의 바깥 상태 복사본(README N15)에서 이벤트를 만들고 서명해 **HTTP로** 자기 서버의 [웹훅 주소](#웹훅-받기)에 보냄(트랜잭션 밖) · 받은 응답을 그대로 돌려줌                                 |
-| 성공 | 200 `{ "scenario", "inquiryId", "eventId", "version", "status", "result", "conversationId" }`                                                                                                   |
-| 거절 | 세션 없음 401 · 모르는 `inquiryId` 404 · 빈도 429                                                                                                                                               |
+`GET /api/inbox/mock-channel` → 200 `{ "items": [...] }` — 이 고객사의 복사본 전부 · 마지막으로 반영된 차례(새것 먼저)
 
-시나리오가 만드는 이벤트
+| 칸                       | 값                                                                                                                                                                                                                                 |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `items[].channel`        | `store` · `email`                                                                                                                                                                                                                  |
+| `items[].inquiryId`      | 바깥 문의 ID                                                                                                                                                                                                                       |
+| `items[].subject`        | 제목                                                                                                                                                                                                                               |
+| `items[].customer`       | 손님 이름                                                                                                                                                                                                                          |
+| `items[].version`        | 복사본 버전                                                                                                                                                                                                                        |
+| `items[].status`         | 복사본 상태                                                                                                                                                                                                                        |
+| `items[].conversationId` | 그 문의의 대화 ID · 없으면 `null`                                                                                                                                                                                                  |
+| `items[].scenarios`      | `{ advance, replay, stale, conflict, not_allowed }` — 각 `{ ok, reason }` · `reason`은 `ok: false`일 때 `"version_one"`(버전 1이라 거꾸로 보낼 버전이 없음) · `"not_done"`(완료가 아니라 전이 표 밖을 만들 수 없음), 아니면 `null` |
 
-| 시나리오      | 이벤트 ID     | 버전          | 상태                                                                        | 기대 결과     |
-| ------------- | ------------- | ------------- | --------------------------------------------------------------------------- | ------------- |
-| `new`         | 새            | 1             | `waiting`                                                                   | `applied`     |
-| `advance`     | 새            | 복사본 + 1    | 대기 → 처리 중 → 완료 → 대기 차례의 다음                                    | `applied`     |
-| `replay`      | 마지막 그대로 | 마지막 그대로 | 마지막 그대로                                                               | `duplicate`   |
-| `stale`       | 새            | 복사본 − 1    | 복사본 그대로                                                               | `stale`       |
-| `conflict`    | 새            | 복사본 그대로 | 복사본과 다른 상태                                                          | `conflict`    |
-| `not_allowed` | 새            | 복사본 + 1    | 처리 중(복사본이 완료일 때만 — 전이 표에서 빈 칸은 「완료 → 처리 중」 하나) | `not_allowed` |
+`POST /api/inbox/mock-channel/send`
 
-- `stale`은 복사본 버전이 2 이상일 때만, `not_allowed`는 복사본이 완료일 때만 됩니다. 아니면 409 `scenario_not_applicable`(화면은 그 시나리오 단추를 비활성 + 까닭)
+| 칸   | 값                                                                                                                                                                                                                                                                                        |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 본문 | `{ "channel": "store" \| "email", "scenario": "new" \| "advance" \| "replay" \| "stale" \| "conflict" \| "not_allowed", "inquiryId"? }` — `new`는 `inquiryId` 없음 · 그 밖은 꼭 있음(이 고객사 · 채널 복사본에 있는 것)                                                                   |
+| 처리 | 복사본에서 이벤트를 만들고 서명해 **HTTP로** 자기 서버의 [웹훅 주소](#웹훅-받기)에 보냄(트랜잭션 밖) — 주소는 서버가 듣는 되돌이 주소 `http://127.0.0.1:<듣는 포트>`(앞단 프록시를 돌지 않음) · 시간 한도 5초 · 같은 고객사 · 채널 · 문의는 프로세스 안에서 한 줄 차례(README N58)        |
+| 성공 | 200 `{ "scenario", "inquiryId", "eventId", "version", "status", "result", "replayOf", "conversationId" }` — 웹훅이 200이면. `result`는 웹훅 응답의 결과, 재전송 머리글(`X-Webhook-Replay: 1`)이 오면 `"duplicate"`이고 `replayOf`에 처음 응답의 결과(그 밖은 `null` — README N59)         |
+| 거절 | 세션 없음 401 · 본문 꼴 400 `invalid` · 모르는 `inquiryId` 404 · 보낼 수 없는 시나리오 409 `scenario_not_applicable` + `reason` · 빈도 429 `rate_limited` · 웹훅이 200이 아니면 그 상태 코드와 오류 본문 그대로(예: 429 `tenant_full`) · 연결 실패 · 5초 넘김 502 `mock_send_failed`(E67) |
+
+시나리오가 만드는 이벤트(글은 `seed-data.json`의 모의 글 묶음을 채널마다 돌려 씀 — 실제 상표 없음)
+
+| 시나리오      | 이벤트 ID     | 버전          | 상태                                                                        | 글(`body`)                          | 기대 결과                                                             |
+| ------------- | ------------- | ------------- | --------------------------------------------------------------------------- | ----------------------------------- | --------------------------------------------------------------------- |
+| `new`         | 새            | 1             | `waiting`                                                                   | 첫 글                               | `applied`                                                             |
+| `advance`     | 새            | 복사본 + 1    | 대기 → 처리 중 → 완료 → 대기 차례의 다음                                    | 「대기로」면 추가 글 · 그 밖은 없음 | `applied`                                                             |
+| `replay`      | 마지막 그대로 | 마지막 그대로 | 마지막 그대로                                                               | 마지막 그대로(같은 바이트)          | `duplicate`(`replayOf` = 처음 결과)                                   |
+| `stale`       | 새            | 복사본 − 1    | 복사본 그대로                                                               | 없음                                | `stale`                                                               |
+| `conflict`    | 새            | 복사본 그대로 | 복사본 다음 차례의 상태(복사본과 다름)                                      | 없음                                | `conflict`(상담원이 이미 그 상태로 바꿨으면 `same` — README N2 · N58) |
+| `not_allowed` | 새            | 복사본 + 1    | 처리 중(복사본이 완료일 때만 — 전이 표에서 빈 칸은 「완료 → 처리 중」 하나) | 없음                                | `not_allowed`                                                         |
+
+- `stale`은 복사본 버전이 2 이상일 때만, `not_allowed`는 복사본이 완료일 때만 됩니다. 아니면 409 `scenario_not_applicable`(화면은 그 시나리오를 비활성 + 까닭 — E58)
 - 서명 틀림 · 칸 빠짐 · 오래된 시각은 화면 시나리오가 아니라 서버 시험이 직접 만듭니다(T-96 – T-98)
-- 웹훅이 `applied`가 아니면 복사본을 바꾸지 않습니다
+- 웹훅이 `applied`가 아니면 복사본을 바꾸지 않습니다 — `replay`는 늘 마지막으로 반영된 이벤트를 다시 보냅니다
+- 빈도 한도: 보내기만 상담원마다 1분 30번(목록은 세지 않음)
+- 받은 결과를 그대로 보입니다. 기대 결과는 상담원이 상태를 바꾸지 않았을 때의 것입니다 — 화면 시나리오 설명에 적음
 
 ## 준비 문
 
