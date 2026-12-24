@@ -16,6 +16,16 @@ export const COPY = {
     notReady: "서버를 준비하고 있습니다. 잠시 뒤 다시 시도해 주십시오.",
     notFound: "찾는 주소가 없습니다.",
   },
+  /** API 오류 본문의 message — 오류 유형마다 하나(docs/spec/exceptions.md · api.md 「공통 규칙」) */
+  errors: {
+    unauthenticated: "세션이 끝났습니다. 다시 로그인해 주십시오.",
+    origin_rejected: "이 화면에서 보낸 요청이 아니라 받지 않았습니다.",
+    json_only: "요청 형식이 맞지 않습니다.",
+    rate_limited: "요청이 많습니다. 잠시 뒤 다시 시도해 주십시오.",
+    invalid: "입력한 값을 확인해 주십시오.",
+    not_found: "찾을 수 없습니다.",
+    internal: "처리하지 못했습니다. 잠시 뒤 다시 시도해 주십시오.",
+  },
 }
 
 /** 준비 중 응답 본문(글) — 표시 자리 「지원자 개인 데모」를 함께 */

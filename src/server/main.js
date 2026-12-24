@@ -1,5 +1,7 @@
 // 서버 진입점 — 뜰 때 순서(boot.js)를 돌린다. 인스턴스는 하나만 쓴다(원문 4장 1번 · README에 적을 것)
 //   PORT(기본 4310 — 결정 D-010) · HOST(기본 0.0.0.0) · SCS_DB_PATH(기본 data/shop-cs-chat.sqlite)
+//   APP_ORIGIN(서버 출처 — 상태를 바꾸는 요청의 Origin이 같아야 함. 로컬 기본 http://localhost:<PORT> · 운영은 없으면 뜨지 않음)
+//   TRUST_PROXY(앞에 선 프록시 수 — 빈도 한도의 주소를 X-Forwarded-For에서. 기본 0)
 import { createApp } from "./app.js"
 import { createBoot, faultFromEnv } from "./boot.js"
 import { createLog } from "./log.js"
@@ -15,7 +17,22 @@ const boot = createBoot({
   log,
   beforeCommit: faultFromEnv(process.env),
 })
-const server = createApp({ boot }).listen(port, host)
+const appOrigin =
+  process.env.APP_ORIGIN ??
+  (process.env.NODE_ENV === "production" ? "" : `http://localhost:${port}`)
+if (!appOrigin) {
+  log.error(
+    "boot.failed",
+    "APP_ORIGIN 없음 — 운영에서는 서버 출처가 있어야 뜬다",
+  )
+  process.exit(1)
+}
+const server = createApp({
+  boot,
+  appOrigin,
+  log,
+  trustProxy: Number(process.env.TRUST_PROXY ?? 0),
+}).listen(port, host)
 
 server.once("listening", async () => {
   log.info("boot.listen", "준비 문 열림(/healthz) — 나머지는 준비 중", { port })

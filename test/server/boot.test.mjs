@@ -9,6 +9,7 @@ import { after, afterEach, describe, it } from "node:test"
 import { COPY } from "../../src/copy.js"
 import { RETRY_AFTER_SECONDS, createApp } from "../../src/server/app.js"
 import { createBoot } from "../../src/server/boot.js"
+import { SCHEMA } from "../../src/server/schema.js"
 import { seed as realSeed } from "../../src/server/seed.js"
 import { until } from "../helpers/until.mjs"
 
@@ -203,7 +204,13 @@ describe("뜰 때 순서", () => {
       )
       .all()
       .map((r) => r.name)
-    assert.deepEqual(names, ["boot", "tenant"])
+    // 옛 표는 없고 지금 스키마의 표만(AUTOINCREMENT가 만드는 sqlite_sequence 포함)
+    const want = [...SCHEMA.matchAll(/CREATE TABLE (\w+)/g)].map((m) => m[1])
+    assert.equal(names.includes("old_stuff"), false)
+    assert.deepEqual(
+      names.filter((n) => n !== "sqlite_sequence"),
+      [...want].sort(),
+    )
     boot.close()
     assert.equal(existsSync(dbPath), true)
   })

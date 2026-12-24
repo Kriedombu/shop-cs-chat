@@ -3,20 +3,41 @@
 import express from "express"
 import { fileURLToPath } from "node:url"
 import { COPY, notReadyText } from "../copy.js"
+import { LOGIN_LIMIT, mountAuth } from "./auth.js"
+import { createLimiter, errorHandler, requestId } from "./gate.js"
+import { MESSAGE_LIMIT, mountInbox } from "./inbox.js"
 
 /** 준비 중 응답의 다시 시도 간격(초) */
 export const RETRY_AFTER_SECONDS = 2
 
+/** 서버 출처의 로컬 기본값 — 운영은 APP_ORIGIN을 꼭 준다(main.js) */
+export const DEFAULT_APP_ORIGIN = "http://localhost:4310"
+
 /**
- * @param {{ boot: import("./boot.js").Boot, preview?: boolean }} o
+ * @param {{
+ *   boot: import("./boot.js").Boot,
+ *   preview?: boolean,
+ *   appOrigin?: string,
+ *   now?: () => number,
+ *   log?: import("./log.js").Log,
+ *   trustProxy?: number,
+ * }} o
  *   preview — 디자인 견본을 열지(기본: 환경 변수 LAYOUT_PREVIEW가 "1"일 때만)
+ *   appOrigin — 상태를 바꾸는 요청의 Origin이 같아야 하는 서버 출처(api.md 「공통 규칙」 1)
+ *   now — 시각(시험이 고정할 때만) · log — 요청 · 오류 로그 · trustProxy — 앞에 선 프록시 수(빈도 한도의 주소를 X-Forwarded-For에서)
  */
 export function createApp({
   boot,
   preview = process.env.LAYOUT_PREVIEW === "1",
+  appOrigin = DEFAULT_APP_ORIGIN,
+  now = Date.now,
+  log,
+  trustProxy = 0,
 }) {
   const app = express()
   app.disable("x-powered-by")
+  app.set("trust proxy", trustProxy)
+  app.use(requestId)
 
   // 준비 문 — Render 상태 확인이 본다. 준비 끝 전에는 503이라 다시 배포할 때 새 인스턴스로 넘어가지 않는다
   app.get("/healthz", (_req, res) => {
@@ -65,12 +86,48 @@ export function createApp({
     })
   }
 
-  // API · SSE — 기능 순서(B3 – B15)에서 라우트를 붙인다
+  // API · SSE — 기능 순서(B3 – B15)에서 라우트를 붙인다. 상태를 바꾸는 라우트(POST)는 모두 gate.js guard()를 앞에 둔다
   const api = express.Router()
   app.use("/api", api)
+  if (log)
+    api.use((req, res, next) => {
+      const started = now()
+      res.on("finish", () =>
+        log.info("api.request", "API 요청", {
+          requestId: /** @type {import("./gate.js").Req} */ (req).requestId,
+          tenantId:
+            /** @type {import("./gate.js").Req} */ (req).session?.tenantId ??
+            null,
+          method: req.method,
+          // 주소는 경로만 — 쿼리 문자열은 남기지 않는다(exceptions.md 「로그 추적 칸」)
+          path: req.originalUrl.split("?")[0],
+          status: res.statusCode,
+          ms: now() - started,
+        }),
+      )
+      next()
+    })
+  const db = () => boot.db
+  mountAuth(api, {
+    appOrigin,
+    db,
+    now,
+    limiter: createLimiter({ max: LOGIN_LIMIT, now }),
+  })
+  mountInbox(api, {
+    appOrigin,
+    db,
+    now,
+    limiter: createLimiter({ max: MESSAGE_LIMIT, now }),
+  })
   api.use((_req, res) => {
     res.status(404).json({ error: "not_found", message: COPY.server.notFound })
   })
+  api.use(
+    errorHandler(
+      log ?? { info: () => {}, error: (e, m, f) => console.error(e, m, f) },
+    ),
+  )
 
   app.use((_req, res) => {
     res.status(404).type("text/plain; charset=utf-8").send(COPY.server.notFound)

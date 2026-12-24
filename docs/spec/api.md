@@ -36,6 +36,9 @@
 | 성공 | 200 `{ "agent": { "name" }, "tenant": { "name" } }` + `Set-Cookie: __Host-sid=<토큰>; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=43200` |
 | 거절 | 없는 계정 400 `invalid` · 빈도 429                                                                                                           |
 
+- 로그인할 때 들고 온 쿠키가 살아 있는 세션이면 그 행은 지웁니다(같은 브라우저가 다른 고객사 계정으로 다시 로그인 — REQ-51). 같은 계정의 다른 세션은 그대로입니다
+- 서버 출처 `APP_ORIGIN`: 운영은 환경 변수로 꼭 줍니다(없으면 뜨지 않음 — 종료 1) · 로컬 기본 `http://localhost:<PORT>`. 빈도 한도의 주소는 `TRUST_PROXY`(앞에 선 프록시 수 · 기본 0)만큼 `X-Forwarded-For`에서 읽습니다
+
 `POST /api/session/logout` — 그 세션 행만 지움 · 204 + 쿠키 지움(T-12)
 
 `GET /api/session` — 지금 세션 · 200 `{ "agent": { "name" }, "tenant": { "name" } }` · 없으면 401
@@ -64,6 +67,9 @@
 | `items[].needsReview`   | 웹훅 충돌이 풀리지 않았으면 `true`                                       |
 | `nextCursor`            | 다음 쪽 · 없으면 `null`                                                  |
 
+- 칸을 더하는 순서: `tag`는 B12 · `labels[]`는 B7 · `needsReview`는 B8 — 그 전 응답에는 이 칸이 없습니다(T-24는 순서마다 늘림). 거르기 값 `tag` · `label`도 그 순서가 더하고, 그 전에는 모르는 칸이라 400입니다
+- `preview`는 마지막 글의 공백(줄바꿈 포함)을 한 칸으로 줄인 뒤 앞 40자(코드 포인트)입니다
+
 목록은 처음 그릴 때와 「더 보기」에 씁니다. 실시간 반영은 [인박스 스트림](#인박스-스트림)의 스냅샷 · 이벤트로 합니다.
 
 ## 대화 상세
@@ -79,13 +85,15 @@
 | `review`                   | 풀리지 않은 충돌 `{ currentStatus, incomingStatus, version, receivedAt }` · 없으면 `null`              |
 | `webhookLog[]`             | 웹훅 문의만 · `{ eventId, version, status, result, receivedAt }` 최근 20                               |
 
-열면 그 대화의 `unread`를 0으로 합니다(이벤트 `conversation.read` — 상담원 쪽만).
+열면 그 대화의 `unread`를 0으로 합니다(이벤트 `conversation.read` — 상담원 쪽만). 이미 0이면 바꾸지 않고 이벤트도 쓰지 않습니다. 칸을 더하는 순서: `order`는 B11 · `review` · `webhookLog[]`는 B8 — 그 전 응답에는 없습니다. `messages[].viaSuggestion`은 답변 후보(B6) 전에는 늘 `null`
 
 ## 답장
 
 `POST /api/inbox/conversations/<id>/messages` — 본문 `{ "body", "clientId", "suggestion": { "runId", "index", "edited" } | null }`
 
 - 같은 대화 · 같은 `clientId`가 다시 오면 처음 만든 메시지를 그대로 200으로 돌려줌(두 번 누름 · 다시 보내기 — T-22)
+- `suggestion`은 답변 후보(B6) 전에는 `null`이거나 빠진 것만 받습니다(객체면 400) · `body`는 앞뒤 공백을 뺀 뒤 1 – 2,000자로 저장합니다
+- 웹 채팅 대화의 `message.created`는 `scope = visitor`(방문자 스트림에도 감 — README N5)
 - 처리: 한 트랜잭션에 메시지 + 대화 `last_message_at` · 상태(대기면 처리 중으로) + 이벤트(`message.created` · 필요하면 `conversation.status`)(REQ-14)
 - 응답 201 `{ "message": <메시지 칸> }`
 - 세대가 바뀐 뒤 옛 대화 ID로 보내면 404 — 화면은 [SC-3](screens.md#sc-3-대화-상세)대로 보내기를 막아 이 요청이 나가지 않습니다

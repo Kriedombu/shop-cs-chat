@@ -1,17 +1,92 @@
-// 시드 — 뜰 때마다 같은 시작 데이터. 고객사 둘은 데모 A와 같은 이름(원문 4장 시나리오)
+// 시드 — 뜰 때마다 같은 시작 데이터(docs/spec/data-model.md 「시드」). 고객사 둘은 데모 A와 같은 이름(원문 4장 시나리오)
+// 대화 · 메시지 자료는 seed-data.json(화면 글이 아니라 데모 자료 — 손님 말투가 섞여 문구 파일에 두지 않음)
+//   시각은 뜰 때 기준 「몇 분 전」(ago)으로 적어 언제 띄워도 최근 대화로 보인다 · fill은 그 길이까지 글을 되풀이(긴 글 — 공통 디자인 규칙 6)
+//   안 읽은 수(unread) = 마지막 상담원 · 자동 글 뒤의 손님 글 수
 // 기능 순서마다 표와 함께 늘린다. 덩이마다 한 번 양보해(setImmediate) 채우는 동안에도 준비 문(/healthz)이 답한다
+import { readFileSync } from "node:fs"
 import { setImmediate as yieldLoop } from "node:timers/promises"
 import { COPY } from "../copy.js"
+import { newId } from "./ids.js"
 
 export const TENANTS = /** @type {const} */ (["a", "b"])
 
 /**
- * @param {import("node:sqlite").DatabaseSync} db
+ * @typedef {{ author: "customer" | "agent" | "auto", ago: number, body: string, fill?: number }} SeedMessage
+ * @typedef {{ channel: "web" | "store" | "email", status: "waiting" | "in_progress" | "done", customer: string, subject?: string, messages: SeedMessage[] }} SeedConversation
+ * @typedef {{ agents: Record<"a" | "b", { account: string, name: string }>, conversations: Record<"a" | "b", SeedConversation[]> }} SeedData
  */
-export async function seed(db) {
-  const put = db.prepare("INSERT INTO tenant (id, name) VALUES (?, ?)")
-  for (const id of TENANTS) {
-    put.run(id, COPY.tenants[id])
+
+/** @type {SeedData} */
+export const SEED = JSON.parse(
+  readFileSync(new URL("./seed-data.json", import.meta.url), "utf8"),
+)
+
+/** @param {string} body @param {number | undefined} fill */
+const filled = (body, fill) => {
+  if (!fill) return body
+  let out = body
+  while (out.length < fill) out += `\n\n${body}`
+  return out.slice(0, fill)
+}
+
+/** @param {SeedMessage[]} messages */
+export const unreadOf = (messages) => {
+  let n = 0
+  for (const m of messages) n = m.author === "customer" ? n + 1 : 0
+  return n
+}
+
+/**
+ * @param {import("node:sqlite").DatabaseSync} db
+ * @param {{ now?: number }} [o] 시각 기준(밀리초) — 시험이 고정할 때만
+ */
+export async function seed(db, { now = Date.now() } = {}) {
+  const putTenant = db.prepare("INSERT INTO tenant (id, name) VALUES (?, ?)")
+  const putAgent = db.prepare(
+    "INSERT INTO agent (id, tenant_id, account, name) VALUES (?, ?, ?, ?)",
+  )
+  const putConversation = db.prepare(
+    `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, unread, created_at, last_message_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  )
+  const putMessage = db.prepare(
+    "INSERT INTO message (id, conversation_id, tenant_id, author, agent_id, body, client_id, created_at) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)",
+  )
+  for (const t of TENANTS) {
+    putTenant.run(t, COPY.tenants[t])
+    const agentId = newId("g")
+    putAgent.run(agentId, t, SEED.agents[t].account, SEED.agents[t].name)
+    for (const c of SEED.conversations[t]) {
+      const id = newId("c")
+      // 같은 분에 쓴 글의 순서를 지키려고 뒤 글일수록 1밀리초씩 늦춘다
+      const times = c.messages.map((m, i) => now - m.ago * 60_000 + i)
+      const iso = (/** @type {number} */ ms) => new Date(ms).toISOString()
+      putConversation.run(
+        id,
+        t,
+        c.channel,
+        c.status,
+        c.customer,
+        // 웹 채팅은 방문자가 있어야 한다(표 제약). 시드 방문자에게는 토큰이 없어 위젯에서 열리지 않는다
+        c.channel === "web" ? newId("v") : null,
+        c.channel === "web" ? null : newId("x"),
+        c.subject ?? null,
+        unreadOf(c.messages),
+        iso(Math.min(...times)),
+        iso(Math.max(...times)),
+      )
+      c.messages.forEach((m, i) =>
+        putMessage.run(
+          newId("m"),
+          id,
+          t,
+          m.author,
+          m.author === "agent" ? agentId : null,
+          filled(m.body, m.fill),
+          iso(times[i]),
+        ),
+      )
+    }
     await yieldLoop()
   }
 }

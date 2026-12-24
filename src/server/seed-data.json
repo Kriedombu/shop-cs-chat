@@ -1,0 +1,423 @@
+{
+  "agents": {
+    "a": {
+      "account": "agent-a",
+      "name": "한지민"
+    },
+    "b": {
+      "account": "agent-b",
+      "name": "오세린"
+    }
+  },
+  "conversations": {
+    "a": [
+      {
+        "channel": "web",
+        "status": "waiting",
+        "customer": "방문자 #4821",
+        "messages": [
+          {
+            "author": "customer",
+            "ago": 52,
+            "body": "안녕하십니까. 12월 21일에 주문한 울 혼방 라운드 니트가 아직 도착하지 않았습니다.\n주문 번호는 OD-20261221-0417입니다."
+          },
+          {
+            "author": "auto",
+            "ago": 52,
+            "body": "문의를 받았습니다. 상담원이 확인한 뒤 답을 드립니다."
+          },
+          {
+            "author": "agent",
+            "ago": 42,
+            "body": "기다리시게 해 드려 죄송합니다. 확인해 보니 입고가 하루 늦어져 오늘 오전에 모의 택배로 출고되었습니다.\n내일 중에 받으실 수 있습니다."
+          },
+          {
+            "author": "customer",
+            "ago": 30,
+            "body": "출고되었다고 하셨는데 배송 조회는 사흘째 「상품 준비 중」 그대로입니다. 송장 번호를 알려 주실 수 있습니까?"
+          }
+        ]
+      },
+      {
+        "channel": "store",
+        "status": "in_progress",
+        "customer": "박서준",
+        "subject": "사이즈 교환 문의",
+        "messages": [
+          {
+            "author": "customer",
+            "ago": 70,
+            "body": "코튼 와이드 팬츠를 M으로 받았는데 조금 작습니다."
+          },
+          {
+            "author": "agent",
+            "ago": 61,
+            "body": "불편을 드려 죄송합니다. 받으신 상품의 택을 떼지 않으셨다면 교환이 됩니다."
+          },
+          {
+            "author": "customer",
+            "ago": 42,
+            "body": "사이즈를 M에서 L로 바꿔 교환할 수 있을까요?"
+          }
+        ]
+      },
+      {
+        "channel": "email",
+        "status": "waiting",
+        "customer": "이도윤",
+        "subject": "환불 언제 되나요",
+        "messages": [
+          {
+            "author": "customer",
+            "ago": 57,
+            "body": "환불은 언제 들어오나요? 반품은 어제 보냈습니다."
+          }
+        ]
+      },
+      {
+        "channel": "web",
+        "status": "in_progress",
+        "customer": "방문자 #4790",
+        "messages": [
+          {
+            "author": "customer",
+            "ago": 110,
+            "body": "입금했는데 주문이 입금 대기로 나옵니다."
+          },
+          {
+            "author": "agent",
+            "ago": 89,
+            "body": "입금자 이름이 주문자 이름과 같은지 확인해 주시겠습니까? 다르면 확인이 늦어질 수 있습니다."
+          }
+        ]
+      },
+      {
+        "channel": "store",
+        "status": "done",
+        "customer": "정민서",
+        "subject": "상품 소재 문의",
+        "messages": [
+          {
+            "author": "customer",
+            "ago": 200,
+            "body": "상품 상세에 적힌 소재가 실제와 다른 것 같아요."
+          },
+          {
+            "author": "agent",
+            "ago": 174,
+            "body": "알려 주셔서 고맙습니다. 상세 설명의 혼용률을 실제 라벨에 맞게 고쳤습니다. 원하시면 반품도 도와 드리겠습니다."
+          }
+        ]
+      },
+      {
+        "channel": "email",
+        "status": "waiting",
+        "customer": "김하늘별빛바다구름산들바람",
+        "subject": "연말 모임 전에 꼭 받아야 하는 주문의 배송 일정과 늦어지는 까닭을 알려 주십시오",
+        "messages": [
+          {
+            "author": "customer",
+            "ago": 1180,
+            "fill": 2000,
+            "body": "안녕하십니까. 12월 21일 저녁에 주문한 울 혼방 라운드 니트(베이지 · M)가 아직 도착하지 않았습니다. 주문 번호는 OD-20261221-0417이고 결제는 주문할 때 바로 마쳤습니다. 주문 다음 날 출고 예정이라는 안내를 받았는데, 주말이 지나도록 배송 조회 화면에는 「상품 준비 중」만 나옵니다. 연말 모임에 입으려고 산 옷이라 이번 주 안에 꼭 받아야 합니다. 언제 출고되는지, 늦어진다면 까닭이 무엇인지 알려 주십시오. 이번 주 안에 받을 수 없다면 주문을 취소하고 환불받는 것도 생각하고 있습니다."
+          }
+        ]
+      },
+      {
+        "channel": "web",
+        "status": "waiting",
+        "customer": "방문자 #4755",
+        "messages": [
+          {
+            "author": "customer",
+            "ago": 1460,
+            "body": "전화 드렸는데 안 받으셔서 남깁니다. 배송지를 바꾸고 싶습니다."
+          }
+        ]
+      },
+      {
+        "channel": "email",
+        "status": "done",
+        "customer": "윤시우",
+        "subject": "선물 포장 추가",
+        "messages": [
+          {
+            "author": "customer",
+            "ago": 4615,
+            "body": "선물 포장을 추가할 수 있는지 궁금합니다."
+          },
+          {
+            "author": "agent",
+            "ago": 4590,
+            "body": "출고 전이라 포장을 추가했습니다. 포장비는 받지 않습니다."
+          }
+        ]
+      },
+      {
+        "channel": "store",
+        "status": "waiting",
+        "customer": "최지우",
+        "subject": "주문 취소",
+        "messages": [
+          {
+            "author": "customer",
+            "ago": 18,
+            "body": "데일리 캔버스 백 주문을 취소하고 싶습니다. 아직 출고 전이면 취소해 주십시오."
+          }
+        ]
+      },
+      {
+        "channel": "web",
+        "status": "done",
+        "customer": "방문자 #4702",
+        "messages": [
+          {
+            "author": "customer",
+            "ago": 2900,
+            "body": "리브 양말 3켤레 세트는 색을 고를 수 있습니까?"
+          },
+          {
+            "author": "agent",
+            "ago": 2880,
+            "body": "세트는 검정 · 회색 · 흰색 한 켤레씩으로 정해져 있습니다."
+          }
+        ]
+      },
+      {
+        "channel": "email",
+        "status": "in_progress",
+        "customer": "강하은",
+        "subject": "불량 상품 교환",
+        "messages": [
+          {
+            "author": "customer",
+            "ago": 330,
+            "body": "후드 집업 재킷의 지퍼가 처음부터 잘 올라가지 않습니다."
+          },
+          {
+            "author": "agent",
+            "ago": 300,
+            "body": "불량으로 보입니다. 사진 한 장을 보내 주시면 수거를 바로 잡아 드리겠습니다."
+          }
+        ]
+      },
+      {
+        "channel": "store",
+        "status": "in_progress",
+        "customer": "서예준",
+        "subject": "시계 줄 길이",
+        "messages": [
+          {
+            "author": "customer",
+            "ago": 95,
+            "body": "가죽 스트랩 시계 줄 길이를 줄일 수 있나요?"
+          },
+          {
+            "author": "agent",
+            "ago": 80,
+            "body": "구멍을 하나 더 뚫어 드릴 수 있습니다. 원하시는 손목 둘레를 알려 주십시오."
+          }
+        ]
+      }
+    ],
+    "b": [
+      {
+        "channel": "web",
+        "status": "waiting",
+        "customer": "방문자 #3310",
+        "messages": [
+          {
+            "author": "customer",
+            "ago": 24,
+            "body": "구스 이불 퀸 사이즈가 다시 들어오는 날을 알 수 있습니까?"
+          }
+        ]
+      },
+      {
+        "channel": "store",
+        "status": "waiting",
+        "customer": "문가온",
+        "subject": "냄비 손잡이 흔들림",
+        "messages": [
+          {
+            "author": "customer",
+            "ago": 66,
+            "body": "스테인리스 냄비 세트를 받았는데 큰 냄비 손잡이가 흔들립니다."
+          },
+          {
+            "author": "customer",
+            "ago": 64,
+            "body": "나사를 조여도 그대로입니다."
+          }
+        ]
+      },
+      {
+        "channel": "email",
+        "status": "in_progress",
+        "customer": "배수아",
+        "subject": "수납장 조립 설명서",
+        "messages": [
+          {
+            "author": "customer",
+            "ago": 150,
+            "body": "3단 수납장 조립 설명서가 상자에 없었습니다."
+          },
+          {
+            "author": "agent",
+            "ago": 131,
+            "body": "불편을 드려 죄송합니다. 설명서 파일을 메일로 보내 드리고, 종이 설명서는 내일 따로 보내 드리겠습니다."
+          }
+        ]
+      },
+      {
+        "channel": "web",
+        "status": "done",
+        "customer": "방문자 #3288",
+        "messages": [
+          {
+            "author": "customer",
+            "ago": 1500,
+            "body": "베개 커버만 따로 살 수 있나요?"
+          },
+          {
+            "author": "agent",
+            "ago": 1490,
+            "body": "네, 커버만 따로 파는 상품이 있습니다. 상품 목록의 「침구 소품」에서 보실 수 있습니다."
+          }
+        ]
+      },
+      {
+        "channel": "store",
+        "status": "in_progress",
+        "customer": "홍지안",
+        "subject": "배송 일정",
+        "messages": [
+          {
+            "author": "customer",
+            "ago": 200,
+            "body": "원목 식탁 배송 날짜를 주말로 잡을 수 있을까요?"
+          },
+          {
+            "author": "agent",
+            "ago": 190,
+            "body": "가구 배송은 평일만 됩니다. 가장 빠른 날은 다음 주 월요일입니다."
+          },
+          {
+            "author": "customer",
+            "ago": 185,
+            "body": "그럼 월요일 오후로 부탁드립니다."
+          }
+        ]
+      },
+      {
+        "channel": "email",
+        "status": "waiting",
+        "customer": "남궁도현",
+        "subject": "세금계산서 발행",
+        "messages": [
+          {
+            "author": "customer",
+            "ago": 380,
+            "body": "사업자로 주문했는데 세금계산서를 받을 수 있습니까?"
+          }
+        ]
+      },
+      {
+        "channel": "web",
+        "status": "in_progress",
+        "customer": "방문자 #3250",
+        "messages": [
+          {
+            "author": "customer",
+            "ago": 520,
+            "body": "암막 커튼 길이를 맞춤으로 할 수 있나요?"
+          },
+          {
+            "author": "agent",
+            "ago": 505,
+            "body": "10센티미터 단위로 맞출 수 있습니다. 원하시는 길이를 알려 주십시오."
+          }
+        ]
+      },
+      {
+        "channel": "store",
+        "status": "done",
+        "customer": "탁서윤",
+        "subject": "반품 접수",
+        "messages": [
+          {
+            "author": "customer",
+            "ago": 3000,
+            "body": "유리 밀폐 용기 하나가 깨져서 왔습니다."
+          },
+          {
+            "author": "agent",
+            "ago": 2970,
+            "body": "죄송합니다. 깨진 용기는 버리셔도 되고, 새 상품을 오늘 보내 드렸습니다."
+          }
+        ]
+      },
+      {
+        "channel": "email",
+        "status": "done",
+        "customer": "류하진",
+        "subject": "적립금 문의",
+        "messages": [
+          {
+            "author": "customer",
+            "ago": 4400,
+            "body": "지난 주문 적립금이 아직 들어오지 않았습니다."
+          },
+          {
+            "author": "agent",
+            "ago": 4380,
+            "body": "구매 확정 뒤 하루 안에 들어옵니다. 오늘 확인해 보니 들어와 있습니다."
+          }
+        ]
+      },
+      {
+        "channel": "web",
+        "status": "waiting",
+        "customer": "방문자 #3301",
+        "messages": [
+          {
+            "author": "customer",
+            "ago": 40,
+            "body": "주방 매트 색이 사진보다 어둡습니다. 교환할 수 있습니까?"
+          }
+        ]
+      },
+      {
+        "channel": "store",
+        "status": "waiting",
+        "customer": "선우민재",
+        "subject": "묶음 배송",
+        "messages": [
+          {
+            "author": "customer",
+            "ago": 75,
+            "body": "어제 주문한 것과 오늘 주문한 것을 같이 받을 수 있나요?"
+          }
+        ]
+      },
+      {
+        "channel": "email",
+        "status": "in_progress",
+        "customer": "제갈윤",
+        "subject": "침대 프레임 소음",
+        "messages": [
+          {
+            "author": "customer",
+            "ago": 900,
+            "body": "침대 프레임에서 삐걱거리는 소리가 납니다."
+          },
+          {
+            "author": "agent",
+            "ago": 880,
+            "body": "볼트를 한 번 더 조여 보시고, 그래도 나면 기사 방문을 잡아 드리겠습니다."
+          }
+        ]
+      }
+    ]
+  }
+}

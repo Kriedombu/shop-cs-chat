@@ -71,11 +71,29 @@ describe("서버 프로세스 — 뜰 때 순서", () => {
   it("T-06 운영(NODE_ENV=production)에서는 시험 손잡이를 읽지 않음", async () => {
     const s = await startServer({
       port: 4323,
-      env: { NODE_ENV: "production", SCS_FAULT_FILL: "fail" },
+      env: {
+        NODE_ENV: "production",
+        SCS_FAULT_FILL: "fail",
+        APP_ORIGIN: "http://127.0.0.1:4323",
+      },
     })
     try {
       await s.waitEvent("boot.api_open")
       assert.equal((await fetch(`${s.url}/healthz`)).status, 200)
+    } finally {
+      await s.stop()
+    }
+  })
+
+  it("T-06 운영(NODE_ENV=production)에서 서버 출처(APP_ORIGIN)가 없으면 열지 않고 종료 코드 1", async () => {
+    const s = await startServer({
+      port: 4327,
+      env: { NODE_ENV: "production", APP_ORIGIN: "" },
+    })
+    try {
+      assert.equal(await s.waitExit(), 1)
+      assert.ok(s.events().includes("boot.failed"))
+      assert.equal(s.events().includes("boot.api_open"), false)
     } finally {
       await s.stop()
     }
