@@ -183,6 +183,8 @@ function shell(session) {
     const b = /** @type {HTMLButtonElement} */ (
       part({ k: "button", v: "ghost", sz: "sm", i: "log-out", t: T.logout })
     )
+    // 768 레일은 아이콘만 — 접근 이름은 남김
+    b.setAttribute("aria-label", T.logout)
     b.addEventListener("click", async () => {
       b.disabled = true
       b.setAttribute("aria-busy", "true")
@@ -213,7 +215,9 @@ function shell(session) {
   )
 
   // 레일(768 이상) — 고객사 · 구역 메뉴 · 내 이름 · 로그아웃
-  const rail = el("div", "w-rail")
+  // 레일은 옆 칸(aside) — 고객사 · 구역 메뉴 · 내 이름 · 로그아웃(랜드마크 안 · axe region)
+  const rail = el("aside", "w-rail")
+  rail.setAttribute("aria-label", T.railLabel)
   const nav = part({
     k: "nav",
     v: "rail",
@@ -238,15 +242,17 @@ function shell(session) {
   me.classList.add("a-me")
   rail.append(railRow({ i: "store" }, session.tenant.name), nav, me, logout())
 
-  const body = el("div", "w-body")
+  // 본문(main) 안에 목록 · 대화 칸 — 360에서 한 칸만 보여도 main은 하나(axe landmark-one-main)
+  const body = el("main", "w-body")
   body.dataset.cols = "2"
   const list = el("section", "w-col")
   list.dataset.key = "list"
   list.setAttribute("aria-label", T.listLabel)
-  const main = el("main", "w-col")
+  const main = el("section", "w-col")
   main.dataset.key = "main"
   main.setAttribute("aria-label", T.convLabel)
-  body.append(list, main)
+  // 쪽 제목(h1) — 눈에는 레일 · 머리가 대신함(axe page-has-heading-one · 칸 흐름 밖 .s-sr)
+  body.append(el("h1", "s-sr", T.product), list, main)
   frame.append(top, rail, body)
   $.list = list
   $.main = main

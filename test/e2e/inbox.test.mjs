@@ -1,0 +1,575 @@
+// 상담 인박스 화면을 실제 Chrome으로(순서 B3 · 판정 표 S1 · S2) — 로그인 → 목록 → 대화 → 답장 → 상태 · 세 폭 × 밝음/어두움 모양 검사 · 키보드만 · 상태 명세
+// 포트 4331(결정 D-010). 기다림은 조건이 설 때까지 다시 봄(until.mjs) · 화면 글은 문구 파일 값으로 단언(T-144)
+import assert from "node:assert/strict"
+import { after, before, describe, it } from "node:test"
+import { COPY } from "../../src/copy.js"
+import { until } from "../helpers/until.mjs"
+import { startServer } from "../helpers/server.mjs"
+import { launch, openPage } from "./browser.mjs"
+import { screenProblems } from "./render.mjs"
+
+const PORT = 4331
+const T = COPY.inbox
+const WIDTHS = [360, 768, 1280]
+const LONG_NAME = "김하늘별빛바다구름산들바람"
+
+/** @type {Awaited<ReturnType<typeof startServer>>} */
+let s
+/** @type {import("puppeteer").Browser} */
+let browser
+before(async () => {
+  s = await startServer({
+    port: PORT,
+    env: { APP_ORIGIN: `http://127.0.0.1:${PORT}` },
+  })
+  await s.waitEvent("boot.api_open")
+  browser = await launch()
+})
+after(async () => {
+  await browser?.close()
+  await s?.stop()
+})
+
+/**
+ * 새 쪽 — 콘솔 오류 · 쪽 오류(CSP 위반 포함)를 모아 둠
+ * @param {{ width?: number, theme?: "light" | "dark" }} [o]
+ */
+async function newPage(o = {}) {
+  const page = await openPage(browser)
+  /** @type {string[]} */
+  const errors = []
+  // 응답 상태(401 · 404 …)를 브라우저가 찍는 「Failed to load resource」는 뺌 — 상태는 시험이 따로 단언한다. CSP 위반 · 쪽 오류는 남김
+  page.on("console", (m) => {
+    if (m.type() === "error" && !m.text().startsWith("Failed to load resource"))
+      errors.push(m.text())
+  })
+  page.on("pageerror", (e) => errors.push(String(e)))
+  await page.setViewport({ width: o.width ?? 1280, height: 800 })
+  await page.emulateMediaFeatures([
+    { name: "prefers-color-scheme", value: o.theme ?? "light" },
+  ])
+  return { page, errors }
+}
+
+/** @param {import("puppeteer").Page} page @param {string} sel */
+const shown = (page, sel) =>
+  until(
+    () =>
+      page
+        .$eval(sel, (e) => {
+          const r = e.getBoundingClientRect()
+          return r.width > 0 && r.height > 0
+        })
+        .catch(() => false),
+    { what: sel },
+  )
+
+/** @param {import("puppeteer").Page} page */
+const text = (page) => page.evaluate(() => document.body.innerText)
+
+/** 로그인 단추는 계정 값으로 고른다(시험 위생 ⑥) @param {import("puppeteer").Page} page @param {string} [account] */
+async function login(page, account = "agent-a") {
+  await page.goto(`${s.url}/login`)
+  await shown(page, `button[data-account="${account}"]`)
+  await page.click(`button[data-account="${account}"]`)
+  await shown(page, "a.s-item")
+}
+
+/** 세션으로 대화 ID 찾기(목록 API · 모든 상태) @param {import("puppeteer").Page} page @param {(c: any) => boolean} pick */
+async function findConversation(page, pick) {
+  /** @type {any[]} */
+  const all = await page.evaluate(async () => {
+    const out = []
+    let cursor = ""
+    for (;;) {
+      const r = await fetch(
+        `/api/inbox/conversations${cursor ? `?cursor=${cursor}` : ""}`,
+      )
+      const j = await r.json()
+      out.push(...j.items)
+      if (!j.nextCursor) return out
+      cursor = j.nextCursor
+    }
+  })
+  const c = all.find(pick)
+  assert.ok(c, "대화를 찾지 못함")
+  return c
+}
+
+/** 대화 열기(목록에 없을 수 있어 주소로) @param {import("puppeteer").Page} page @param {string} id */
+async function openById(page, id) {
+  await page.goto(`${s.url}/inbox/c/${id}`)
+  await shown(page, ".a-msgs .s-msgs")
+}
+
+describe("Chrome — 상담 인박스 화면", () => {
+  for (const theme of /** @type {const} */ (["light", "dark"]))
+    it(`T-140 T-143 T-145 화면 다섯 × 360 · 768 · 1280 · ${theme === "light" ? "밝음" : "어두움"} — 가로 스크롤 0 · axe 0 · 모양 · 대비 · 데모 표시 · 긴 이름 · 2,000자`, async () => {
+      for (const width of WIDTHS) {
+        const { page, errors } = await newPage({ width, theme })
+        const at = `${width} ${theme}`
+        try {
+          // SC-1 로그인
+          await page.goto(`${s.url}/login`)
+          await shown(page, 'button[data-account="agent-a"]')
+          assert.deepEqual(await screenProblems(page), [], `로그인 ${at}`)
+          assert.ok((await text(page)).includes(T.demoTitle), at)
+
+          // SH-1 + SC-2 목록(고른 대화 없음)
+          await page.click('button[data-account="agent-a"]')
+          await shown(page, "a.s-item")
+          assert.deepEqual(await screenProblems(page), [], `목록 ${at}`)
+          assert.ok((await text(page)).includes(COPY.demo.badge), at)
+
+          // SC-3 대화 — 긴 이름 · 2,000자 글
+          const long = await findConversation(
+            page,
+            (c) => c.customer === LONG_NAME,
+          )
+          await openById(page, long.id)
+          // 2,000자 글이 화면에 다 그려짐(줄바꿈마다 문단 — 줄바꿈을 뺀 글이 같음)
+          const detail = await page.evaluate(
+            async (id) =>
+              (await fetch(`/api/inbox/conversations/${id}`)).json(),
+            long.id,
+          )
+          const big = detail.messages.reduce(
+            (/** @type {any} */ a, /** @type {any} */ m) =>
+              m.body.length > a.body.length ? m : a,
+          )
+          assert.ok(big.body.length >= 2000, `가장 긴 글 ${big.body.length}`)
+          const drawn = await page.$$eval(".s-msg .s-bub", (b) =>
+            b.map((x) => (x.textContent ?? "").length),
+          )
+          assert.ok(
+            drawn.includes(big.body.replace(/\n/g, "").length),
+            "2,000자 글 다 그림",
+          )
+          assert.deepEqual(await screenProblems(page), [], `대화 ${at}`)
+
+          // SC-3.6 상태 고르기 말풍선
+          await page.click(".a-head .a-anchor .s-btn:nth-child(2)")
+          await shown(page, ".a-head .w-win [role='menuitem']")
+          assert.deepEqual(await screenProblems(page), [], `상태 ${at}`)
+          await page.keyboard.press("Escape")
+
+          // 없는 대화(거절 — 찾을 수 없음)
+          await page.goto(`${s.url}/inbox/c/c_none`)
+          await until(async () => (await text(page)).includes(T.notFound), {
+            what: "찾을 수 없음",
+          })
+          assert.deepEqual(await screenProblems(page), [], `없는 대화 ${at}`)
+          assert.deepEqual(errors, [], at)
+        } finally {
+          await page.close()
+        }
+      }
+    })
+
+  it("T-21 T-22 T-23 UC-1 로그인 → 대기 문의 열기 → 답장 → 완료 → 로그아웃 — 화면과 서버가 같음", async () => {
+    const { page, errors } = await newPage()
+    try {
+      await login(page)
+      // 대기 탭이 기본 · 줄마다 상태 알약
+      assert.equal(
+        await page.$eval(
+          "[role='tab'][aria-selected='true']",
+          (e) => e.textContent,
+        ),
+        T.status.waiting,
+      )
+      const first = await page.$eval(
+        "a.s-item",
+        (a) => /** @type {HTMLElement} */ (a).dataset.id,
+      )
+      await page.click("a.s-item")
+      await shown(page, ".a-msgs .s-msgs")
+      assert.equal(new URL(page.url()).pathname, `/inbox/c/${first}`)
+      assert.equal(
+        await page.$eval(
+          "a.s-item[aria-current='true']",
+          (a) => /** @type {HTMLElement} */ (a).dataset.id,
+        ),
+        first,
+      )
+      const before = await page.$$eval(".s-msg", (m) => m.length)
+
+      // 답장 — 줄에 붙고 칸이 비고 대기 → 처리 중
+      const reply = "확인해 보겠습니다. 잠시만 기다려 주십시오."
+      await page.type(".a-reply textarea", reply)
+      await page.click(".a-reply .s-btn[data-v='primary']")
+      await until(
+        async () =>
+          (await page.$$eval(".s-msg", (m) => m.length)) === before + 1,
+        { what: "보낸 글" },
+      )
+      assert.equal(
+        await page.$eval(
+          ".a-reply textarea",
+          (t) => /** @type {HTMLTextAreaElement} */ (t).value,
+        ),
+        "",
+      )
+      const server = await page.evaluate(
+        async (id) => (await fetch(`/api/inbox/conversations/${id}`)).json(),
+        first,
+      )
+      assert.equal(server.messages.at(-1).body, reply)
+      assert.equal(server.status, "in_progress")
+      assert.ok(
+        (await page.$eval(".a-head", (h) => h.textContent ?? "")).includes(
+          T.status.in_progress,
+        ),
+      )
+
+      // 상태 — 앞 단추 「완료」 → 알림 · 목록 줄 알약 · 서버
+      await page.click(".a-head .a-anchor .s-btn:nth-child(1)")
+      await until(
+        async () => (await text(page)).includes(T.statusChanged(T.status.done)),
+        { what: "바꿈 알림" },
+      )
+      const done = await page.evaluate(
+        async (id) => (await fetch(`/api/inbox/conversations/${id}`)).json(),
+        first,
+      )
+      assert.equal(done.status, "done")
+      assert.ok(
+        (
+          await page.$eval(
+            `a.s-item[data-id="${first}"]`,
+            (a) => a.textContent ?? "",
+          )
+        ).includes(T.status.done),
+      )
+
+      // 다시 열기(완료 → 대기) · 같은 상태는 메뉴에서 비활성
+      await page.click(".a-head .a-anchor .s-btn:nth-child(1)")
+      await until(
+        async () =>
+          (await text(page)).includes(T.statusChanged(T.status.waiting)),
+        { what: "다시 열기" },
+      )
+      await page.click(".a-head .a-anchor .s-btn:nth-child(2)")
+      await shown(page, ".a-head .w-win [role='menuitem']")
+      assert.deepEqual(
+        await page.$$eval(".a-head .w-win [role='menuitem']", (li) =>
+          li.map((x) => x.getAttribute("aria-disabled") === "true"),
+        ),
+        [true, false, false],
+      )
+      await page.keyboard.press("Escape")
+
+      // 로그아웃 → 로그인 화면 · 세션 끝(끝난 세션의 401은 브라우저가 콘솔에 찍으므로 오류 단언은 그 앞)
+      assert.deepEqual(errors, [])
+      await page.click(".w-rail .s-btn[data-v='ghost']")
+      await until(() => new URL(page.url()).pathname === "/login", {
+        what: "로그인으로",
+      })
+      assert.equal(
+        await page.evaluate(async () => (await fetch("/api/session")).status),
+        401,
+      )
+    } finally {
+      await page.close()
+    }
+  })
+
+  for (const width of [360, 1280])
+    it(`T-142 키보드만으로 로그인 → 대화 → 답장 → 상태 · 초점 표시 · 말풍선은 연 단추로 초점 복귀(${width})`, async () => {
+      const { page, errors } = await newPage({ width })
+      /** 초점 칸 · 초점 표시가 보이는지 */
+      const focus = () =>
+        page.evaluate(() => {
+          const e = /** @type {HTMLElement | null} */ (document.activeElement)
+          const st = e ? getComputedStyle(e) : null
+          return {
+            tag: e?.tagName ?? "",
+            cls: e?.className ?? "",
+            account: e?.dataset.account ?? "",
+            label: e?.getAttribute("aria-label") ?? "",
+            ring:
+              !!st &&
+              st.outlineStyle !== "none" &&
+              parseFloat(st.outlineWidth) > 0,
+          }
+        })
+      /** Tab을 눌러 조건에 맞는 칸까지(최대 40번) @param {(f: Awaited<ReturnType<typeof focus>>) => boolean} want */
+      const tabTo = async (want) => {
+        for (let i = 0; i < 40; i++) {
+          await page.keyboard.press("Tab")
+          const f = await focus()
+          if (want(f)) return f
+        }
+        throw new Error("Tab으로 닿지 못함")
+      }
+      try {
+        await page.goto(`${s.url}/login`)
+        await shown(page, 'button[data-account="agent-a"]')
+        const b = await tabTo((f) => f.account === "agent-a")
+        assert.ok(b.ring, "로그인 단추 초점 표시")
+        await page.keyboard.press("Enter")
+        await shown(page, "a.s-item")
+
+        const row = await tabTo(
+          (f) => f.tag === "A" && f.cls.includes("s-item"),
+        )
+        assert.ok(row.ring, "줄 초점 표시")
+        await page.keyboard.press("Enter")
+        await shown(page, ".a-msgs .s-msgs")
+        // 대화를 열면 초점은 대화 머리(제목)
+        assert.equal((await focus()).tag, "H2")
+
+        await tabTo((f) => f.tag === "TEXTAREA")
+        const before = await page.$$eval(".s-msg", (m) => m.length)
+        await page.keyboard.type("키보드로 보냅니다.")
+        await page.keyboard.down("Control")
+        await page.keyboard.press("Enter")
+        await page.keyboard.up("Control")
+        await until(
+          async () =>
+            (await page.$$eval(".s-msg", (m) => m.length)) === before + 1,
+          { what: "보낸 글" },
+        )
+
+        // ▾ 상태 단추 → 말풍선 안 첫 항목으로 초점 · 아래 화살표 · Enter → 바뀜 · 초점은 ▾로
+        await page.keyboard.down("Shift")
+        const caret = await tabTo((f) => f.label === T.changeStatus)
+        await page.keyboard.up("Shift")
+        assert.ok(caret.ring, "상태 단추 초점 표시")
+        await page.keyboard.press("Enter")
+        await shown(page, ".a-head .w-win [role='menuitem']")
+        assert.equal((await focus()).cls, "s-mi")
+        await page.keyboard.press("Escape")
+        assert.equal((await focus()).label, T.changeStatus, "Esc 뒤 연 단추로")
+
+        await page.keyboard.press("Enter")
+        await shown(page, ".a-head .w-win [role='menuitem']")
+        await page.keyboard.press("ArrowDown")
+        await page.keyboard.press("Enter")
+        await until(
+          async () =>
+            (await text(page)).includes(T.statusChanged(T.status.done)),
+          { what: "바꿈 알림" },
+        )
+        assert.equal((await focus()).label, T.changeStatus, "바꾼 뒤 연 단추로")
+        assert.deepEqual(errors, [])
+      } finally {
+        await page.close()
+      }
+    })
+
+  it("T-141 상태 명세 — 로딩 · 빈 · 오류 · 거절 · 권한 없음 · 데모 상태(준비 중) · 다시 보내기는 같은 clientId", async () => {
+    const { page } = await newPage()
+    /** @type {((r: import("puppeteer").HTTPRequest) => boolean) | null} */
+    let hook = null
+    await page.setRequestInterception(true)
+    page.on("request", (r) => {
+      if (hook?.(r)) return
+      r.continue()
+    })
+    /** @param {import("puppeteer").HTTPRequest} r @param {string} path @param {string} [method] */
+    const is = (r, path, method = "GET") =>
+      r.method() === method && new URL(r.url()).pathname === path
+    const json = (
+      /** @type {import("puppeteer").HTTPRequest} */ r,
+      /** @type {number} */ status,
+      /** @type {unknown} */ body,
+    ) =>
+      r.respond({
+        status,
+        contentType: "application/json",
+        body: JSON.stringify(body),
+      })
+    try {
+      // 로그인 — 준비 중(503) → 단추 끔 · 안내 · 빈도 한도 · 오류
+      await page.goto(`${s.url}/login`)
+      await shown(page, 'button[data-account="agent-a"]')
+      for (const [status, want] of /** @type {[number, string][]} */ ([
+        [429, T.loginLimited],
+        [500, T.loginFailed],
+      ])) {
+        hook = (r) =>
+          is(r, "/api/session", "POST") ? (json(r, status, {}), true) : false
+        await page.click('button[data-account="agent-a"]')
+        await until(async () => (await text(page)).includes(want), {
+          what: want,
+        })
+      }
+      let healthy = false
+      hook = (r) => {
+        if (is(r, "/api/session", "POST")) return (json(r, 503, {}), true)
+        if (is(r, "/healthz") && !healthy) return (json(r, 503, {}), true)
+        return false
+      }
+      await page.click('button[data-account="agent-a"]')
+      await until(
+        async () => (await text(page)).includes(COPY.server.notReady),
+        { what: "준비 중" },
+      )
+      assert.equal(
+        await page.$eval(
+          'button[data-account="agent-b"]',
+          (b) => /** @type {HTMLButtonElement} */ (b).disabled,
+        ),
+        true,
+      )
+      healthy = true
+      await until(
+        () =>
+          page.$eval(
+            'button[data-account="agent-b"]',
+            (b) => !(/** @type {HTMLButtonElement} */ (b).disabled),
+          ),
+        { what: "다시 켜짐" },
+      )
+      hook = null
+
+      // 권한 없음 — 로그인 없이 대화 주소 → 로그인으로(돌아올 주소) → 들어가면 그 대화
+      await login(page)
+      const c = await findConversation(page, (x) => x.status === "waiting")
+      await page.deleteCookie(...(await page.cookies()))
+      await page.goto(`${s.url}/inbox/c/${c.id}`)
+      await until(() => new URL(page.url()).pathname === "/login", {
+        what: "로그인으로",
+      })
+      assert.equal(
+        new URL(page.url()).searchParams.get("next"),
+        `/inbox/c/${c.id}`,
+      )
+      await shown(page, 'button[data-account="agent-a"]')
+      await page.click('button[data-account="agent-a"]')
+      await until(() => new URL(page.url()).pathname === `/inbox/c/${c.id}`, {
+        what: "돌아옴",
+      })
+      await shown(page, ".a-msgs .s-msgs")
+
+      // 세션이 쪽을 연 뒤 끝남 → 다음 API 401 → 로그인으로
+      await page.deleteCookie(...(await page.cookies()))
+      await page.click(".a-head .a-anchor .s-btn:nth-child(1)")
+      await until(() => new URL(page.url()).pathname === "/login", {
+        what: "만료 뒤 로그인으로",
+      })
+      await login(page)
+
+      // 목록 — 로딩(자리 표시) · 오류 + 다시 시도 · 빈(거른 결과 · 전체)
+      /** 붙잡은 목록 요청 — 풀면 서버로 */
+      /** @type {import("puppeteer").HTTPRequest[]} */
+      const held = []
+      hook = (r) =>
+        is(r, "/api/inbox/conversations") ? (held.push(r), true) : false
+      await page.click("#a-tab-in_progress")
+      await shown(page, "#a-list .s-skel")
+      assert.equal(
+        await page.$eval("#a-list", (e) => e.getAttribute("aria-busy")),
+        "true",
+      )
+      hook = null
+      for (const r of held) await r.continue()
+      await shown(page, "a.s-item")
+
+      hook = (r) =>
+        is(r, "/api/inbox/conversations")
+          ? (json(r, 500, { error: "internal" }), true)
+          : false
+      await page.click("#a-tab-done")
+      await until(async () => (await text(page)).includes(T.listFailed), {
+        what: "목록 오류",
+      })
+      hook = null
+      await page.click(".w-col[data-key='list'] .s-banner .s-btn")
+      await shown(page, "a.s-item")
+
+      hook = (r) =>
+        is(r, "/api/inbox/conversations")
+          ? (json(r, 200, { items: [], nextCursor: null }), true)
+          : false
+      await page.click("#a-tab-waiting")
+      await until(async () => (await text(page)).includes(T.emptyFiltered), {
+        what: "거른 결과 0",
+      })
+      await page.click("#a-list .s-empty .s-btn")
+      await until(async () => (await text(page)).includes(T.emptyAll), {
+        what: "전체 0",
+      })
+      assert.equal(
+        await page.$eval("#a-tab-all", (b) => b.getAttribute("aria-selected")),
+        "true",
+      )
+      hook = null
+
+      // 답장 — 실패하면 글은 칸에 · 「다시 보내기」는 같은 clientId · 빈도 한도 글 · 길이 상한
+      await openById(page, c.id)
+      assert.equal(
+        await page.$eval(
+          ".a-reply textarea",
+          (t) => /** @type {HTMLTextAreaElement} */ (t).maxLength,
+        ),
+        2000,
+      )
+      /** @type {string[]} */
+      const ids = []
+      let fails = 2
+      hook = (r) => {
+        if (!is(r, `/api/inbox/conversations/${c.id}/messages`, "POST"))
+          return false
+        ids.push(JSON.parse(r.postData() ?? "{}").clientId)
+        if (fails-- === 2)
+          return (
+            json(r, 500, { error: "internal", message: COPY.errors.internal }),
+            true
+          )
+        if (fails === 0) return (json(r, 429, { error: "rate_limited" }), true)
+        return false
+      }
+      const body = "다시 보내기 시험 글입니다."
+      await page.type(".a-reply textarea", body)
+      await page.click(".a-reply .s-btn[data-v='primary']")
+      await until(
+        async () => (await text(page)).includes(COPY.errors.internal),
+        { what: "보내기 실패" },
+      )
+      assert.equal(
+        await page.$eval(
+          ".a-reply textarea",
+          (t) => /** @type {HTMLTextAreaElement} */ (t).value,
+        ),
+        body,
+      )
+      await page.click(".a-reply .s-banner .s-btn")
+      await until(
+        async () => (await text(page)).includes(COPY.errors.rate_limited),
+        { what: "빈도 한도" },
+      )
+      const n = await page.$$eval(".s-msg", (m) => m.length)
+      await page.click(".a-reply .s-banner .s-btn")
+      await until(
+        async () => (await page.$$eval(".s-msg", (m) => m.length)) === n + 1,
+        { what: "다시 보냄" },
+      )
+      assert.equal(ids.length, 3)
+      assert.equal(new Set(ids).size, 1, "다시 보내기는 같은 clientId")
+      hook = null
+
+      // 상태 — 실패 글(말풍선 안) · 누른 항목만 「바꾸는 중」
+      hook = (r) =>
+        is(r, `/api/inbox/conversations/${c.id}/status`, "POST")
+          ? (json(r, 500, {}), true)
+          : false
+      await page.click(".a-head .a-anchor .s-btn:nth-child(2)")
+      await shown(page, ".a-head .w-win [role='menuitem']")
+      await page.click(
+        ".a-head .w-win [role='menuitem']:not([aria-disabled='true'])",
+      )
+      await until(
+        async () =>
+          (
+            await page.$eval(".a-head .w-win", (w) => w.textContent ?? "")
+          ).includes(T.statusFailed),
+        { what: "상태 실패" },
+      )
+      hook = null
+    } finally {
+      await page.close()
+    }
+  })
+})

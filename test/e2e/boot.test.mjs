@@ -31,8 +31,10 @@ describe("Chrome — 뜰 때 준비 중", () => {
 
       writeFileSync(release, "")
       await s.waitEvent("boot.api_open")
+      // 준비 끝 뒤 — 세션이 없으니 로그인 화면으로 넘어감(B3 · 그 전에는 404)
       const again = await page.reload()
-      assert.equal(again?.status(), 404)
+      assert.equal(again?.status(), 200)
+      assert.match(page.url(), /\/login\?next=/)
       const after = await page.evaluate(() => document.body.innerText)
       assert.equal(after.includes(COPY.server.notReady), false)
     } finally {

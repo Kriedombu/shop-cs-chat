@@ -25,10 +25,13 @@ export function layoutCheck(opt) {
       : String(e.className))
   /** @type {string[]} */
   const layout = []
-  const probe = document.createElement("style")
+  // 낱말 안에서 꺾지 않게 하는 잠깐 규칙 — 구성 스타일시트(CSSOM)라 제품 화면의 CSP(style-src 'self')에 막히지 않음(<style> 주입은 막힘)
+  const probe = new CSSStyleSheet()
   const scope = opt.mode === "wire" ? ".w-r" : ".w-frame"
-  probe.textContent = `${scope}, ${scope} * { overflow-wrap: normal !important; word-break: keep-all !important; }`
-  document.head.append(probe)
+  probe.replaceSync(
+    `${scope}, ${scope} * { overflow-wrap: normal !important; word-break: keep-all !important; }`,
+  )
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, probe]
   if (opt.mode === "wire") {
     for (const box of document.querySelectorAll(".w-r"))
       if (
@@ -86,7 +89,9 @@ export function layoutCheck(opt) {
         layout.push(`머리 줄 꺾임 ${nameOf(title)}`)
     }
   }
-  probe.remove()
+  document.adoptedStyleSheets = document.adoptedStyleSheets.filter(
+    (x) => x !== probe,
+  )
   const from = [...document.querySelectorAll("[data-n]")].find(
     (e) =>
       e instanceof HTMLElement &&

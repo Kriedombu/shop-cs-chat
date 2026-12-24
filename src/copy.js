@@ -36,6 +36,7 @@ export const COPY = {
     loginLimited: "잠시 뒤 다시 시도해 주십시오.",
     loginTitle: "로그인",
     sections: "구역",
+    railLabel: "상담원 메뉴",
     inquiries: "문의",
     logout: "로그아웃",
     loggingOut: "나가는 중",
