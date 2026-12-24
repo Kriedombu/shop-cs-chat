@@ -38,6 +38,32 @@ const KUI_SLOTS = /** @type {Record<string, string>} */ ({
   "s-banner": "alert",
 })
 
+// 하이픈으로 이은 번호 · 날짜(주문 번호 · 「11-03」 · 가린 전화 번호) — 좁은 칸에서 하이픈 뒤로 꺾이지 않게 s-nw로 감싼다(sian.css)
+const NOWRAP = /[0-9A-Za-z*]+(?:-[0-9A-Za-z*]+)+/g
+
+/**
+ * 글 마디 — 숫자가 든 하이픈 낱말만 꺾지 않는 칸으로. 감쌀 것이 있으면 글 전체를 span 하나에 담는다
+ * (부모가 flex면 글 마디마다 따로 칸이 되어 「채팅 위젯 · │ INQ-20481 │ …」로 갈라지므로)
+ * @param {string} s @returns {Node}
+ */
+function textOf(s) {
+  const hits = [...s.matchAll(NOWRAP)].filter((m) => /\d/.test(m[0]))
+  if (!hits.length) return document.createTextNode(s)
+  const f = document.createElement("span")
+  let at = 0
+  for (const m of hits) {
+    const i = m.index ?? 0
+    if (i > at) f.append(s.slice(at, i))
+    const w = document.createElement("span")
+    w.className = "s-nw"
+    w.textContent = m[0]
+    f.append(w)
+    at = i + m[0].length
+  }
+  if (at < s.length) f.append(s.slice(at))
+  return f
+}
+
 /** @param {string} tag @param {string} [cls] @param {string | number} [text] @returns {HTMLElement} */
 export function el(tag, cls, text) {
   const e = document.createElement(tag)
@@ -45,7 +71,7 @@ export function el(tag, cls, text) {
   const first = cls?.split(" ")[0]
   if (first && SLOTS.has(first)) e.dataset.slot = `sian-${first.slice(2)}`
   else if (first && KUI_SLOTS[first]) e.dataset.slot = KUI_SLOTS[first]
-  if (text !== undefined && text !== null) e.textContent = String(text)
+  if (text !== undefined && text !== null) e.append(textOf(String(text)))
   return e
 }
 
@@ -116,7 +142,7 @@ function content(v) {
     return wrap
   }
   if (typeof v === "object" && typeof v.k === "string") return part(v)
-  return document.createTextNode(String(v))
+  return textOf(String(v))
 }
 
 /** @param {Part} p */
@@ -1012,7 +1038,7 @@ function stack(p) {
  *   col(표 열 — 가로 묶음 안) { h, v[칸 글 · 부품], num } · pager { t, pages, cur } · empty { t, d, i, act, tone } · skeleton { l, v }
  *   product { t, opt, price, badge, act, i, v } · calendar { title, week, lead, days, marks, today } · code { t } · emoji { title, items }
  *   rating { label, items, labels, sel } · file { t, d, st(up · done · err), pct, x } · progress { t, v } · logo { t, i } · typing { t, av }
- *   sep { t } · row { items, v } · stack { title, items, act, v } · image { t, i } · dot { t(접근 이름), tone } · glyph { t(접근 이름), i, tone } · none
+ *   sep { t } · row { items, v, box(가로 묶음 머리일 때 — 묶음째 테두리 카드) } · stack { title, items, act, v } · image { t, i } · dot { t(접근 이름), tone } · glyph { t(접근 이름), i, tone } · none
  * @type {Record<string, (p: Part) => Element>}
  */
 export const KINDS = {

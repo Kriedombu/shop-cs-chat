@@ -223,7 +223,20 @@ function row(r, ctx, i) {
   actsTogether(wrap)
   // 이름 없는 묶음에 하나만 남으면(나머지는 상태 조건으로 빠짐) 묶음 없이 — 뒤 영역과 이을 수 있게
   if (!r.n && wrap.childElementCount === 1) return wrap.firstElementChild
-  return wrap.childElementCount ? wrap : null
+  if (!wrap.childElementCount) return null
+  // 묶음 머리 부품의 box — 묶음 전체를 테두리 카드 하나로 감쌈(문의 상품 카드: 그림 · 정보 · 링크가 한 카드)
+  if (head?.box) {
+    const card = el("section", "s-card")
+    card.dataset.v = "box"
+    for (const k of ["n", "mark", "widths"])
+      if (wrap.dataset[k] !== undefined) {
+        card.dataset[k] = /** @type {string} */ (wrap.dataset[k])
+        delete wrap.dataset[k]
+      }
+    card.append(wrap)
+    return card
+  }
+  return wrap
 }
 
 /** 제목 줄 끝의 단추 둘 이상은 한 덩이로 — 좁아지면 덩이째 다음 줄로(주 단추만 홀로 떨어지지 않게) @param {HTMLElement} wrap */
