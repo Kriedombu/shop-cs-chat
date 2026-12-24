@@ -13,7 +13,7 @@ import {
   tuningFromEnv,
 } from "../../src/server/stream.js"
 import seedData from "../../src/server/seed-data.json" with { type: "json" }
-import { count, startApp } from "../helpers/app.mjs"
+import { conversationOf, count, startApp } from "../helpers/app.mjs"
 import { openSse } from "../helpers/sse.mjs"
 import { until } from "../helpers/until.mjs"
 
@@ -39,17 +39,10 @@ const visitorStream = (app, token, lastId) =>
     ...(lastId ? { "last-event-id": lastId } : {}),
   })
 
-/** 그 고객사의 시드 대화 하나 @param {App} app @param {"a" | "b"} tenant @param {string} [channel] */
-const seedConversation = (app, tenant, channel = "store") =>
+/** 그 고객사의 스토어 시드 대화 하나 — 늘 같은 줄(시험 위생 ⑩) · 상태에 기대면 조건에 적음 @param {App} app @param {"a" | "b"} tenant @param {string} [where] */
+const seedConversation = (app, tenant, where = "1") =>
   String(
-    /** @type {{ id: string }} */ (
-      app
-        .db()
-        .prepare(
-          "SELECT id FROM conversation WHERE tenant_id = ? AND channel = ? ORDER BY id LIMIT 1",
-        )
-        .get(tenant, channel)
-    ).id,
+    conversationOf(app.db(), tenant, `channel = 'store' AND (${where})`).id,
   )
 
 /** 상담원 답장 — 본문이 이 시험의 표지 @param {App} app @param {string} cookie @param {string} id @param {string} body */
@@ -226,7 +219,7 @@ describe("스트림 — 보는 사람 거름", () => {
     const ca = await app.login("agent-a")
     const cb = await app.login("agent-b")
     const ida = seedConversation(app, "a")
-    const idb = seedConversation(app, "b")
+    const idb = seedConversation(app, "b", "status <> 'done'")
     const sa = await agentStream(app, ca)
     const sb = await agentStream(app, cb)
     await firstEvents(sa)
@@ -238,7 +231,14 @@ describe("스트림 — 보는 사람 거름", () => {
       { cookie: cb },
     )
     assert.equal(st.status, 200)
+    assert.equal((await st.json()).changed, true)
     await until(() => bodies(sb, "T15 B").length)
+    await until(() =>
+      sb.events.some(
+        (e) =>
+          e.type === "conversation.status" && e.data?.conversationId === idb,
+      ),
+    )
     const bEvent = /** @type {any} */ (
       sb.events.find((e) => e.data?.message?.body === "T15 B 글")
     )
@@ -521,7 +521,8 @@ describe("스트림 — 닫기 · 이벤트 기록 실패", () => {
     const app = await startApp()
     const c = await app.login("agent-a")
     const d = app.db()
-    const id = seedConversation(app, "a")
+    // 「완료로 바꿈」이 실제 변경이어야 이벤트 기록 실패를 주입할 수 있음(이미 완료면 변경 없음 200)
+    const id = seedConversation(app, "a", "status <> 'done'")
     const snapshot = () =>
       JSON.stringify({
         m: count(d, "message"),
@@ -541,15 +542,7 @@ describe("스트림 — 닫기 · 이벤트 기록 실패", () => {
             .get()
         )?.s ?? 0,
       )
-    const unreadId = String(
-      /** @type {{ id: string }} */ (
-        d
-          .prepare(
-            "SELECT id FROM conversation WHERE tenant_id = 'a' AND unread > 0 LIMIT 1",
-          )
-          .get()
-      ).id,
-    )
+    const unreadId = String(conversationOf(d, "a", "unread > 0").id)
     const cases = /** @type {const} */ ([
       [
         "message.created",

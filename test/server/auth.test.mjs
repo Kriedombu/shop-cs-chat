@@ -6,7 +6,13 @@ import { COPY } from "../../src/copy.js"
 import { SESSION_MAX_AGE } from "../../src/server/gate.js"
 import { sha256 } from "../../src/server/ids.js"
 import { LOGIN_LIMIT } from "../../src/server/auth.js"
-import { cookieFrom, count, startApp, tokenOf } from "../helpers/app.mjs"
+import {
+  conversationOf,
+  cookieFrom,
+  count,
+  startApp,
+  tokenOf,
+} from "../helpers/app.mjs"
 import { startServer } from "../helpers/server.mjs"
 
 describe("상담원 세션", () => {
@@ -94,9 +100,7 @@ describe("상담원 세션", () => {
 
   it("T-13 세션 없는 요청 → 401(지금 세션 · 목록 · 상세 · 답장 · 상태 변경) — SSE 몫은 B5", async () => {
     const app = await startApp()
-    const id = /** @type {any} */ (
-      app.db().prepare("SELECT id FROM conversation LIMIT 1").get()
-    ).id
+    const id = conversationOf(app.db(), "a").id
     const asks = [
       app.get("/api/session"),
       app.get("/api/inbox/conversations"),

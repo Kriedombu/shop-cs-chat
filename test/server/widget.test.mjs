@@ -14,7 +14,7 @@ import {
   VISITOR_MESSAGE_LIMIT,
 } from "../../src/server/widget.js"
 import seedData from "../../src/server/seed-data.json" with { type: "json" }
-import { count, startApp } from "../helpers/app.mjs"
+import { conversationOf, count, startApp } from "../helpers/app.mjs"
 import { until } from "../helpers/until.mjs"
 
 const WA = seedData.widgets.a
@@ -177,13 +177,7 @@ describe("방문자 · 토큰", () => {
   it("T-40 T-43 Origin을 꾸민 요청 · 토큰 없음 → 새 대화 열기만 되고 기존 대화(시드 웹 채팅)에는 닿지 못함", async () => {
     const app = await startApp()
     const db = app.db()
-    const seeded = /** @type {any} */ (
-      db
-        .prepare(
-          "SELECT id FROM conversation WHERE tenant_id = 'a' AND channel = 'web' LIMIT 1",
-        )
-        .get()
-    )
+    const seeded = conversationOf(db, "a", "channel = 'web'")
     const before = fingerprint(db)
     const noToken = await app.post(
       `/api/w/conversations/${seeded.id}/messages`,

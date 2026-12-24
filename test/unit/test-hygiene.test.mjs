@@ -15,12 +15,16 @@
 // ⑨ 시험은 자기가 남긴 것만 읽는다(SSE 이벤트 — 순서 B5): 받은 이벤트를 종류(type)만으로 거르지 않고 그 시험의 표지(본문 · 대화 ID · 스냅샷)로 거른 뒤 센다 ·
 //    assert에서 받은 이벤트 수(.events.length) · 이벤트 표 줄 수(count(…, "event"))를 그대로 세지 않는다(0 · 앞 값과 견줄 때만 됨 — 「하나도 없음」 · 「바뀌지 않음」은 남의 것이 섞여도 같은 뜻)
 //    까닭: 시드 · 다른 시험 · 같은 화면의 다른 요청이 남긴 이벤트가 섞이면 수가 바뀐다(데모 A 꼴)
+// ⑩ 시드 줄은 test/helpers/app.mjs conversationOf(db, 고객사, 조건)로만 고른다 — 시험 파일에서 SQL `LIMIT 1`로 직접 고르지 않음 · 기대는 상태는 조건에 적음
+//    까닭(B6 앞 CI): ID가 뜰 때마다 무작위라 `ORDER BY id LIMIT 1`이 실행마다 다른 시드 대화를 골랐고, 이미 「완료」인 대화를 고른 실행(약 25%)에서
+//    T-75의 「완료로 바꿈」이 변경 없음 200이 되어 빨강 · T-15는 상태 이벤트 없이 「새지 않음」을 단언해 확인한 것 없이 초록이었다. conversationOf는 마지막 메시지 시각 순(고객사 안에서 겹치지 않음 — 이 검사가 봄)이라 늘 같은 줄
 // 뒤 순서에서 더할 것: ⑨를 웹훅 기록(B8)으로 넓힘 · 「시각 · 날짜에 따라 바뀌는 수를 단언하지 않음」(데모 A R-310)
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
 import { describe, it } from "node:test"
 import { stripComments } from "../../scripts/copy-check.mjs"
+import seedData from "../../src/server/seed-data.json" with { type: "json" }
 
 const ROOT = join(import.meta.dirname, "../..")
 
@@ -197,6 +201,20 @@ export function ownEventViolations(files) {
   return bad
 }
 
+/** ⑩ 시드 줄 고르기 — 시험 파일이 SQL `LIMIT 1`로 줄 하나를 직접 고르지 않음. ID는 뜰 때마다 무작위라 `ORDER BY id` · 순서 없는 `LIMIT 1`은 실행마다 다른 줄을 고르고, 그 줄의 상태에 기댄 단언은 돌릴 때마다 결과가 바뀐다(T-75가 CI에서 약 25%로 실패한 꼴). 줄은 도우미 `conversationOf(db, 고객사, 조건)` 하나로 — 시드의 마지막 메시지 시각 순이라 늘 같은 줄 · 기대는 상태는 조건에 적음 @param {F[]} files */
+export function seedPickViolations(files) {
+  /** @type {string[]} */
+  const bad = []
+  for (const { file, src } of files) {
+    if (file.startsWith("test/helpers/")) continue
+    for (const m of src.matchAll(/["'`][^"'`]*\bLIMIT\s+1\b[^"'`]*["'`]/gi))
+      bad.push(
+        `${file}: 시드 줄을 SQL로 직접 고름(conversationOf를 씀) — ${m[0].slice(0, 60)}`,
+      )
+  }
+  return bad
+}
+
 describe("시험 위생", () => {
   const all = read(["test", "scripts"])
   const tests = read(["test"])
@@ -236,7 +254,41 @@ describe("시험 위생", () => {
     assert.deepEqual(ownEventViolations(tests), [])
   })
 
+  it("⑩ 시드 줄은 conversationOf로만 고름 · 고르는 순서가 늘 같음", () => {
+    assert.deepEqual(seedPickViolations(tests), [])
+    // conversationOf는 마지막 메시지 시각 순 — 고객사 안에서 겹치지 않아야 늘 같은 줄
+    for (const [tenant, list] of Object.entries(seedData.conversations)) {
+      const last = list.map((c) => Math.min(...c.messages.map((m) => m.ago)))
+      assert.equal(
+        new Set(last).size,
+        last.length,
+        `${tenant}: 마지막 메시지 시각이 겹침`,
+      )
+    }
+  })
+
   it("검사가 위반을 잡음(견본)", () => {
+    assert.deepEqual(
+      seedPickViolations([
+        {
+          file: "test/helpers/app.mjs",
+          src: '"SELECT * FROM conversation ORDER BY last_message_at DESC LIMIT 1"',
+        },
+        {
+          file: "test/server/ok.mjs",
+          src: 'conversationOf(app.db(), "a", "status <> \'done\'")',
+        },
+        {
+          file: "test/server/byid.mjs",
+          src: '"SELECT id FROM conversation WHERE tenant_id = ? ORDER BY id LIMIT 1"',
+        },
+        {
+          file: "test/server/any.mjs",
+          src: "`SELECT id FROM conversation LIMIT 1`",
+        },
+      ]).map((v) => v.split(":")[0]),
+      ["test/server/byid.mjs", "test/server/any.mjs"],
+    )
     assert.deepEqual(
       ownEventViolations([
         {
