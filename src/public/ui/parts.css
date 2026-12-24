@@ -1082,7 +1082,9 @@ strong.s-text {
   border-color: var(--danger);
 }
 
-.s-control[data-focus] {
+/* 초점 고리 — 시안 그림의 [data-focus]와 실제 초점(안의 입력이 초점)이 같은 모양(WCAG 2.4.7 · 아래 input:focus는 고리를 칸으로 옮기려고 끔) */
+.s-control[data-focus],
+.s-control:focus-within {
   outline: medium solid var(--focus);
   outline-offset: calc(var(--kui-space-1) / -2);
 }

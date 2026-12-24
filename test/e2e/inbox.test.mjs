@@ -405,11 +405,12 @@ describe("Chrome — 상담 인박스 화면", () => {
   for (const width of [360, 1280])
     it(`T-142 키보드만으로 로그인 → 대화 → 답장 → 상태 · 초점 표시 · 말풍선은 연 단추로 초점 복귀(${width})`, async () => {
       const { page, errors } = await newPage({ width })
-      /** 초점 칸 · 초점 표시가 보이는지 */
+      /** 초점 칸 · 초점 표시가 보이는지 — 입력 칸은 고리를 감싼 칸(.s-control)이 그림 */
       const focus = () =>
         page.evaluate(() => {
           const e = /** @type {HTMLElement | null} */ (document.activeElement)
-          const st = e ? getComputedStyle(e) : null
+          const ringed = e?.closest(".s-control") ?? e
+          const st = ringed ? getComputedStyle(ringed) : null
           return {
             tag: e?.tagName ?? "",
             cls: e?.className ?? "",
@@ -447,7 +448,8 @@ describe("Chrome — 상담 인박스 화면", () => {
         // 대화를 열면 초점은 대화 머리(제목)
         assert.equal((await focus()).tag, "H2")
 
-        await tabTo((f) => f.tag === "TEXTAREA")
+        const ta = await tabTo((f) => f.tag === "TEXTAREA")
+        assert.ok(ta.ring, "답장 칸 초점 표시")
         const before = await page.$$eval(".s-msg", (m) => m.length)
         await page.keyboard.type("키보드로 보냅니다.")
         await page.keyboard.down("Control")
