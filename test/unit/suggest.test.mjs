@@ -24,7 +24,7 @@ const conv = (customer, extra = {}) => ({
 })
 
 describe("모의 후보(README N40)", () => {
-  it("N40 주제: 가장 최근 손님 글부터 낱말로 · 없으면 앞 글 · 아무것도 없으면 other", () => {
+  it("T-83 N40 주제: 가장 최근 손님 글부터 낱말로 · 없으면 앞 글 · 아무것도 없으면 other", () => {
     assert.equal(topicOf(conv(["니트가 아직 도착하지 않았습니다"])), "delivery")
     assert.equal(
       topicOf(conv(["배송이 늦습니다", "사이즈 교환이 되나요"])),
@@ -37,7 +37,7 @@ describe("모의 후보(README N40)", () => {
     assert.equal(topicOf(conv(["반품 문의", "감사합니다"])), "refund")
   })
 
-  it("N40 견본: 손님 표시 · 주문 번호를 채움 · 같은 내용이면 같은 글 · 돌려줄 때마다 새 객체", () => {
+  it("T-83 N40 견본: 손님 표시 · 주문 번호를 채움 · 같은 내용이면 같은 글 · 돌려줄 때마다 새 객체", () => {
     const c = conv([
       "주문 번호는 OD-20261221-0417입니다. 아직 도착하지 않았습니다.",
     ])
@@ -62,7 +62,7 @@ describe("모의 후보(README N40)", () => {
 })
 
 describe("꼴 검사(A2)", () => {
-  it("A2 칸마다 앞뒤 공백 뺀 1 – 2,000자 · 앞 칸과 같은 글은 뺌 · 번호는 접근을 따름 · 꼴이 아니면 빈 배열", () => {
+  it("T-81 A2 칸마다 앞뒤 공백 뺀 1 – 2,000자 · 앞 칸과 같은 글은 뺌 · 번호는 접근을 따름 · 꼴이 아니면 빈 배열", () => {
     assert.deepEqual(
       checkDrafts({ direct: " 가 ", empathy: "나", clarify: "다" }).map((i) => [
         i.index,
@@ -101,7 +101,7 @@ describe("꼴 검사(A2)", () => {
 })
 
 describe("모델에 보내는 것(README N41)", () => {
-  it("N41 최근 20개만 · 글쓴이 · 글 · 꺾쇠는 글자 참조로(감싼 틀을 깨지 못함) · 고객사 · 채널 · 손님 표시", () => {
+  it("T-85 N41 최근 20개만 · 글쓴이 · 글 · 꺾쇠는 글자 참조로(감싼 틀을 깨지 못함) · 고객사 · 채널 · 손님 표시", () => {
     const many = Array.from({ length: 25 }, (_, i) => `글${i}`)
     const u = userContent(conv(many))
     assert.equal((u.match(/<message /g) ?? []).length, RECENT)
@@ -122,7 +122,7 @@ describe("모델에 보내는 것(README N41)", () => {
 })
 
 describe("모드 판정(README N38)", () => {
-  it("N38 없음 → 모의 · live + 키 → 실제 · live + 키 없음 → 실제(키 없음) · 운영 + live → 던짐 · 모르는 값 → 던짐 · 시간 한도 손잡이", () => {
+  it("T-83 T-84 N38 없음 → 모의 · live + 키 → 실제 · live + 키 없음 → 실제(키 없음) · 운영 + live → 던짐 · 모르는 값 → 던짐 · 시간 한도 손잡이", () => {
     assert.deepEqual(aiFromEnv({}), { mode: "mock" })
     assert.deepEqual(aiFromEnv({ AI_MODE: "" }), { mode: "mock" })
     // 운영에서도 AI_MODE가 없으면 모의로 뜸(공개 배포)
@@ -177,7 +177,7 @@ describe("모드 판정(README N38)", () => {
 })
 
 describe("오류 갈래(A4)", () => {
-  it("A4 SDK 오류 → 까닭(하위 클래스 먼저) · 까닭 → 응답", () => {
+  it("T-84 A4 SDK 오류 → 까닭(하위 클래스 먼저) · 까닭 → 응답", () => {
     const h = new Headers()
     const api = (/** @type {number} */ s) =>
       Anthropic.APIError.generate(s, { type: "error" }, "x", h)

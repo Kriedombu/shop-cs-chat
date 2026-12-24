@@ -7,9 +7,12 @@
 //     닫힌 실패(200이 아닌 응답)는 세션을 물어 401 → 로그인 · 503 → 「서버를 준비하고 있습니다」 · 그 밖 → 늘려 가는 간격으로 새로 엶(ui/reconnect.js)
 //     25초 동안 아무것도 안 옴(핑 포함 — 인박스 핑은 이름 붙은 이벤트 · api.md 「SSE 공통」) · bfcache에서 돌아옴 → 닫고 새로 엶(새 연결은 스냅샷)
 //   쓰던 글은 대화마다 서버 상태와 따로 — 탭 저장소(sessionStorage)에 두어 서버가 다시 떠 로그인을 거쳐 돌아와도 남는다(T-77 · E49)
+// SC-3.1 답변 후보 판(순서 B6 · 계획 3-D · 결정 D-038): 입력 칸 바로 위 카드 · 받기 단추는 입력 칸 아래 줄 맨 앞(와이어프레임 판정 W3b-1 · 시안 C)
+//   고른 후보 참조(runId · index)는 쓰던 글과 함께 탭 저장소에 — 보낼 때 실어 보내고 「고쳐 보냄」 · 「그대로 보냄」은 서버가 정함(A7)
+//   받는 도중 다른 대화로 가면(답장 칸을 새로 만듦) 늦게 온 응답은 버림(A12) · 실패는 실패로 보이고 모의 후보로 바꾸지 않음
 import { COPY } from "../../copy.js"
 import { isNewer, parseEventId } from "../ui/event-id.js"
-import { el, part, setIcons, toastWin } from "../ui/parts.js"
+import { el, part, setIcons, toastWin, winSlot } from "../ui/parts.js"
 import {
   FAIL_AFTER,
   WATCH_MS,
@@ -29,12 +32,16 @@ import {
 } from "./lib.js"
 
 const T = COPY.inbox
+const S = COPY.suggest
 /** @typedef {"waiting" | "in_progress" | "done"} Status */
 /** @typedef {"web" | "store" | "email"} Channel */
 /** @typedef {{ id: string, channel: Channel, status: Status, customer: string, preview: string, lastMessageAt: string, unread: number }} Summary */
-/** @typedef {{ id: string, author: "customer" | "agent" | "auto", agentName: string | null, body: string, createdAt: string }} Message */
+/** @typedef {{ id: string, author: "customer" | "agent" | "auto", agentName: string | null, body: string, createdAt: string, viaSuggestion?: "as_is" | "edited" | null }} Message */
 /** @typedef {Summary & { messages: Message[] }} Conversation */
-/** @typedef {{ body: string, customer: string, startedAt: string }} Draft */
+/** @typedef {{ runId: string, index: number }} SuggestionRef */
+/** @typedef {{ body: string, customer: string, startedAt: string, ref?: SuggestionRef }} Draft */
+/** @typedef {"direct" | "empathy" | "clarify"} Approach */
+/** @typedef {{ runId: string, mode: "mock" | "live", items: { index: number, approach: Approach, body: string }[], partial: boolean }} Suggestions */
 /** @typedef {"connecting" | "live" | "reconnecting" | "resync" | "notReady" | "failing"} Phase */
 
 const STATUSES = /** @type {Status[]} */ (["waiting", "in_progress", "done"])
@@ -129,8 +136,21 @@ function loadDrafts() {
         typeof d?.body === "string" &&
         typeof d?.customer === "string" &&
         typeof d?.startedAt === "string"
-      )
-        out.set(id, d)
+      ) {
+        // 고른 후보 참조는 꼴이 맞을 때만(깨지면 참조 없이 — 서버가 검사하므로 꾸민 값도 400)
+        const ref = d.ref
+        const okRef =
+          typeof ref?.runId === "string" &&
+          Number.isInteger(ref?.index) &&
+          ref.index >= 0 &&
+          ref.index <= 2
+        out.set(id, {
+          body: d.body,
+          customer: d.customer,
+          startedAt: d.startedAt,
+          ...(okRef ? { ref: { runId: ref.runId, index: ref.index } } : {}),
+        })
+      }
   } catch {
     // 저장소를 쓸 수 없음 · 깨진 값 — 메모리에만
   }
@@ -150,17 +170,22 @@ function saveDrafts() {
   }
 }
 
-/** 쓰던 글 — 비면 지움 · 원래 대화 표시(손님 · 시작 시각)를 함께 둠 @param {string} id @param {string} body */
-function setDraft(id, body) {
+/**
+ * 쓰던 글 — 비면 지움(고른 후보 참조도 함께 — A12) · 원래 대화 표시(손님 · 시작 시각)를 함께 둠
+ * @param {string} id @param {string} body @param {SuggestionRef | null} [ref] 고른 후보(undefined면 앞 값 그대로)
+ */
+function setDraft(id, body, ref) {
   if (!body) drafts.delete(id)
   else {
     const c = state.convs.get(id)
     const prev = drafts.get(id)
+    const keep = ref === undefined ? prev?.ref : (ref ?? undefined)
     drafts.set(id, {
       body,
       customer: c?.customer ?? prev?.customer ?? "",
       startedAt:
         c?.messages[0]?.createdAt ?? prev?.startedAt ?? c?.lastMessageAt ?? "",
+      ...(keep ? { ref: keep } : {}),
     })
   }
   saveDrafts()
@@ -1266,6 +1291,18 @@ function itemOf(c, m) {
       name: m.agentName ?? T.agent,
       at: timeOf(m.createdAt),
       t: m.body,
+      // 후보로 보낸 글 — 상담원만 봄(위젯 · 방문자 스트림에는 칸이 없음 · SC-3.1)
+      ...(m.viaSuggestion
+        ? {
+            foot: {
+              k: "text",
+              tone: "muted",
+              size: "x",
+              i: "sparkles",
+              t: m.viaSuggestion === "edited" ? S.sentEdited : S.sentAsIs,
+            },
+          }
+        : {}),
     }
   return {
     who: "bot",
@@ -1387,9 +1424,14 @@ function replyBox(id) {
   const send = /** @type {HTMLButtonElement} */ (
     part({ k: "button", v: "primary", i: "send", t: T.send })
   )
+  const sug = suggestPanel(id, ta, () => {
+    clientId = null
+    sync()
+  })
+  // 입력 칸 아래 줄 — 받기 단추 맨 앞 · 보내기 끝(와이어프레임 SC-3.1 「답장 칸 아래」)
   const foot = el("div", "s-row")
-  foot.dataset.v = "end"
-  foot.append(send)
+  foot.dataset.v = "between"
+  foot.append(sug.opener, send)
   /** @type {string | null} */
   let clientId = null
   let busy = false
@@ -1426,11 +1468,13 @@ function replyBox(id) {
     label.textContent = T.sending
     sync()
     put(err, null)
+    // 고른 후보가 있으면 참조를 실음 — 「고쳐 보냄」 · 「그대로 보냄」은 서버가 정함(A7)
+    const ref = drafts.get(id)?.ref
     const r = await api(
       `/api/inbox/conversations/${encodeURIComponent(id)}/messages`,
       {
         method: "POST",
-        body: { body, clientId },
+        body: ref ? { body, clientId, suggestion: ref } : { body, clientId },
       },
     )
     busy = false
@@ -1441,6 +1485,8 @@ function replyBox(id) {
       setDraft(id, "")
       clientId = null
       sync()
+      // 보낸 뒤 판은 닫힘(A12)
+      sug.close(false)
       ta.focus()
       // 보낸 글은 응답으로 바로 붙임 — 같은 메시지의 이벤트는 ID로 걸러짐
       const c = state.convs.get(id)
@@ -1477,8 +1523,224 @@ function replyBox(id) {
     )
   }
 
-  box.append(field, err, foot)
+  box.append(sug.slot, field, err, foot)
   return box
+}
+
+/**
+ * SC-3.1 답변 후보 판 — 받기 단추(입력 칸 아래 줄 맨 앞) · 판(입력 칸 위: 머리 · 경고 · 후보 셋 · 오류)
+ * 받는 도중 판이 쪽에서 떨어지면(다른 대화) 늦게 온 응답은 버림 · 다시 누르면 앞 응답도 버림(차례 번호)
+ * @param {string} id @param {HTMLTextAreaElement} ta @param {() => void} changed 답장 칸 글을 바꿨음(보내기 상태 · 같은 답장 번호 풂)
+ */
+function suggestPanel(id, ta, changed) {
+  const slot = el("div", "a-slot")
+  const opener = /** @type {HTMLButtonElement} */ (
+    part({ k: "button", v: "secondary", sz: "sm", i: "sparkles", t: S.get })
+  )
+  opener.dataset.act = "suggest"
+  const label = sub(opener, ".s-bt")
+  let seq = 0
+  let busy = false
+  /** 빈도 한도로 막힌 동안(Retry-After) */
+  let limited = false
+  const sync = () => {
+    opener.disabled = busy || limited
+  }
+  const setBusy = (/** @type {boolean} */ on) => {
+    busy = on
+    label.textContent = on ? S.getting : S.get
+    opener.querySelector(".s-spin")?.remove()
+    if (on) {
+      opener.setAttribute("aria-busy", "true")
+      opener.prepend(el("span", "s-spin"))
+    } else opener.removeAttribute("aria-busy")
+    sync()
+  }
+  /** @param {boolean} back 받기 단추로 초점 */
+  const close = (back) => {
+    seq++
+    if (busy) setBusy(false)
+    const had = slot.contains(document.activeElement)
+    put(slot, null)
+    if (back || had) opener.focus()
+  }
+
+  /** 판 머리 — 「답변 후보」 + 모드(받은 응답의 mode — 받기 전 · 실패면 없음) + 닫기 @param {"mock" | "live" | null} mode */
+  const head = (mode) => {
+    const h = part({
+      k: "row",
+      v: "between",
+      items: [
+        {
+          k: "row",
+          items: [
+            { k: "text", t: S.title, strong: true, i: "sparkles" },
+            ...(mode
+              ? [
+                  {
+                    k: "badge",
+                    t: mode === "live" ? S.live : S.mock,
+                    tone: "accent",
+                    i: "flask-conical",
+                  },
+                ]
+              : []),
+          ],
+        },
+        { k: "icon", i: "x", t: S.close },
+      ],
+    })
+    sub(h, ":scope > .s-ibtn").addEventListener("click", () => close(true))
+    return h
+  }
+
+  /** 판(카드 한 장 — 이름은 머리 글) @param {"mock" | "live" | null} mode @param {Element[]} body */
+  const panel = (mode, body) => {
+    const sec = el("section", "a-sug")
+    sec.setAttribute("aria-label", S.title)
+    sec.append(head(mode), ...body)
+    put(slot, sec)
+    return sec
+  }
+
+  /** @param {Suggestions} data */
+  const drawItems = (data) => {
+    const list = part({
+      k: "list",
+      items: data.items.map((it) => ({
+        t: S.approaches[it.approach],
+        d: it.body,
+        end: { k: "button", v: "secondary", sz: "sm", t: S.use },
+      })),
+    })
+    list.querySelectorAll(".s-li").forEach((li, i) => {
+      const it = data.items[i]
+      const b = /** @type {HTMLButtonElement} */ (li.querySelector(".s-btn"))
+      // 같은 이름 단추 셋 — 접근 이름에 그 접근을 붙임(보이는 글이 앞 — WCAG 2.5.3)
+      b.setAttribute("aria-label", `${S.use} · ${S.approaches[it.approach]}`)
+      b.addEventListener("click", () =>
+        choose({ runId: data.runId, index: it.index }, it.body, b),
+      )
+    })
+    const body = data.partial
+      ? [part({ k: "banner", tone: "warning", t: S.partial }), list]
+      : [list]
+    panel(data.mode, body)
+  }
+
+  /**
+   * 고르기 — 쓰던 글이 없거나 후보와 같으면 바로 넣음 · 다르면 「바꿀까요」(A12)
+   * @param {SuggestionRef} ref @param {string} body @param {HTMLButtonElement} from
+   */
+  const choose = async (ref, body, from) => {
+    const now = ta.value.trim()
+    if (now && now !== body.trim() && !(await confirmReplace(from))) return
+    ta.value = body
+    setDraft(id, body, ref)
+    changed()
+    ta.focus()
+  }
+
+  /** @param {import("./lib.js").Reply} r */
+  const drawFailure = (r) => {
+    if (r.status === 429) {
+      // 거절 — Retry-After 동안 받기 단추를 막음(서버 본문 retryAfter · 초)
+      limited = true
+      sync()
+      const wait = Math.max(1, Number(r.data?.retryAfter) || 1)
+      setTimeout(() => {
+        limited = false
+        sync()
+      }, wait * 1000)
+      panel(null, [part({ k: "banner", tone: "warning", t: S.rateLimited })])
+      return
+    }
+    const code = /** @type {keyof typeof S.reasons} */ (r.data?.error)
+    const reason = S.reasons[code] ?? messageOf(r, "")
+    const banner = part({
+      k: "banner",
+      tone: "danger",
+      t: S.failed,
+      ...(reason ? { d: reason } : {}),
+    })
+    // 시간 넘김에는 「다시」(SC-3.1)
+    if (code === "ai_timeout") {
+      const again = /** @type {HTMLButtonElement} */ (
+        part({ k: "button", v: "secondary", sz: "sm", t: S.retry })
+      )
+      again.addEventListener("click", () => fetchSuggestions())
+      withAct(banner, again)
+    }
+    panel(null, [banner])
+  }
+
+  const fetchSuggestions = async () => {
+    if (busy || limited) return
+    const mine = ++seq
+    setBusy(true)
+    const sec = panel(null, [part({ k: "skeleton", l: 3 })])
+    sec.setAttribute("aria-busy", "true")
+    const r = await api(
+      `/api/inbox/conversations/${encodeURIComponent(id)}/suggestions`,
+      { method: "POST", body: {} },
+    )
+    // 늦게 온 응답 — 다른 대화로 갔거나(판이 쪽에서 떨어짐) 닫았거나 다시 받았음
+    if (mine !== seq || !slot.isConnected) return
+    setBusy(false)
+    if (r.status === 200) drawItems(r.data)
+    else drawFailure(r)
+  }
+
+  opener.addEventListener("click", () => fetchSuggestions())
+  return { slot, opener, close }
+}
+
+/**
+ * 「쓰던 글을 후보로 바꿀까요?」 확인 창(kui ConfirmDialog — 모달 dialog · Esc는 그대로 두기 · 초점은 덜 해로운 「그대로 두기」부터)
+ * 닫으면 연 단추로 초점(바꾸면 고른 쪽이 답장 칸으로 옮김)
+ * @param {HTMLButtonElement} from @returns {Promise<boolean>}
+ */
+function confirmReplace(from) {
+  return new Promise((done) => {
+    const dlg = /** @type {HTMLDialogElement} */ (el("dialog", "w-ov a-dialog"))
+    dlg.dataset.kind = "dialog"
+    const win = el("section", "w-win s-win")
+    const title = /** @type {HTMLElement} */ (
+      part({ k: "title", lv: 2, t: S.replaceTitle })
+    )
+    title.id = "a-replace-title"
+    dlg.setAttribute("aria-labelledby", title.id)
+    const keep = /** @type {HTMLButtonElement} */ (
+      part({ k: "button", v: "secondary", t: S.keep })
+    )
+    const replace = /** @type {HTMLButtonElement} */ (
+      part({ k: "button", v: "primary", t: S.replace })
+    )
+    keep.autofocus = true
+    const acts = el("div", "s-cf")
+    acts.append(keep, replace)
+    win.append(title, part({ k: "para", t: S.replaceHint }), acts)
+    winSlot("dialog", win)
+    dlg.append(win)
+    let answered = false
+    const finish = (/** @type {boolean} */ yes) => {
+      if (answered) return
+      answered = true
+      dlg.close()
+      dlg.remove()
+      if (!yes) from.focus()
+      done(yes)
+    }
+    keep.addEventListener("click", () => finish(false))
+    replace.addEventListener("click", () => finish(true))
+    // Esc — 브라우저가 닫기 전에 받아 그대로 두기로
+    dlg.addEventListener("cancel", (e) => {
+      e.preventDefault()
+      finish(false)
+    })
+    $.frame.append(dlg)
+    dlg.showModal()
+  })
 }
 
 /** 띠 글 아래에 동작 단추(kui Alert — 동작은 글 아래) @param {Element} banner @param {Element} act */

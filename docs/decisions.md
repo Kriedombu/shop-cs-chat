@@ -378,3 +378,9 @@
   - 타입: 시간 넘김 `APIConnectionTimeoutError`(`APIConnectionError`의 하위) · `AuthenticationError` 401 · `PermissionDeniedError` 403 · `RateLimitError` 429 · `OverloadedError` 529(`InternalServerError`의 하위) · `InternalServerError` 5xx · `output_config.format = { type: "json_schema", schema }` · beta `fallbacks: "default" | [{ model }]`
   - 갈래: 401 · 403 · 429 · 500 · 529 · 끊김 · 늦음이 각각 위 클래스로 · 닿은 수 1(`maxRetries: 0`) · **SDK 기본 재시도면 500에 닿은 수 3 · 1.3초**(A3 근거) · 거절(`stop_reason: "refusal"`) · 잘림(`max_tokens`)은 **오류가 아니라 200 성공**으로 옴 → 서버가 `stop_reason`을 봄 · 오류 글에 키가 들어가지 않음 · 요청 경로 `/v1/messages` · beta는 머리글 `anthropic-beta`
   - 시간 넘김은 연결 오류의 하위 클래스라 먼저 가린다
+- 구현 메모(2026-12-25 · 3-B – 3-F):
+  - 모의 견본 글은 계획의 `mock-replies.json`이 아니라 `src/copy.js` `mockSuggest`(화면 글 한 곳 · 합니다체 검사가 그대로 봄) · 모델 지시문은 `src/server/ai/system-prompt.txt`(코드 밖 글 — 문구 검사 대상 아님 · 응답 · 로그에 없음 T-85)
+  - 뜰 때 AI 모드는 따로 줄을 내지 않고 `boot.listen` 칸(`aiMode` · 실제면 `aiKey` 있음 여부)에 실음 — 따로 내면 뜨는 차례 시험(T-02)이 깨짐
+  - 판 자리: 계획 A12 · 명세의 「답장 칸 아래」는 시안 C · 와이어프레임 판정 W3b-1(입력 칸 바로 위 카드 · 받기 단추는 입력 칸 아래 줄 맨 앞)을 잘못 옮긴 글 → 승인된 디자인 토대대로 넣고 명세를 고침(협업 요청 J-18 ①)
+  - 화면 세부(시안 · 명세가 정하지 않은 것)는 권고안으로 넣고 J-18에 적음 · 「바꿀까요」 확인 창은 모달 `dialog`(맨 위 층 — 초점 가둠 · Esc는 그대로 두기 · 첫 초점 「그대로 두기」) · 틀의 창 규칙(`.w-ov[data-kind="dialog"]`)을 그대로 씀
+  - 화면 시험(`test/e2e/inbox-suggest.test.mjs` · 포트 4337 실제 모드 + 가짜 모델 서버 · 4338 모의): 9개 · 위반 주입 여덟(참조 안 실음 · 저장소에 안 둠 · 묻지 않고 바꿈 · 창 첫 초점 · 늦은 응답을 지금 대화에 · 지워도 참조 남음 · 거절에 안 막음 · 표시 안 그림) 모두 빨강 · 파일 5번 되풀이 초록 · 상태 그림은 꾸민 응답(상담원마다 1분 10번 한도 — 실제 호출은 시험마다 셈 · 고객사 A 7번 · B 5번)

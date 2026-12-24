@@ -141,3 +141,34 @@ a.s-item:hover {
     margin-block-start: auto;
   }
 }
+
+/* SC-3.1 답변 후보 판 — 입력 칸 위 카드 한 장(머리 · 경고 · 후보 셋 · 오류). 모양은 부품 그대로 · 쌓는 간격만 */
+.a-sug {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kui-space-2);
+}
+
+/* 확인 창은 모달 dialog(맨 위 층 — 초점 가둠 · Esc) — 자리 · 모양은 틀의 창 규칙(.w-ov[data-kind="dialog"])을 그대로 쓰고
+   브라우저 기본 dialog 모양만 걷음 · 덮개는 틀이 그림(frame.css — 틀의 자식 창) */
+dialog.a-dialog {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  inline-size: auto;
+  block-size: auto;
+  max-inline-size: none;
+  max-block-size: none;
+  background: transparent;
+  color: inherit;
+}
+
+dialog.a-dialog:not([open]) {
+  display: none;
+}
+
+dialog.a-dialog::backdrop {
+  background: transparent;
+}

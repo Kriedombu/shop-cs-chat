@@ -43,7 +43,7 @@ describe("SDK 경계", () => {
     src: readFileSync(p, "utf8"),
   }))
 
-  it("N38 SDK는 live.js에서만 · 동적으로 · 화면 쪽에 키 없음", () => {
+  it("T-83 N38 SDK는 live.js에서만 · 동적으로 · 화면 쪽에 키 없음", () => {
     const live = files.find((f) => f.file === LIVE)
     assert.ok(live && /import\(\s*"@anthropic-ai\/sdk"\s*\)/.test(live.src))
     assert.deepEqual(boundaryViolations(files), [])
