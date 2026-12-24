@@ -1,13 +1,18 @@
 // 상담 인박스 화면 라우트(순서 B3 · src/server/pages.js) — 세션 없으면 로그인으로 · 돌아올 주소 · 보안 머리글 · 정적 파일
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { safeNext } from "../../src/server/pages.js"
+import { safeNext as pageNext } from "../../src/public/app/lib.js"
+import { safeNext as serverNext } from "../../src/server/pages.js"
 import { startApp } from "../helpers/app.mjs"
 
 describe("화면 라우트", () => {
   it("T-20 세션 없이 /inbox · /inbox/c/<ID>를 열면 /login?next=<그 주소>로 · 세션이 있으면 껍데기", async () => {
     const app = await startApp()
-    for (const path of ["/inbox", "/inbox/c/c_abc123"]) {
+    for (const path of [
+      "/inbox",
+      "/inbox/c/c_abc123",
+      "/inbox?status=done&channel=web",
+    ]) {
       const r = await app.get(path)
       assert.equal(r.status, 302, path)
       assert.equal(
@@ -16,6 +21,11 @@ describe("화면 라우트", () => {
       )
       assert.equal(r.headers.get("cache-control"), "no-store")
     }
+    // 쿼리로 꾸민 돌아올 주소는 /inbox로
+    assert.equal(
+      (await app.get("/inbox?x=//evil.test")).headers.get("location"),
+      `/login?next=${encodeURIComponent("/inbox")}`,
+    )
     const cookie = await app.login("agent-a")
     const r = await app.get("/inbox/c/c_abc123", { cookie })
     assert.equal(r.status, 200)
@@ -24,18 +34,33 @@ describe("화면 라우트", () => {
     assert.equal((await app.get("/login")).status, 200)
   })
 
-  it("T-20 돌아올 주소는 인박스 쪽만 — 다른 출처 · 경로 올라가기는 /inbox", () => {
-    assert.equal(safeNext("/inbox"), "/inbox")
-    assert.equal(safeNext("/inbox/c/c_x-1"), "/inbox/c/c_x-1")
-    for (const bad of [
-      "//evil.test/inbox",
-      "https://evil.test/inbox",
-      "/inbox/../login",
-      "/inbox/c/a/b",
-      "/inboxx",
-      "",
-    ])
-      assert.equal(safeNext(bad), "/inbox", bad)
+  it("T-20 돌아올 주소는 인박스 쪽만 — 다른 출처 · 경로 올라가기는 /inbox(서버 · 쪽 스크립트 같은 꼴)", () => {
+    for (const safeNext of [serverNext, pageNext]) {
+      assert.equal(safeNext("/inbox"), "/inbox")
+      assert.equal(safeNext("/inbox/c/c_x-1"), "/inbox/c/c_x-1")
+      // 거르기 쿼리는 남음(README N37)
+      assert.equal(
+        safeNext("/inbox?status=done&channel=web"),
+        "/inbox?status=done&channel=web",
+      )
+      assert.equal(
+        safeNext("/inbox/c/c_x-1?status=all"),
+        "/inbox/c/c_x-1?status=all",
+      )
+      for (const bad of [
+        "//evil.test/inbox",
+        "https://evil.test/inbox",
+        "/inbox/../login",
+        "/inbox/c/a/b",
+        "/inboxx",
+        "/inbox?next=//evil.test",
+        "/inbox?a=https://evil.test",
+        "/inbox?a=%2F%2Fevil.test",
+        "/inbox/c/a?x#y",
+        "",
+      ])
+        assert.equal(safeNext(bad), "/inbox", bad)
+    }
   })
 
   it("T-56 보안 머리글이 화면 · API 응답에 걸림(로컬 몫 — 배포 몫은 B10)", async () => {

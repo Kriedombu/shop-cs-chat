@@ -6,11 +6,13 @@ import { COPY } from "../../copy.js"
 
 /** 돌아올 주소 — 인박스 쪽만(서버 safeNext와 같은 꼴 · 열린 이동 막음) @param {string | null} path */
 export const safeNext = (path) =>
-  path && /^\/inbox(\/c\/[A-Za-z0-9_-]+)?$/.test(path) ? path : "/inbox"
+  path && /^\/inbox(\/c\/[A-Za-z0-9_-]+)?(\?[A-Za-z0-9_=&-]*)?$/.test(path)
+    ? path
+    : "/inbox"
 
 /** 세션이 끝났거나 서버가 다시 떴음 → 로그인으로(지금 주소를 돌아올 곳으로) */
 export function toLogin() {
-  const next = safeNext(location.pathname)
+  const next = safeNext(location.pathname + location.search)
   location.assign(`/login?next=${encodeURIComponent(next)}`)
 }
 

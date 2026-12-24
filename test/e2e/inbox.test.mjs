@@ -285,6 +285,108 @@ describe("Chrome — 상담 인박스 화면", () => {
       )
       await page.keyboard.press("Escape")
 
+      // 거르기는 주소 쿼리에 남음(SC-2 · README N37) — 탭 · 채널 → 주소 · 새로고침 · 대화 열고 닫기 · 모르는 값은 기본
+      const search = () => new URL(page.url()).search
+      await page.goto(`${s.url}/inbox`)
+      await shown(page, "a.s-item")
+      const historyLength = () => page.evaluate(() => history.length)
+      const h0 = await historyLength()
+      await page.click("#a-tab-done")
+      await until(async () => search() === "?status=done", {
+        what: "완료 탭이 주소에",
+      })
+      await page.click(".w-col[data-key='list'] .a-anchor .s-ibtn")
+      await shown(page, ".w-col[data-key='list'] .w-win [role='menuitemradio']")
+      await page.click(
+        ".w-col[data-key='list'] .w-win [role='menuitemradio']:nth-child(2)",
+      )
+      await until(async () => search() === "?status=done&channel=web", {
+        what: "채널이 주소에",
+      })
+      assert.equal(await historyLength(), h0, "거르기는 방문 기록을 쌓지 않음")
+      await page.reload()
+      await shown(page, "a.s-item")
+      assert.equal(
+        await page.$eval(
+          "[role='tab'][aria-selected='true']",
+          (e) => e.textContent,
+        ),
+        T.status.done,
+      )
+      /** @type {{ items: { id: string }[] }} */
+      const listed = await page.evaluate(async () =>
+        (
+          await fetch("/api/inbox/conversations?status=done&channel=web")
+        ).json(),
+      )
+      const rowIdsNow = () =>
+        page.$$eval("a.s-item", (a) =>
+          a.map((x) => /** @type {HTMLElement} */ (x).dataset.id),
+        )
+      assert.ok(listed.items.length > 0, "시드에 완료 · 웹 채팅 문의가 있음")
+      assert.deepEqual(
+        await rowIdsNow(),
+        listed.items.map((c) => c.id).slice(0, 50),
+        "새로고침 뒤 같은 거르기",
+      )
+      const pick = listed.items[0].id
+      await page.click(`a.s-item[data-id="${pick}"]`)
+      await until(
+        async () =>
+          new URL(page.url()).pathname === `/inbox/c/${pick}` &&
+          search() === "?status=done&channel=web",
+        { what: "대화 주소에도 거르기" },
+      )
+      await page.goBack()
+      await until(
+        async () =>
+          new URL(page.url()).pathname === "/inbox" &&
+          search() === "?status=done&channel=web",
+        { what: "뒤로 가도 거르기" },
+      )
+      assert.deepEqual(
+        await rowIdsNow(),
+        listed.items.map((c) => c.id).slice(0, 50),
+      )
+      // 대화를 연 채 거르기를 바꾼 뒤 뒤로 — 앞 쪽 주소의 거르기를 따름(popstate)
+      await page.click(`a.s-item[data-id="${pick}"]`)
+      await until(
+        async () => new URL(page.url()).pathname === `/inbox/c/${pick}`,
+        { what: "다시 대화" },
+      )
+      await page.click("#a-tab-all")
+      await until(async () => search() === "?status=all&channel=web", {
+        what: "대화 주소의 거르기가 바뀜",
+      })
+      await page.goBack()
+      await until(
+        async () =>
+          search() === "?status=done&channel=web" &&
+          (await page.$eval(
+            "[role='tab'][aria-selected='true']",
+            (e) => e.textContent,
+          )) === T.status.done,
+        { what: "뒤로 가면 앞 쪽의 거르기" },
+      )
+      assert.deepEqual(
+        await rowIdsNow(),
+        listed.items.map((c) => c.id).slice(0, 50),
+      )
+      await page.goto(`${s.url}/inbox?status=bogus&channel=fax`)
+      await shown(page, "a.s-item")
+      assert.equal(
+        new URL(page.url()).search,
+        "",
+        "모르는 값은 기본 · 주소 고침",
+      )
+      assert.equal(
+        await page.$eval(
+          "[role='tab'][aria-selected='true']",
+          (e) => e.textContent,
+        ),
+        T.status.waiting,
+      )
+
       // 로그아웃 → 로그인 화면 · 세션 끝(끝난 세션의 401은 브라우저가 콘솔에 찍으므로 오류 단언은 그 앞)
       assert.deepEqual(errors, [])
       await page.click(".w-rail .s-btn[data-v='ghost']")
@@ -469,12 +571,22 @@ describe("Chrome — 상담 인박스 화면", () => {
       })
       await shown(page, ".a-msgs .s-msgs")
 
-      // 세션이 쪽을 연 뒤 끝남 → 다음 API 401 → 로그인으로
+      // 세션이 쪽을 연 뒤 끝남 → 다음 API 401 → 로그인으로 · 돌아올 주소에 거르기 쿼리도(README N37)
+      await page.click("#a-tab-all")
+      await until(async () => new URL(page.url()).search === "?status=all", {
+        what: "거르기가 주소에",
+      })
+      const back = new URL(page.url())
       await page.deleteCookie(...(await page.cookies()))
       await page.click(".a-head .a-anchor .s-btn:nth-child(1)")
       await until(() => new URL(page.url()).pathname === "/login", {
         what: "만료 뒤 로그인으로",
       })
+      assert.equal(
+        new URL(page.url()).searchParams.get("next"),
+        back.pathname + back.search,
+        "돌아올 주소 = 보던 대화 + 거르기",
+      )
       await login(page)
 
       // 목록 — 목록은 스트림 스냅샷 상태에서 그림(README N32 · 순서 B5): 로딩(스냅샷 전 자리 표시 · 연결하는 중) · 오류(스트림 거듭 실패 + 다시 시도) · 빈(거른 결과 · 전체)

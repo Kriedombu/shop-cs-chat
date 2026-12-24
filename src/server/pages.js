@@ -62,9 +62,11 @@ export const SECURITY_HEADERS = {
   "Referrer-Policy": "no-referrer",
 }
 
-/** 돌아올 주소 — 인박스 쪽만(다른 출처 · //로 시작하는 주소는 버림) @param {string} path */
+/** 돌아올 주소 — 인박스 쪽만(다른 출처 · //로 시작하는 주소는 버림) · 거르기 쿼리는 영숫자 · `_` · `-` · `=` · `&`만(README N37) @param {string} path */
 export const safeNext = (path) =>
-  /^\/inbox(\/c\/[A-Za-z0-9_-]+)?$/.test(path) ? path : "/inbox"
+  /^\/inbox(\/c\/[A-Za-z0-9_-]+)?(\?[A-Za-z0-9_=&-]*)?$/.test(path)
+    ? path
+    : "/inbox"
 
 /**
  * @param {import("express").Express} app
@@ -92,7 +94,10 @@ export function mountPages(app, { db, now, retryScale = 1 }) {
     const s = loadSession(db(), req.headers.cookie, now())
     res.set("Cache-Control", "no-store")
     if (s) return res.type("html").send(inboxHtml)
-    res.redirect(302, `/login?next=${encodeURIComponent(safeNext(req.path))}`)
+    res.redirect(
+      302,
+      `/login?next=${encodeURIComponent(safeNext(req.originalUrl))}`,
+    )
   })
 
   // 위젯 — 스크립트 한 줄이 부르는 파일은 고객사마다 같아 잠깐 캐시해도 된다(api.md) · iframe 문서는 고객사마다 머리글이 달라 저장하지 않는다

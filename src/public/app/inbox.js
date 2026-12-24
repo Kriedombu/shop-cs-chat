@@ -725,9 +725,35 @@ function setFilter(tab, channel) {
   state.limit = PAGE
   state.stick = null
   markTab()
+  // 주소 쿼리에 남김 — 새로고침 · 링크 복사가 같은 화면 · 방문 기록은 쌓지 않음(README N37)
+  history.replaceState(history.state, "", location.pathname + filterQuery())
   // 줄을 비우고 그림 — 열어 둔 줄도 새 거르기를 따름
   $.rows.replaceChildren()
   drawRows()
+}
+
+/** 주소 쿼리 → 거르기(모르는 값은 기본) — 바뀌었으면 true */
+function readFilter() {
+  const q = new URLSearchParams(location.search)
+  const tab = /** @type {any} */ (q.get("status"))
+  const ch = /** @type {any} */ (q.get("channel"))
+  const next = {
+    tab: TABS.includes(tab) ? tab : "waiting",
+    channel: CHANNELS.includes(ch) ? ch : null,
+  }
+  const changed = next.tab !== state.tab || next.channel !== state.channel
+  state.tab = next.tab
+  state.channel = next.channel
+  return changed
+}
+
+/** 거르기 → 주소 쿼리(기본 대기 · 채널 없음은 쓰지 않음 — 목록 API와 같은 이름) */
+function filterQuery() {
+  const q = new URLSearchParams()
+  if (state.tab !== "waiting") q.set("status", state.tab)
+  if (state.channel) q.set("channel", state.channel)
+  const s = q.toString()
+  return s ? `?${s}` : ""
 }
 
 /** 스냅샷 전 — 줄 모양 자리 표시 · 거듭 실패면 「문의를 불러오지 못했습니다」(다시 시도는 연결 띠에) */
@@ -891,7 +917,7 @@ function drawRows() {
 /** 대화 줄 하나 — 누르면 그 대화(주소가 바뀜) @param {Summary} c */
 function rowOf(c) {
   const a = el("a", "s-item")
-  a.setAttribute("href", `/inbox/c/${c.id}`)
+  a.setAttribute("href", `/inbox/c/${c.id}${filterQuery()}`)
   a.dataset.id = c.id
   if (c.id === state.openId) a.setAttribute("aria-current", "true")
   const first = el("div", "s-row")
@@ -1014,7 +1040,7 @@ function refreshOpen(newGeneration) {
   // 없는 대화 — 쓰던 글이 있으면 원래 대화 표시 + 보내기 막음(E49) · 없으면 「찾을 수 없습니다」(세대가 바뀌었으면 고름이 풀림)
   if (drafts.has(id)) return drawLost(id)
   if (newGeneration) {
-    history.replaceState(null, "", "/inbox")
+    history.replaceState(null, "", `/inbox${filterQuery()}`)
     route(false)
     return
   }
@@ -1465,7 +1491,9 @@ function withAct(banner, act) {
 
 /** 주소 바꾸기(목록 ↔ 대화) @param {string} path */
 function go(path) {
-  if (location.pathname !== path) history.pushState(null, "", path)
+  const url = path + filterQuery()
+  if (location.pathname + location.search !== url)
+    history.pushState(null, "", url)
   route(true)
 }
 
@@ -1503,9 +1531,24 @@ async function main(root) {
     location.assign("/login")
     return
   }
+  // 주소의 거르기로 시작 · 모르는 값이면 주소를 고침(SC-2)
+  readFilter()
+  const canonical = location.pathname + filterQuery()
+  if (location.pathname + location.search !== canonical)
+    history.replaceState(null, "", canonical)
   root.replaceChildren(shell(s.data))
   root.removeAttribute("aria-busy")
-  addEventListener("popstate", () => route(true))
+  addEventListener("popstate", () => {
+    // 뒤로 · 앞으로 간 주소의 거르기를 따름(거르기는 기록을 쌓지 않으나 다른 거르기의 주소로 돌아올 수 있음)
+    if (readFilter()) {
+      state.limit = PAGE
+      state.stick = null
+      markTab()
+      $.rows.replaceChildren()
+      drawRows()
+    }
+    route(true)
+  })
   addEventListener("scroll", seenBottom, { passive: true })
   // 떠날 때 닫고, 뒤로 · 앞으로(bfcache)로 돌아오면 새로 엶(T-80 · 결정 D-037)
   addEventListener("pagehide", () => closeStream())
