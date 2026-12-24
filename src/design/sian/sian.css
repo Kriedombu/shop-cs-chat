@@ -185,6 +185,14 @@ html[data-mark] [data-mark] {
   flex: 1 1 auto;
 }
 
+/* 제목과 아이콘 단추 · 얼굴만 든 머리 줄(위젯 머리 등) — 제목이 줄어들고 글은 안에서 꺾임 · 아이콘은 늘 같은 줄.
+   기본 폭 auto(글 한 줄 폭)면 아래 글이 길 때 메뉴 · 닫기가 둘째 줄로 떨어졌다(SC-8.1 · SC-8.4 360) */
+:is(.s-row, .s-hrow):not(:has(> :not(.s-title, .s-titlew, .s-ibtn, .s-av)))
+  > :is(.s-title, .s-titlew) {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
 .s-row[data-v="end"],
 .s-hrow[data-v="end"] {
   justify-content: flex-end;

@@ -3,6 +3,7 @@
 //   낱말 넘침 — 칸이 좁아 낱말 하나가 칸 폭에 안 들어감(글자가 한 자씩 꺾임). 낱말 안에서 꺾지 않게 하고 재어 봄
 //     wire: 영역 상자(.w-r)의 이름 · 본문 · sian: 틀 안 글 잎(자식 요소가 아이콘뿐인 글) — 한 줄 말줄임(text-overflow: ellipsis)은 뜻한 자름 · 아주 긴 낱말(한글 10자 · 그 밖 20자 — 넘침 값)은 어디서나 꺾는 꼴이라 뺌
 //   창 화면 밖 · 창 잘림(창 안 스크롤에 숨음) · 창 틀 밖 · 창 첫 화면 밖(여는 영역에 붙지 않은 창) · 여는 단추 가림(붙은 창)
+//   머리 줄 꺾임(sian) — 제목 · 아이콘 단추 · 얼굴만 든 줄에서 아이콘 단추가 제목 아래 줄로 떨어짐
 //   가운데 아님 — 폭을 정한 쪽 · 포털 · 로그인 틀의 열 묶음은 좌우 여백이 같음
 //   shown — 그 화면 ID의 부분(강조 · 창 · 바탕 전체)이 보임
 
@@ -66,6 +67,24 @@ export function layoutCheck(opt) {
       if (t.scrollWidth > t.clientWidth + 1) hit.add(nameOf(t))
     }
     for (const n of hit) layout.push(`낱말 넘침 ${n}`)
+    // 머리 줄 꺾임 — 제목 · 아이콘 단추 · 얼굴만 든 줄(위젯 머리 등)에서 아이콘 단추가 제목 아래 줄로 떨어짐(SC-8.1 · SC-8.4 360)
+    const head = ".s-title, .s-titlew, .s-ibtn, .s-av"
+    for (const row of document.querySelectorAll(
+      ".w-frame :is(.s-row, .s-hrow)",
+    )) {
+      const kids = [...row.children].filter(seen)
+      if (!kids.length || kids.some((k) => !k.matches(head))) continue
+      const title = kids.find((k) => k.matches(".s-title, .s-titlew"))
+      if (!title) continue
+      const tb = title.getBoundingClientRect().bottom
+      if (
+        kids.some(
+          (k) =>
+            k.matches(".s-ibtn") && k.getBoundingClientRect().top >= tb - 1,
+        )
+      )
+        layout.push(`머리 줄 꺾임 ${nameOf(title)}`)
+    }
   }
   probe.remove()
   const from = [...document.querySelectorAll("[data-n]")].find(
