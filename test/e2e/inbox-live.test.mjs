@@ -655,6 +655,12 @@ describe("Chrome — 인박스 실시간 반영(순서 B5)", () => {
             m.getBoundingClientRect().bottom + 8
           )
         })
+      // 늦게 자리 잡는 크기를 주입(글꼴이 늦게 옴 등 — CI에서 첫 그림 뒤 20px 자라 맨 아래에서 밀려나 다음 글을 따라가지 않던 것) → 붙어 있으면 다시 맨 아래
+      await until(lastVisible, { what: "연 뒤 맨 아래" })
+      await page.$eval(".a-msgs .s-msgs .s-bub", (b) => {
+        ;/** @type {HTMLElement} */ (b).style.paddingBottom = "40px"
+      })
+      await until(lastVisible, { what: "크기가 자라도 맨 아래" })
       await otherReply(long.id, "SC3 따라 내려감")
       await seen(page, "SC3 따라 내려감")
       await until(lastVisible, { what: "맨 아래를 따라감" })

@@ -102,6 +102,10 @@ const state = {
   lastDay: /** @type {string | null} */ (null),
   /** 위를 보는 동안 온 새 글 수 */
   newCount: 0,
+  /** 맨 아래에 붙어 있음 — 맨 아래에 닿으면 붙고, 위로 스크롤하면 떨어짐(늦게 자리 잡는 크기가 밀어낸 것은 떨어짐이 아님 · ResizeObserver가 다시 맨 아래로) */
+  pinned: true,
+  /** 마지막으로 본 스크롤 자리(위로 갔는지 가림) */
+  lastTop: 0,
   /** 스트림 */
   /** @type {EventSource | null} */ es: /** @type {EventSource | null} */ (
     null
@@ -1036,6 +1040,10 @@ function drawConversation(id) {
   $.reply = replyBox(id)
   $.main.replaceChildren(head, notice, msgs, fresh, $.reply)
   msgs.addEventListener("scroll", seenBottom, { passive: true })
+  pinWatch.disconnect()
+  pinWatch.observe(msgs)
+  pinWatch.observe($.log)
+  state.pinned = true
   state.drawnId = id
   state.lost = false
   state.drawnMsgs = []
@@ -1326,14 +1334,38 @@ function atBottom() {
   return last.getBoundingClientRect().bottom <= viewBottom(sc) + BOTTOM_SLACK
 }
 
-/** 맨 아래로 */
+/** 맨 아래로(붙음) */
 function toEnd() {
+  state.pinned = true
   const last = /** @type {HTMLElement | null} */ ($.log.lastElementChild)
   if (!last) return
   const sc = scrollerOf(last)
   if (sc === document.scrollingElement)
     last.scrollIntoView({ block: "nearest" })
   else sc.scrollTop = sc.scrollHeight
+  state.lastTop = sc.scrollTop
+}
+
+/**
+ * 붙어 있는 동안 메시지 줄 · 칸의 크기가 바뀌면(글꼴이 늦게 옴 · 답변 후보 판이 열림 · 긴 글이 자리 잡음) 다시 맨 아래로 —
+ * 크기만 바뀌면 스크롤 자리는 그대로라 맨 아래에서 밀려나고, 다음 새 글을 「위를 보는 중」으로 세던 것(stick-to-bottom 꼴)
+ */
+const pinWatch = new ResizeObserver(() => {
+  if (updatePin()) toEnd()
+})
+
+/**
+ * 붙음을 지금 스크롤 자리로 맞추고 돌려줌 — 맨 아래면 붙음 · 맨 아래가 아닌데 위로 갔으면 떨어짐 · 그 밖(크기가 밀어냄)은 그대로
+ * 스크롤 이벤트는 다음 그림 때 오므로 새 글 · 크기 바뀜을 다루기 전에 여기서 먼저 읽는다(이벤트만 믿으면 위로 올린 직후 온 글을 따라 내려감)
+ */
+function updatePin() {
+  const last = /** @type {HTMLElement | null} */ ($.log?.lastElementChild)
+  if (!$.log?.isConnected || !last) return false
+  const top = scrollerOf(last).scrollTop
+  if (atBottom()) state.pinned = true
+  else if (top < state.lastTop) state.pinned = false
+  state.lastTop = top
+  return state.pinned
 }
 
 /**
@@ -1355,7 +1387,7 @@ function drawMessages(c, end) {
     $.msgs.removeAttribute("aria-busy")
     $.msgs.replaceChildren($.log)
   }
-  const follow = end || atBottom()
+  const follow = end || updatePin()
   let added = 0
   for (const m of c.messages.slice(state.drawnMsgs.length)) {
     if (!state.lastDay || !sameDay(state.lastDay, m.createdAt))
@@ -1393,9 +1425,9 @@ function drawFresh() {
   put($.fresh, b)
 }
 
-/** 스크롤해 맨 아래에 닿으면 「새 글 N개」를 거둠 */
+/** 스크롤 — 맨 아래에 닿으면 붙고 「새 글 N개」를 거둠 · 맨 아래가 아닌데 위로 갔으면 떨어짐(크기가 밀어낸 것은 위로 가지 않으므로 그대로) */
 function seenBottom() {
-  if (!state.newCount || !$.log?.isConnected || !atBottom()) return
+  if (!updatePin() || !state.newCount) return
   state.newCount = 0
   drawFresh()
 }
