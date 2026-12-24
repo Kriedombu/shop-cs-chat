@@ -584,6 +584,7 @@ function frameOf(s, ctx, errors, notice) {
   frame.dataset.frame = lay.frame
   frame.dataset.focus = lay.focus
   if (lay.width) frame.dataset.width = lay.width
+  if (lay.chrome) frame.dataset.chrome = lay.chrome
   if (lay.closed) frame.dataset.closed = ""
   if (lay.shell) chrome(lay.shell, frame, ctx)
   const body = el("div", "w-body")
