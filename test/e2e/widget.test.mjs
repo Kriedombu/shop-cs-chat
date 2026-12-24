@@ -152,15 +152,42 @@ const recordHits = (f) =>
   })
 
 /**
- * 여는 단추를 눌러 상태를 바꿈(크기가 맞춰진 뒤) — 바뀌지 않으면 누른 자리 · 단추 · iframe 자리를 오류 글에
+ * 여는 단추를 눌러 상태를 바꿈 — 바뀌지 않으면 누른 자리 · 단추 · iframe 자리를 오류 글에
+ * 누르기 전 두 조건: ① 크기 맞춤(settled — DOM) ② 입력 경로가 새 자리를 앎 — 단추 가운데로 마우스를 옮겨 안쪽이 받은
+ * pointermove의 대상이 여는 단추일 때까지 다시 옮김. 브라우저는 마지막으로 그린 화면의 hit-test 자료로 iframe 안 좌표를 바꾸므로
+ * DOM 크기가 맞아도 한동안 옛 iframe 원점으로 바꿀 수 있다(2026-12-24 CI 증거: 닫기 클릭이 안 56,56 = 단추 쪽 좌표 − 옛 112 iframe 원점에 떨어짐)
  * @param {import("puppeteer").Frame} f @param {"open" | "closed"} want
  */
 async function pressLauncher(f, want) {
   const page = f.page()
   await settled(f)
+  const box = await (await f.$(".a-launch"))?.boundingBox()
+  assert.ok(box, "여는 단추 자리")
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+  await f.evaluate(() => {
+    const w = /** @type {any} */ (window)
+    w.__over = false
+    if (w.__overOn) return
+    w.__overOn = true
+    addEventListener(
+      "pointermove",
+      (e) => {
+        w.__over = !!(/** @type {Element} */ (e.target).closest(".a-launch"))
+      },
+      { capture: true },
+    )
+  })
+  let nudge = 0
+  await until(
+    async () => {
+      await page.mouse.move(x + (nudge++ % 2), y)
+      return f.evaluate(() => /** @type {any} */ (window).__over === true)
+    },
+    { what: "마우스가 여는 단추에 닿음(입력 경로가 새 자리를 앎)" },
+  )
   await recordHits(f)
   await recordHits(page)
-  await f.click(".a-launch")
+  await page.mouse.click(x, y)
   try {
     await until(() => f.$(`.a-widget[data-state='${want}']`), {
       what: want === "open" ? "위젯 열림" : "닫힘",

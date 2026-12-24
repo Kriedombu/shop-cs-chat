@@ -9,8 +9,9 @@
 // ⑥ 로그인 단추는 계정 값으로 고른다 — 글(form[aria-label=…])로 고르지 않음(데모 A 2026-12-19)
 // ⑦ 프로세스가 끝나기를 한도 없이 기다리지 않는다 — exit · close 이벤트 약속 대신 test/helpers/until.mjs exitOf(한도 안에서 다시 봄)
 //    까닭(B1 위반 주입): 기대한 종료가 오지 않자 시험이 시간 한도까지 멈추고 finally가 돌지 않아 띄운 서버가 남아 시험 프로세스도 끝나지 않았다
-// ⑧ 위젯 여는 단추를 마우스로 누르는 곳은 도우미(openWidget · closeWidget · pressLauncher)뿐이고 누르기 전에 크기 맞춤(settled)을 기다린다
-//    까닭(B4 CI): iframe은 다른 프로세스라 바깥이 크기를 바꾼 뒤 안쪽 레이아웃이 늦게 따라온다 — 그 사이 누른 클릭이 빗나감
+// ⑧ 위젯 여는 단추는 pressLauncher로만 누르고(f.click(".a-launch") 금지), pressLauncher는 누르기 전에 크기 맞춤(settled)과
+//    입력 경로 확인(마우스를 옮겨 안쪽이 받은 pointermove가 단추 위인지 — __over)을 기다린다
+//    까닭(B4 CI): iframe은 다른 프로세스라 바깥이 크기를 바꾼 뒤 안쪽 레이아웃 · 브라우저의 hit-test 자료가 늦게 따라온다 — 그 사이 누른 클릭이 빗나감
 // 뒤 순서에서 더할 것: 「시험은 자기가 남긴 것만 읽음」(SSE 이벤트 · 웹훅 기록 — B5 · B8) · 「시각 · 날짜에 따라 바뀌는 수를 단언하지 않음」(데모 A R-310)
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync, statSync } from "node:fs"
@@ -126,17 +127,22 @@ export function launcherClickViolations(files) {
   /** @type {string[]} */
   const bad = []
   for (const { file, src } of files) {
-    let rest = src
-    for (const m of src.matchAll(
-      /async function (openWidget|closeWidget|pressLauncher)\([^)]*\)\s*\{([\s\S]*?)\n\}/g,
-    )) {
-      const click = m[2].search(CLICK)
-      const wait = m[2].indexOf("await settled(")
-      if (click >= 0 && (wait < 0 || wait > click))
-        bad.push(`${file}: ${m[1]}가 크기 맞춤 전에 누름`)
-      rest = rest.replace(m[0], "")
-    }
-    if (CLICK.test(rest)) bad.push(`${file}: 도우미 밖에서 여는 단추를 누름`)
+    if (CLICK.test(src))
+      bad.push(`${file}: 여는 단추를 바로 누름(pressLauncher를 씀)`)
+    const m = src.match(
+      /async function pressLauncher\([^)]*\)\s*\{([\s\S]*?)\n\}/,
+    )
+    if (!m) continue
+    const at = (/** @type {string} */ k) => m[1].indexOf(k)
+    const click = at("mouse.click(")
+    if (
+      click < 0 ||
+      at("await settled(") < 0 ||
+      at("await settled(") > click ||
+      at("__over") < 0 ||
+      at("__over") > click
+    )
+      bad.push(`${file}: pressLauncher가 크기 맞춤 · 입력 경로 확인 전에 누름`)
   }
   return bad
 }
@@ -180,17 +186,17 @@ describe("시험 위생", () => {
       launcherClickViolations([
         {
           file: "ok.mjs",
-          src: 'async function openWidget(f) {\n  await settled(f)\n  await f.click(".a-launch")\n}',
+          src: "async function pressLauncher(f) {\n  await settled(f)\n  w.__over = false\n  await page.mouse.click(x, y)\n}",
         },
         {
           file: "early.mjs",
-          src: 'async function closeWidget(f) {\n  await f.click(".a-launch")\n  await settled(f)\n}',
+          src: "async function pressLauncher(f) {\n  await page.mouse.click(x, y)\n  await settled(f)\n  w.__over = false\n}",
         },
         { file: "loose.mjs", src: "await f.click('.a-launch')" },
       ]),
       [
-        "early.mjs: closeWidget가 크기 맞춤 전에 누름",
-        "loose.mjs: 도우미 밖에서 여는 단추를 누름",
+        "early.mjs: pressLauncher가 크기 맞춤 · 입력 경로 확인 전에 누름",
+        "loose.mjs: 여는 단추를 바로 누름(pressLauncher를 씀)",
       ],
     )
     assert.deepEqual(

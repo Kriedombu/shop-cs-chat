@@ -21,9 +21,10 @@ function page(d) {
 
   const top = el("header", "w-top")
   const bar = el("div", "s-row")
-  const menu = el("nav", "")
+  // 가게 메뉴 = 시안의 가로 줄(s-hrow) 그 자체를 nav로 — 좁은 폭에서 둘째 줄로 내리는 규칙(.w-top > .s-row > .s-hrow)이 닿게
+  const menu = el("nav", "s-hrow")
   menu.setAttribute("aria-label", d.menuLabel)
-  menu.append(part({ k: "row", items: d.menu.map((t) => ({ k: "link", t })) }))
+  for (const t of d.menu) menu.append(part({ k: "link", t }))
   bar.append(
     part({ k: "logo", i: d.icon, t: d.name }),
     menu,
