@@ -8,7 +8,7 @@ import { startServer } from "../helpers/server.mjs"
 import { launch, openPage } from "./browser.mjs"
 import { screenProblems } from "./render.mjs"
 
-const PORT = 4331
+const PORT = 4340
 const T = COPY.inbox
 const WIDTHS = [360, 768, 1280]
 const LONG_NAME = "김하늘별빛바다구름산들바람"

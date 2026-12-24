@@ -2,7 +2,7 @@
 // 검사마다 「위반을 잡음(견본)」을 함께 둔다(빈 통과 막기)
 // ① 서버를 띄우는 곳은 먼저 포트가 비었는지(assertPortFree) — 앞 실행이 남긴 서버를 보고 지나가지 않게(데모 A 2026-12-19)
 //    앱 서버(spawn main.js)와 가상 쇼핑몰(serveShop — 순서 B4) 둘 다
-// ② 시험 포트는 4320-4339 안 · 파일 사이 겹치지 않음 — 서버 시험은 동시에 돈다(--test-concurrency)
+// ② 시험 포트는 4320-4349 안 · 파일 사이 겹치지 않음 — 서버 시험은 동시에 돈다(--test-concurrency)
 // ③ 고정 시간 기다림 금지 — 기다림은 test/helpers/until.mjs(조건이 설 때까지 다시 봄) 하나(원문 2장 18번)
 // ④ Chrome 띄우기 · 새 쪽 열기는 test/e2e/browser.mjs 한 곳
 // ⑤ axe와 건너뛸 규칙(KNOWN)은 test/e2e/axe.mjs 한 곳(화면이 생기면 — 데모 A 「베낀 목록」)
@@ -77,9 +77,12 @@ export function testPortViolations(files) {
   /** @type {Map<number, string>} */
   const seen = new Map()
   for (const { file, src } of files)
-    for (const m of src.matchAll(/\bport:\s*(\d{2,5})\b/g)) {
+    // `port: 4320` 칸과 `const PORT = 4320` · `MOCK_PORT = 4338` 상수 둘 다(상수 꼴을 못 봐 서버 시험 · 화면 시험이 4331을 함께 쓴 것이 숨었음)
+    for (const m of src.matchAll(
+      /(?:\bport:\s*|\b[A-Z_]*PORT\s*=\s*)(\d{2,5})\b/g,
+    )) {
       const p = Number(m[1])
-      if (p < 4320 || p > 4339) bad.push(`${file}: 포트 ${p} 범위 밖`)
+      if (p < 4320 || p > 4349) bad.push(`${file}: 포트 ${p} 범위 밖`)
       const other = seen.get(p)
       if (other && other !== file)
         bad.push(`${file}: 포트 ${p} ${other}와 겹침`)
@@ -270,7 +273,7 @@ describe("시험 위생", () => {
     assert.ok(all.some((f) => /spawn\([^)]*src\/server\/main\.js/.test(f.src)))
     assert.deepEqual(portViolations(all), [])
   })
-  it("② 시험 포트는 4320-4339 · 파일 사이 겹치지 않음", () => {
+  it("② 시험 포트는 4320-4349 · 파일 사이 겹치지 않음", () => {
     assert.ok(tests.some((f) => /\bport:\s*43\d\d\b/.test(f.src)))
     assert.deepEqual(testPortViolations(tests), [])
   })
@@ -446,10 +449,14 @@ describe("시험 위생", () => {
         { file: "a.test.mjs", src: "startServer({ port: 4320 })" },
         { file: "b.test.mjs", src: "startServer({ port: 4320 })" },
         { file: "c.test.mjs", src: "startServer({ port: 3000 })" },
+        { file: "d.test.mjs", src: "const PORT = 4320" },
+        { file: "e.test.mjs", src: "const MOCK_PORT = 4320" },
       ]),
       [
         "b.test.mjs: 포트 4320 a.test.mjs와 겹침",
         "c.test.mjs: 포트 3000 범위 밖",
+        "d.test.mjs: 포트 4320 b.test.mjs와 겹침",
+        "e.test.mjs: 포트 4320 d.test.mjs와 겹침",
       ],
     )
     assert.deepEqual(

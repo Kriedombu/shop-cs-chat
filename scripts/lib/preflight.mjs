@@ -1,6 +1,6 @@
 // 실행기(scripts/verify-run.sh) 시작 전 짧은 확인 — 몇 초 안에 끝나고, 실패면 긴 단계로 들어가지 않는다(전역 규칙 · 결정 D-017)
 //   node scripts/lib/preflight.mjs <꼴>
-//   ① Node 판이 package.json engines 안 ② (server · e2e · all · repeat) 시험 포트 4320-4339가 비었음
+//   ① Node 판이 package.json engines 안 ② (server · e2e · all · repeat) 시험 포트 4320-4349가 비었음
 //   ③ (e2e · all) Puppeteer의 Chrome이 뜸
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url"
 import { assertPortFree } from "./port-free.mjs"
 
 const ROOT = join(import.meta.dirname, "../..")
-export const TEST_PORTS = { from: 4320, to: 4339 }
+export const TEST_PORTS = { from: 4320, to: 4349 }
 
 /** @param {string} v @returns {number[]} */
 const parts = (v) => v.replace(/^v/, "").split(".").map(Number)

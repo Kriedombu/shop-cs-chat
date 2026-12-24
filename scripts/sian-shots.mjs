@@ -21,7 +21,7 @@ import { stopProc } from "./lib/stop-proc.mjs"
 const ROOT = join(import.meta.dirname, "..")
 const SHOTS = join(ROOT, ".shots/sian")
 const OUT = join(ROOT, "docs/sian")
-// 시안 찍기 포트 — 서버 4310 · 쇼핑몰 4311 · 4312 · 와이어프레임 4319 · 시험 4320-4339와 겹치지 않음(결정 D-010 · D-029)
+// 시안 찍기 포트 — 서버 4310 · 쇼핑몰 4311 · 4312 · 와이어프레임 4319 · 시험 4320-4349와 겹치지 않음(결정 D-010 · D-029 · D-040)
 const PORT = 4317
 const BASE = `http://127.0.0.1:${PORT}`
 const HEIGHT = 800

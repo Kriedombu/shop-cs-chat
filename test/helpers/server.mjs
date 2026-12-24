@@ -1,5 +1,5 @@
 // 시험이 서버 프로세스(src/server/main.js)를 띄우는 곳 — 여기 하나(시험 위생 ①: 띄우기 전에 포트가 비었는지)
-// 시험 포트는 4320-4339(결정 D-010). 서버 로그(JSON 한 줄씩)를 모아 event로 기다린다
+// 시험 포트는 4320-4349(결정 D-010 · D-040). 서버 로그(JSON 한 줄씩)를 모아 event로 기다린다
 // 띄운 서버는 모두 기억해 두고 파일 끝(after)에 남은 것을 끈다 — 시험이 시간 한도로 끊기면 그 시험의 finally가 돌지 않기 때문(위반 주입 때 드러남)
 import { spawn } from "node:child_process"
 import { mkdtempSync, rmSync } from "node:fs"

@@ -17,7 +17,7 @@ import { stopProc } from "./lib/stop-proc.mjs"
 const ROOT = join(import.meta.dirname, "..")
 const OUT = join(ROOT, "docs/wire")
 const DATA = join(ROOT, "src/design/wire/screens.json")
-// 견본 찍기 포트 — 서버 4310 · 쇼핑몰 4311 · 4312 · 시험 4320-4339와 겹치지 않음(결정 D-010 · D-027)
+// 견본 찍기 포트 — 서버 4310 · 쇼핑몰 4311 · 4312 · 시험 4320-4349와 겹치지 않음(결정 D-010 · D-027 · D-040)
 const PORT = 4319
 const BASE = `http://127.0.0.1:${PORT}`
 const WIDTHS = [360, 768, 1280]
