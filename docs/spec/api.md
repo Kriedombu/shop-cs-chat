@@ -47,7 +47,8 @@
 
 `GET /api/inbox/conversations?status=&channel=&tag=&label=&cursor=`
 
-- 거르기 값: `status` `waiting` · `in_progress` · `done` · `channel` `web` · `store` · `email` · `tag` [태그 값](data-model.md#자동-분류뒤-순서-12) · `label` 라벨 ID. 모르는 값은 400
+- 거르기 값: `status` `waiting` · `in_progress` · `done` · `channel` `web` · `store` · `email` · `tag` [태그 값](data-model.md#자동-분류뒤-순서-12) · `label` 라벨 ID. 모르는 값은 400 · 거르기 값은 모두 함께 걸림
+- `label`: 꼴(`l_` + base64url 10자)이 틀리면 400 `invalid` · 꼴은 맞는데 이 고객사 라벨이 아니면 404 `not_found`(남의 것인지 알리지 않음 · 결정 D-039 L12)
 - 정렬: `last_message_at` 내림차순, 같으면 `id` 내림차순 · 한 쪽 50 · `cursor`는 서버가 준 불투명 글
 
 응답 200
@@ -110,9 +111,19 @@
 
 ## 라벨
 
-- `GET /api/inbox/labels` → `{ "items": [{ id, name, count }] }`
-- `POST /api/inbox/labels` `{ "name" }` → 201 `{ id, name }` · 같은 이름 409 `duplicate` · 30개 넘음 409 `limit`
-- `POST /api/inbox/conversations/<id>/labels` `{ "labelIds": [...] }` — 대화의 라벨을 이 목록으로 바꿈(0 – 5개) · 바뀌면 이벤트 `conversation.labels` · 다른 고객사 라벨 ID가 섞이면 404 · 변경 0(T-87)
+- `GET /api/inbox/labels` → `{ "items": [{ id, name, count }] }` — 만든 차례(`created_at` · `id`) · `count`는 그 라벨이 달린 대화 수
+- `POST /api/inbox/labels` `{ "name" }` → 201 `{ id, name }`(정리한 이름) · 한 트랜잭션에 라벨 + 이벤트 `label.created`
+  - 이름 정리(README N45): NFC 정규화 → 앞뒤 공백 뺌 → 안쪽 거듭 공백을 한 칸 → 1 – 20자(코드 포인트) · 제어 문자 · 줄바꿈이 있으면 400 `invalid`
+  - 같은 이름(정리한 뒤 소문자로 견줌 — 고유 색인이라 동시에 만들어도 하나만) 409 `duplicate` · 고객사 30개가 이미 있으면 409 `limit` `{ scope: "tenant" }`
+- `POST /api/inbox/conversations/<id>/labels` `{ "add": [...], "remove": [...] }` — **바꿀 것만** 보냅니다(README N46 · 결정 D-039 L1). 서버가 지금 달린 집합에 `add`를 더하고 `remove`를 뺀 결과를 씁니다 — 다른 탭이 그사이 바꾼 라벨을 지우지 않고, 같은 요청을 다시 보내도 결과가 같습니다
+  - 두 칸 모두 라벨 ID 배열(없으면 빈 배열로 봄) · 합쳐 1 – 30개 · 두 칸에 같은 ID · 한 칸 안 겹침 · 꼴이 틀린 ID는 400 `invalid`
+  - 대화 · 라벨 ID 가운데 하나라도 이 고객사에 없으면 404 `not_found` · 변경 0(T-14)
+  - 결과가 5개를 넘으면 409 `limit` `{ scope: "conversation" }` · 변경 0
+  - 결과가 지금과 같으면 200 `{ "changed": false, "labels" }` · 변경 0 · 이벤트 0(상태 바꾸기 T-23과 같은 꼴)
+  - 다르면 한 트랜잭션에 대화 라벨 행 + 이벤트 `conversation.labels` · 200 `{ "changed": true, "labels" }`
+  - `labels`는 `[{ id, name }]` — 대화에 단 차례(T-87)
+- 빈도 한도: 라벨 만들기와 대화 라벨 바꾸기를 한 통으로 세션마다 1분 30번(README 정한 값)
+- 라벨 지우기 · 이름 바꾸기 · 색 고르기는 없습니다(원문 7번에 없음)
 
 ## 답변 후보
 
@@ -193,20 +204,21 @@
 
 이벤트 종류(`data` 칸은 화면에 필요한 값만)
 
-| 종류                   | 보는 사람       | `data`                                                                                                                                               |
-| ---------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `snapshot`             | 상담원 · 방문자 | 상담원: `{ generation, conversations: [대화 요약 + messages + labels + order + review] }` · 방문자: `{ generation, conversation: { id, messages } }` |
-| `conversation.created` | 상담원          | 대화 요약                                                                                                                                            |
-| `message.created`      | 상담원 · 방문자 | `{ conversationId, message }` — 방문자에게는 `viaSuggestion` 칸 없음                                                                                 |
-| `conversation.status`  | 상담원          | `{ conversationId, status }`                                                                                                                         |
-| `conversation.read`    | 상담원          | `{ conversationId }`                                                                                                                                 |
-| `conversation.labels`  | 상담원          | `{ conversationId, labels }`                                                                                                                         |
-| `conversation.tag`     | 상담원          | `{ conversationId, tag }`                                                                                                                            |
-| `conversation.order`   | 상담원          | `{ conversationId, order }`                                                                                                                          |
-| `conversation.review`  | 상담원          | `{ conversationId, review }`(충돌 생김 · 풀림 `null`)                                                                                                |
-| `webhook.logged`       | 상담원          | `{ conversationId, eventId, version, status, result }`                                                                                               |
-| `return.updated`       | 상담원          | 처리 건 요약                                                                                                                                         |
-| `deposit.updated`      | 상담원          | 입금 줄                                                                                                                                              |
+| 종류                   | 보는 사람       | `data`                                                                                                                                                                                                                                                             |
+| ---------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `snapshot`             | 상담원 · 방문자 | 상담원: `{ generation, labels: [{ id, name }], conversations: [대화 요약 + messages + order + review] }`(`labels`는 고객사 라벨 전부 · 만든 차례 — README N47 · 대화마다 달린 라벨은 요약의 `labels[]`) · 방문자: `{ generation, conversation: { id, messages } }` |
+| `label.created`        | 상담원          | `{ id, name }`                                                                                                                                                                                                                                                     |
+| `conversation.created` | 상담원          | 대화 요약                                                                                                                                                                                                                                                          |
+| `message.created`      | 상담원 · 방문자 | `{ conversationId, message }` — 방문자에게는 `viaSuggestion` 칸 없음                                                                                                                                                                                               |
+| `conversation.status`  | 상담원          | `{ conversationId, status }`                                                                                                                                                                                                                                       |
+| `conversation.read`    | 상담원          | `{ conversationId }`                                                                                                                                                                                                                                               |
+| `conversation.labels`  | 상담원          | `{ conversationId, labels }` — 바뀐 뒤 전부(`[{ id, name }]` · 단 차례)                                                                                                                                                                                            |
+| `conversation.tag`     | 상담원          | `{ conversationId, tag }`                                                                                                                                                                                                                                          |
+| `conversation.order`   | 상담원          | `{ conversationId, order }`                                                                                                                                                                                                                                        |
+| `conversation.review`  | 상담원          | `{ conversationId, review }`(충돌 생김 · 풀림 `null`)                                                                                                                                                                                                              |
+| `webhook.logged`       | 상담원          | `{ conversationId, eventId, version, status, result }`                                                                                                                                                                                                             |
+| `return.updated`       | 상담원          | 처리 건 요약                                                                                                                                                                                                                                                       |
+| `deposit.updated`      | 상담원          | 입금 줄                                                                                                                                                                                                                                                            |
 
 ## 인박스 스트림
 
