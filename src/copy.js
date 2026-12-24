@@ -121,6 +121,10 @@ export const COPY = {
     resend: "다시 보내기",
     connecting: "연결하는 중입니다.",
     connectingHint: "연결되기 전에도 글을 쓸 수 있습니다.",
+    reconnecting: "다시 연결하는 중입니다.",
+    reconnectingHint: "연결이 끊긴 동안 쓴 글은 입력 칸에 그대로 있습니다.",
+    failed: "연결하지 못했습니다. 잠시 뒤 다시 시도합니다.",
+    failedHint: "쓴 글은 입력 칸에 그대로 있고, 연결되면 이어서 받습니다.",
     storageBlocked:
       "이 브라우저에서는 새로고침하면 이 대화로 돌아오지 못합니다.",
     storageBlockedHint: "글은 그대로 보낼 수 있습니다.",

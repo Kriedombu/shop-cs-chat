@@ -37,6 +37,7 @@ export const INBOX_RETRY_MS = 2000
  * @property {boolean} [pruneBetween] SCS_FAULT_PRUNE_BETWEEN — ID 확인과 저장분 읽기 사이에 정리를 한 번(보존 기간을 0으로 보고 — T-74)
  * @property {boolean} [snapshotCut] SCS_FAULT_SNAPSHOT_CUT — 스냅샷 이벤트를 반쯤 쓴 뒤 끊음(T-79)
  * @property {string} [dropFile] SCS_FAULT_STREAM_DROP — 이 파일이 생기면 열린 스트림을 모두 끊고 파일을 지움(T-61 · T-78 · T-80)
+ * @property {number} [widgetRetryScale] WIDGET_RETRY_SCALE — 위젯 다시 붙기 간격 배수(0 초과 1 이하 — 「연결하지 못했습니다」까지 약 1분을 시험이 짧게)
  */
 
 /** 방문자에게 보내는 data — message.created의 viaSuggestion 칸을 뗌(api.md 이벤트 표) @param {EventRow} e */
@@ -173,6 +174,10 @@ async function runStream(req, res, g, v) {
     clearInterval(ping)
     stop()
     open.delete(entry)
+    // 끊긴 스트림은 응답 finish가 나지 않아 요청 로그에 남지 않는다 — 닫힘을 따로 남김
+    g.log.info("stream.closed", "스트림 닫힘", {
+      viewer: v.session ? "agent" : "visitor",
+    })
   })
 
   /**
@@ -365,6 +370,13 @@ export function tuningFromEnv(env) {
   if (on("SCS_FAULT_SNAPSHOT_CUT")) stream.snapshotCut = true
   const dropFile = hold("SCS_FAULT_STREAM_DROP")
   if (dropFile) stream.dropFile = dropFile
+  const scale = env.WIDGET_RETRY_SCALE
+  if (scale) {
+    const n = Number(scale)
+    if (!(n > 0 && n <= 1))
+      throw new Error(`WIDGET_RETRY_SCALE 값이 틀림: ${scale}`)
+    stream.widgetRetryScale = n
+  }
   return {
     stream,
     retentionMs,

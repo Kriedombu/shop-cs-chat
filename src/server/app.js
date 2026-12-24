@@ -161,7 +161,11 @@ export function createApp({
     ),
   )
 
-  mountPages(app, { db, now })
+  mountPages(app, {
+    db,
+    now,
+    ...(stream.widgetRetryScale ? { retryScale: stream.widgetRetryScale } : {}),
+  })
 
   app.use((_req, res) => {
     res.status(404).type("text/plain; charset=utf-8").send(COPY.server.notFound)

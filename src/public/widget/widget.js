@@ -5,8 +5,11 @@
 //   메시지: 받는 것은 출처 · 보낸 창 · 꼴 { v: 1, type }을 모두 확인 · 보낼 때는 받는 쪽 출처를 정확히(`*` 없음 — T-33 – T-36)
 //   크기: 자기 칸을 잰 값(widget.css .a-probe)을 scs:resize로 — 바깥이 더 좁으면 iframe이 화면 전체가 됨(README N31)
 //   토큰: localStorage(쇼핑몰 사이트마다 분할) · 막히면 메모리에만 + 「저장소 막힘」(T-52) · 서버가 모르면 되찾기 한 번 → 실패면 「대화가 복구되지 않았습니다」
-//   다시 붙기 · 「다시 연결하는 중」 · 「연결하지 못했습니다」는 순서 B5가 더한다(계획 3-D 1)
+//   받기(순서 B5): 스트림이 끝남 · 25초 동안 아무것도 안 옴 · 네트워크 오류 → 1 · 2 · 4 · 8 · 15초(최대) ±20%로 다시 붙고
+//     마지막으로 받은 ID를 Last-Event-ID 머리글로(T-78) · 「다시 연결하는 중」 → 15초 간격에 닿은 뒤 셋째 실패부터 「연결하지 못했습니다」(README N34)
+//     같은 ID · 마지막 순번 이하 · 다른 세대 이벤트는 그리지 않음(E48 · ui/event-id.js) · 반쪽 덩이는 버림(T-79)
 import { COPY } from "../../copy.js"
+import { isNewer, parseEventId } from "../ui/event-id.js"
 import { el, part, setIcons } from "../ui/parts.js"
 import { dayOf, newClientId, sameDay, timeOf } from "../app/lib.js"
 
@@ -16,17 +19,27 @@ const BODY_MAX = 2000
 /** scs:resize · scs:unread 값의 범위(api.md 위젯 메시지 표) */
 const SIZE_MAX = 4000
 const UNREAD_MAX = 99
+/** 다시 붙기 간격(초 — api.md 「위젯 스트림」) · 흔들림 ±20% */
+const RETRY_STEPS = [1, 2, 4, 8, 15]
+const RETRY_JITTER = 0.2
+/** 이만큼 거듭 실패하면 「연결하지 못했습니다」(15초 간격에 닿은 뒤 셋째 — README N34) */
+const FAIL_AFTER = RETRY_STEPS.length + 2
+/** 이만큼 아무것도 안 오면(핑 포함) 끊김(밀리초 — 핑 10초 · README N33) */
+const WATCH_MS = 25_000
 
 /** @typedef {{ id: string, author: "customer" | "agent" | "auto", agentName: string | null, body: string, createdAt: string }} Message */
 /** @typedef {{ token: string, conversationId: string }} Auth */
 /** @typedef {{ status: number, data: any, retry: number }} Reply */
 /** @typedef {{ body: string, st: "sending" | "fail", reason: string, row: HTMLElement | null }} Pending */
+/** @typedef {"idle" | "connecting" | "live" | "retry" | "failing" | "lost"} Phase */
 
 const root = document.documentElement
 const ORIGINS = (root.dataset.origins ?? "").split(" ").filter(Boolean)
 const TENANT = root.dataset.tenant ?? ""
 const WIDGET_ID = decodeURIComponent(location.pathname.split("/")[2] ?? "")
 const KEY = `scs:${WIDGET_ID}`
+/** 다시 붙기 간격 배수 — 서버가 문서에 실음(시험 손잡이 · 운영은 1) */
+const RETRY_SCALE = Math.min(1, Number(root.dataset.retryScale) || 1)
 
 /** 저장소 — 쓸 수 없으면 null(메모리에만 · 「저장소 막힘」) @returns {Storage | null} */
 function openStore() {
@@ -49,8 +62,15 @@ const state = {
   /** @type {Auth | null} */ auth: null,
   /** 지금 화면의 세대(다른 세대 이벤트는 그리지 않음 — api.md 「화면 규칙」) @type {string | null} */
   generation: null,
-  /** idle(스트림 없음) · connecting · live · lost(복구 안 됨) */
-  phase: /** @type {"idle" | "connecting" | "live" | "lost"} */ ("idle"),
+  /** idle(스트림 없음) · connecting(처음) · live · retry(다시 연결하는 중) · failing(연결하지 못함) · lost(복구 안 됨) */
+  phase: /** @type {Phase} */ ("idle"),
+  /** 마지막으로 그린 이벤트 ID(다시 붙을 때 Last-Event-ID) @type {string | null} */
+  lastId: null,
+  /** 거듭 실패한 수(붙으면 0) */
+  failures: 0,
+  /** @type {ReturnType<typeof setTimeout> | undefined} */ retryTimer:
+    undefined,
+  /** @type {ReturnType<typeof setTimeout> | undefined} */ watchdog: undefined,
   /** 준비 중(503) 띠 */
   notReady: false,
   /** 창이 닫힌 동안 받은 상담원 · 자동 답 수 */
@@ -160,6 +180,7 @@ function loadAuth() {
 
 /** 토큰은 이 iframe의 저장소 · 메모리에만(바깥 메시지 · 주소 · 로그에 싣지 않음 — T-50) @param {Auth | null} a */
 function saveAuth(a) {
+  if (a?.conversationId !== state.auth?.conversationId) state.lastId = null
   state.auth = a
   if (!store) return
   try {
@@ -244,6 +265,7 @@ async function tokenLost() {
   }
   saveAuth(null)
   state.generation = null
+  state.lastId = null
   // 보내지 못한 글은 입력 칸으로 — 「새 대화로 보내기」 한 길로 보냄(UC-5 · 쓰던 글 남음)
   for (const [id, p] of state.pending)
     if (p.st === "fail") {
@@ -258,8 +280,18 @@ async function tokenLost() {
 // ───── 받기(위젯 스트림 — fetch로 읽음 · 결정 D-004) ─────
 
 function stopStream() {
+  clearTimeout(state.retryTimer)
+  clearTimeout(state.watchdog)
   state.stream?.abort()
   state.stream = null
+}
+
+/** 25초 동안 아무것도 안 오면 끊음(E46) @param {AbortController} ac */
+function watch(ac) {
+  clearTimeout(state.watchdog)
+  state.watchdog = setTimeout(() => {
+    if (state.stream === ac) ac.abort()
+  }, WATCH_MS)
 }
 
 async function connect() {
@@ -268,15 +300,20 @@ async function connect() {
   if (!auth) return
   const ac = new AbortController()
   state.stream = ac
-  setPhase("connecting")
+  // 처음 붙을 때만 「연결하는 중」 — 다시 붙는 동안은 「다시 연결하는 중」 · 「연결하지 못했습니다」를 그대로
+  if (state.phase === "idle") setPhase("connecting")
+  /** @type {Record<string, string>} */
+  const headers = {
+    Accept: "text/event-stream",
+    Authorization: `Bearer ${auth.token}`,
+  }
+  if (state.lastId) headers["Last-Event-ID"] = state.lastId
+  watch(ac)
   /** @type {Response} */
   let r
   try {
     r = await fetch("/api/w/stream", {
-      headers: {
-        Accept: "text/event-stream",
-        Authorization: `Bearer ${auth.token}`,
-      },
+      headers,
       credentials: "same-origin",
       cache: "no-store",
       signal: ac.signal,
@@ -289,21 +326,25 @@ async function connect() {
   if (r.status === 401) {
     const d = await r.json().catch(() => null)
     if (d?.error === "token_unknown") tokenLost()
-    else ended(ac)
+    else ended(ac, false)
     return
   }
   if (r.status === 503) {
-    ended(ac)
+    ended(ac, false)
     serverNotReady(Number(r.headers.get("Retry-After")) || 1)
     return
   }
   if (!r.ok || !r.body) return ended(ac)
+  // 붙음 — 이어 받기(Last-Event-ID)면 저장분이 없어도 실시간이다. 처음이면 스냅샷을 받아야 live
+  state.failures = 0
+  if (state.lastId) setPhase("live")
   const reader = r.body.pipeThrough(new TextDecoderStream()).getReader()
   let buf = ""
   try {
     for (;;) {
       const { value, done } = await reader.read()
       if (done) break
+      watch(ac)
       buf += value
       for (let i = buf.indexOf("\n\n"); i >= 0; i = buf.indexOf("\n\n")) {
         onBlock(buf.slice(0, i))
@@ -316,11 +357,25 @@ async function connect() {
   if (state.stream === ac) ended(ac)
 }
 
-/** 스트림이 끝남 — 다시 붙기는 B5 @param {AbortController} ac */
-function ended(ac) {
+/**
+ * 스트림이 끝남 — 늘려 가는 간격으로 다시 붙음(반쪽으로 끝난 덩이는 buf와 함께 버려짐 — T-79)
+ * @param {AbortController} ac @param {boolean} [again] 다시 붙을지(준비 중 · 인증 없음은 따로)
+ */
+function ended(ac, again = true) {
   if (state.stream !== ac) return
   state.stream = null
-  if (state.phase === "connecting" || state.phase === "live") setPhase("idle")
+  clearTimeout(state.watchdog)
+  if (state.phase === "lost") return
+  if (!again || !state.auth) {
+    if (state.phase !== "idle") setPhase("idle")
+    return
+  }
+  state.failures++
+  const step = RETRY_STEPS[Math.min(state.failures - 1, RETRY_STEPS.length - 1)]
+  const jitter = 1 - RETRY_JITTER + Math.random() * 2 * RETRY_JITTER
+  setPhase(state.failures >= FAIL_AFTER ? "failing" : "retry")
+  clearTimeout(state.retryTimer)
+  state.retryTimer = setTimeout(connect, step * jitter * 1000 * RETRY_SCALE)
 }
 
 /** SSE 덩이 하나(id · event · data · 주석 줄) @param {string} block */
@@ -354,13 +409,16 @@ function onBlock(block) {
       !Array.isArray(d.conversation.messages)
     )
       return
+    if (!parseEventId(id)) return
     state.generation = String(d.generation)
+    state.lastId = id
     resetLog(d.conversation.messages)
     setPhase("live")
     return
   }
-  // 세대가 다른 이벤트는 그리지 않음(id = <세대>-<순번>)
-  if (id.slice(0, id.lastIndexOf("-")) !== state.generation) return
+  // 같은 ID · 마지막 순번 이하 · 세대가 다른 이벤트는 그리지 않음(E48 · api.md 「화면 규칙」)
+  if (!isNewer(parseEventId(state.lastId), parseEventId(id))) return
+  state.lastId = id
   if (type === "message.created" && d?.conversationId === conv && d.message)
     addMessage(d.message, true)
 }
@@ -560,7 +618,7 @@ function scrollEnd() {
   $.log.scrollTop = $.log.scrollHeight
 }
 
-/** @param {"idle" | "connecting" | "live" | "lost"} p */
+/** @param {Phase} p */
 function setPhase(p) {
   state.phase = p
   drawBands()
@@ -581,7 +639,19 @@ function drawBands() {
         d: W.notReadyHint,
       }),
     )
-  else if (state.phase === "connecting")
+  else if (state.phase === "retry" || state.phase === "failing") {
+    const failing = state.phase === "failing"
+    bands.push(
+      part({
+        k: "banner",
+        v: "band",
+        tone: failing ? "danger" : "warning",
+        i: "wifi-off",
+        t: failing ? W.failed : W.reconnecting,
+        d: failing ? W.failedHint : W.reconnectingHint,
+      }),
+    )
+  } else if (state.phase === "connecting")
     bands.push(
       part({
         k: "banner",
@@ -801,6 +871,11 @@ async function main(app) {
   tellSize()
   state.auth = loadAuth()
   if (state.auth) connect()
+  // 뒤로 · 앞으로(bfcache) — 떠날 때 닫고 돌아오면 마지막 ID로 다시 엶(돌아온 쪽의 열린 스트림은 조용함 — 결정 D-037 · T-80)
+  addEventListener("pagehide", () => stopStream())
+  addEventListener("pageshow", (e) => {
+    if (e.persisted && state.auth && state.phase !== "lost") connect()
+  })
 }
 
 main(/** @type {HTMLElement} */ (document.getElementById("app")))

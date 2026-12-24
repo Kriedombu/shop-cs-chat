@@ -11,6 +11,7 @@ import { COPY } from "../../src/copy.js"
 import seedData from "../../src/server/seed-data.json" with { type: "json" }
 import { startServer } from "../helpers/server.mjs"
 import { startShops } from "../helpers/shop.mjs"
+import { openSse } from "../helpers/sse.mjs"
 import { until } from "../helpers/until.mjs"
 import { launch, openPage } from "./browser.mjs"
 import { screenProblems } from "./render.mjs"
@@ -25,10 +26,16 @@ const SHOPS = [
   { key: /** @type {const} */ ("b"), port: 4334 },
   { key: /** @type {const} */ ("c"), port: 4335 },
 ]
+/** 끊기 손잡이 파일(SCS_FAULT_STREAM_DROP — 생기면 서버가 열린 스트림을 모두 끊음 · 순서 B5) */
+const DROP_DIR = mkdtempSync(join(tmpdir(), "scs-drop-"))
+const DROP = join(DROP_DIR, "drop")
 const SHOP_ENV = {
   APP_ORIGIN: SERVER,
   SHOP_ORIGINS_A: "http://shop-a.localhost:4333",
   SHOP_ORIGINS_B: "http://shop-b.localhost:4334",
+  SCS_FAULT_STREAM_DROP: `hold:${DROP}`,
+  // 다시 붙기 간격 × 0.05 — 「연결하지 못했습니다」(약 1분)를 몇 초로
+  WIDGET_RETRY_SCALE: "0.05",
 }
 
 /** @type {Awaited<ReturnType<typeof startServer>>} */
@@ -47,6 +54,7 @@ after(async () => {
   await browser?.close()
   await shops?.stop()
   await s?.stop()
+  rmSync(DROP_DIR, { recursive: true, force: true })
 })
 
 /**
@@ -888,6 +896,212 @@ describe("상태 · 모양(T-140 – T-145 · SC-8 – SC-10)", () => {
     } finally {
       await ctx.close()
     }
+  })
+})
+
+describe("다시 붙기 · 이어 받기(순서 B5 — T-62 · T-64 · T-78 · T-80 · SC-8.2)", () => {
+  /** 창 글 @param {import("puppeteer").Frame} f */
+  const winText = (f) =>
+    f.$eval(".a-win", (e) => /** @type {HTMLElement} */ (e).innerText)
+  /** 이 글의 말풍선 수 @param {import("puppeteer").Frame} f @param {string} text */
+  const bubbleCount = async (f, text) =>
+    (await bubbles(f)).filter((b) => b === text).length
+
+  it("T-78 T-61 스트림이 끊기면 늘려 가는 간격으로 Authorization · Last-Event-ID를 싣고 다시 붙음 · 끊긴 뒤 답이 한 번 · 스냅샷으로 다시 그리지 않음", async () => {
+    const { page, errors } = await newPage()
+    /** @type {{ last: string | null, auth: boolean }[]} */
+    const asks = []
+    page.on("request", (r) => {
+      if (r.url() === `${SERVER}/api/w/stream`)
+        asks.push({
+          last: r.headers()["last-event-id"] ?? null,
+          auth: (r.headers().authorization ?? "").startsWith("Bearer "),
+        })
+    })
+    const f = await openShop(page)
+    await openWidget(f)
+    await send(f, "T78 첫 글")
+    await seen(f, "T78 첫 글")
+    const { conversationId } = await authOf(f)
+    await agentReply(conversationId, "T78 답 하나")
+    await seen(f, "T78 답 하나")
+    // 그린 줄에 표지 — 스냅샷이 오면 줄을 통째로 다시 그려 표지가 사라짐
+    const marked = await f.$$eval(".s-msg", (rows) => {
+      for (const r of rows) r.setAttribute("data-t78", "")
+      return rows.length
+    })
+    const before = asks.length
+    writeFileSync(DROP, "")
+    await until(() => asks.length > before, { what: "다시 붙기 요청" })
+    await agentReply(conversationId, "T78 끊긴 뒤 답")
+    await seen(f, "T78 끊긴 뒤 답")
+    const again = /** @type {{ last: string | null, auth: boolean }} */ (
+      asks[asks.length - 1]
+    )
+    assert.equal(again.auth, true)
+    assert.match(String(again.last), /^[A-Za-z0-9_-]{12}-[1-9][0-9]*$/)
+    assert.equal(await f.$$eval(".s-msg[data-t78]", (r) => r.length), marked)
+    assert.equal(await bubbleCount(f, "T78 끊긴 뒤 답"), 1)
+    assert.equal((await winText(f)).includes(W.reconnecting), false)
+    assert.deepEqual(errors, [])
+    await page.close()
+  })
+
+  it("T-62 T-64 같은 이벤트를 두 번 받아도 한 번 · 세대가 다른 이벤트는 그리지 않음", async () => {
+    const { page, errors } = await newPage()
+    const f = await openShop(page)
+    await openWidget(f)
+    await send(f, "T62 첫 글")
+    await seen(f, "T62 첫 글")
+    const { token, conversationId } = await authOf(f)
+    // 실제 스냅샷을 받아 그 뒤에 같은 이벤트 둘 · 다른 세대 이벤트 하나를 붙인 응답을 만듦
+    const real = await openSse(`${SERVER}/api/w/stream`, {
+      authorization: `Bearer ${token}`,
+    })
+    await until(() => real.events.length > 0, { what: "실제 스냅샷" })
+    real.close()
+    const snap = /** @type {import("../helpers/sse.mjs").SseEvent} */ (
+      real.events[0]
+    )
+    const g = snap.data.generation
+    const seq = Number(snap.id.slice(snap.id.lastIndexOf("-") + 1))
+    /** @param {string} id @param {string} mid @param {string} body */
+    const msg = (id, mid, body) =>
+      `id: ${id}\nevent: message.created\ndata: ${JSON.stringify({
+        conversationId,
+        message: {
+          id: mid,
+          author: "agent",
+          agentName: "상담원",
+          body,
+          createdAt: new Date().toISOString(),
+        },
+      })}\n\n`
+    const twice = msg(`${g}-${seq + 1}`, "m_t62_dup", "T62 두 번 온 글")
+    const body =
+      `id: ${snap.id}\nevent: snapshot\ndata: ${JSON.stringify(snap.data)}\n\n` +
+      twice +
+      twice +
+      msg("ZZZZZZZZZZZZ-999", "m_t62_old", "T62 다른 세대 글")
+    /** @param {import("puppeteer").HTTPRequest} r */
+    const fake = (r) => {
+      if (r.isInterceptResolutionHandled()) return
+      if (r.url() !== `${SERVER}/api/w/stream`) return void r.continue()
+      void r.respond({ status: 200, contentType: "text/event-stream", body })
+    }
+    await page.setRequestInterception(true)
+    page.on("request", fake)
+    writeFileSync(DROP, "")
+    await seen(f, "T62 두 번 온 글")
+    assert.equal(await bubbleCount(f, "T62 두 번 온 글"), 1)
+    assert.equal(await bubbleCount(f, "T62 다른 세대 글"), 0)
+    assert.equal(await bubbleCount(f, "T62 첫 글"), 1)
+    page.off("request", fake)
+    await page.setRequestInterception(false)
+    assert.deepEqual(errors, [])
+    await page.close()
+  })
+
+  it("T-141 SC-8.2 다시 연결하는 중 → 거듭 실패하면 「연결하지 못했습니다」 → 붙으면 띠 없음 · 쓰던 글 그대로 — 창(1280) · 화면 전체(360) × 밝음/어두움 모양 검사", async () => {
+    const ctx = await browser.createBrowserContext()
+    try {
+      for (const [width, height] of /** @type {const} */ ([
+        [1280, 800],
+        [360, 740],
+      ]))
+        for (const theme of /** @type {const} */ (["light", "dark"])) {
+          const name = `${width} ${theme}`
+          const { page, errors } = await newPage({
+            width,
+            height,
+            theme,
+            context: ctx,
+          })
+          const f = await openShop(page)
+          await openWidget(f)
+          await send(f, `SC82 ${name}`)
+          await seen(f, `SC82 ${name}`)
+          await f.type("textarea", "쓰던 글")
+          let fail = true
+          /** @param {import("puppeteer").HTTPRequest} r */
+          const cut = (r) => {
+            if (r.isInterceptResolutionHandled()) return
+            if (fail && r.url() === `${SERVER}/api/w/stream`)
+              return void r.abort("failed")
+            void r.continue()
+          }
+          await page.setRequestInterception(true)
+          page.on("request", cut)
+          writeFileSync(DROP, "")
+          await until(async () => (await winText(f)).includes(W.reconnecting), {
+            what: `${name} 다시 연결하는 중`,
+          })
+          assert.deepEqual(await screenProblems(f), [], `${name} 다시 연결`)
+          await until(async () => (await winText(f)).includes(W.failed), {
+            what: `${name} 연결하지 못했습니다`,
+          })
+          assert.deepEqual(await screenProblems(f), [], `${name} 연결 실패`)
+          fail = false
+          await until(
+            async () => {
+              const t = await winText(f)
+              return !t.includes(W.failed) && !t.includes(W.reconnecting)
+            },
+            { what: `${name} 다시 붙음` },
+          )
+          assert.equal(
+            await f.$eval(
+              "textarea",
+              (t) => /** @type {HTMLTextAreaElement} */ (t).value,
+            ),
+            "쓰던 글",
+          )
+          page.off("request", cut)
+          await page.setRequestInterception(false)
+          assert.deepEqual(errors, [], name)
+          await page.close()
+        }
+    } finally {
+      await ctx.close()
+    }
+  })
+
+  it("T-80 쇼핑몰에서 다른 쪽 → 뒤로(bfcache · 새로 읽기) → 다시 붙어 떠난 동안의 답이 보임", async () => {
+    const { page, errors } = await newPage()
+    const f = await openShop(page)
+    await openWidget(f)
+    await send(f, "T80 첫 글")
+    await seen(f, "T80 첫 글")
+    const { conversationId } = await authOf(f)
+    await page.goto(`${shops.url.b}/`)
+    await agentReply(conversationId, "T80 떠난 동안 답")
+    await page.goBack()
+    const back = await widgetFrame(page)
+    await openWidget(back).catch(() => undefined)
+    await seen(back, "T80 떠난 동안 답")
+    assert.equal(await bubbleCount(back, "T80 떠난 동안 답"), 1)
+    // Chrome은 위젯을 붙인 쪽을 bfcache에 넣지 않는다(쪽 · 위젯 API가 no-store — 2026-12-24 CDP로 잰 까닭 · 결정 D-037)
+    // → bfcache로 돌려주는 브라우저의 길은 위젯 프레임 안 pagehide · pageshow(persisted)로: 떠나면 닫고 돌아오면 다시 붙음
+    /** 닫힌 위젯 스트림 수(서버 로그 stream.closed) */
+    const closedStreams = () =>
+      s.lines.filter(
+        (l) => l.event === "stream.closed" && l.viewer === "visitor",
+      ).length
+    const closedBefore = closedStreams()
+    await back.evaluate(() =>
+      dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })),
+    )
+    await until(() => closedStreams() > closedBefore, {
+      what: "떠날 때 스트림을 닫음",
+    })
+    await agentReply(conversationId, "T80 bfcache 동안 답")
+    await back.evaluate(() =>
+      dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })),
+    )
+    await seen(back, "T80 bfcache 동안 답")
+    assert.equal(await bubbleCount(back, "T80 bfcache 동안 답"), 1)
+    assert.deepEqual(errors, [])
+    await page.close()
   })
 })
 

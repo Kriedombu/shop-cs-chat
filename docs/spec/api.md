@@ -327,6 +327,7 @@
 | `EVENT_RETENTION_MS`      | 밀리초                          | 보존 기간                                                                                                                                  | T-63             |
 | `EVENT_PRUNE_MS`          | 밀리초                          | 보존 정리 간격(기본 1분 — 결정 D-037)                                                                                                      | T-63             |
 | `SCS_FAULT_STREAM_DROP`   | `hold:<파일>`                   | 파일이 생기면 열린 스트림을 모두 끊고 파일을 지움(서버 · 세대는 그대로 — 결정 D-037)                                                       | T-61 T-78 T-80   |
+| `WIDGET_RETRY_SCALE`      | 0 초과 1 이하                   | 위젯 다시 붙기 간격 배수(위젯 문서에 실음 — 「연결하지 못했습니다」까지 약 1분을 시험이 짧게)                                              | T-78 T-141       |
 | `SCS_FAULT_PRUNE_BETWEEN` | `1`                             | ID 확인과 저장분 읽기 사이에 보존 정리를 한 번 돌림(보존 기간을 0으로 보고 그때까지 생긴 것을 모두 지움 — 옛 꼴: 두 읽기로 나눴을 때 빨강) | T-74             |
 | `SCS_FAULT_EVENT_INSERT`  | 이벤트 종류                     | 그 종류의 이벤트 기록 INSERT를 실패시킴                                                                                                    | T-75             |
 | `SCS_FAULT_WEBHOOK_MID`   | `1`                             | 웹훅 기록 INSERT 뒤 · 문의 변경 전에 실패                                                                                                  | T-99             |

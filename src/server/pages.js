@@ -68,9 +68,10 @@ export const safeNext = (path) =>
 
 /**
  * @param {import("express").Express} app
- * @param {{ db: () => import("node:sqlite").DatabaseSync, now: () => number }} o
+ * @param {{ db: () => import("node:sqlite").DatabaseSync, now: () => number, retryScale?: number }} o
+ *   retryScale — 위젯 다시 붙기 간격 배수(시험 손잡이 WIDGET_RETRY_SCALE — 운영은 늘 1)
  */
-export function mountPages(app, { db, now }) {
+export function mountPages(app, { db, now, retryScale = 1 }) {
   const page =
     (/** @type {string} */ file) =>
     (
@@ -115,6 +116,7 @@ export function mountPages(app, { db, now }) {
       fill(widgetHtml, {
         origins: attr(origins.join(" ")),
         tenant: attr(tenant.name),
+        retry: attr(String(retryScale)),
       }),
     )
   })
