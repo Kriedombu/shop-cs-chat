@@ -10,5 +10,17 @@ export async function launch() {
 export async function openPage(browser) {
   const page = await browser.newPage()
   await page.setViewport({ width: 1280, height: 800 })
+  // icons.json에 없는 아이콘은 부품이 빈 svg[data-missing]으로 그린다(오류 없음) — 잠깐 그린 상태(로딩 · 오류 띠)까지 잡으려고
+  // 그려지는 순간 콘솔 오류로 알린다. 시험은 콘솔 오류를 모아 빈 배열로 단언한다
+  await page.evaluateOnNewDocument(() => {
+    const seen = new Set()
+    new MutationObserver(() => {
+      for (const v of document.querySelectorAll("svg[data-missing]")) {
+        if (seen.has(v)) continue
+        seen.add(v)
+        console.error(`아이콘 없음 ${v.getAttribute("data-i")}`)
+      }
+    }).observe(document, { childList: true, subtree: true })
+  })
   return page
 }

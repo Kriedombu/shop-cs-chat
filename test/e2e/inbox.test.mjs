@@ -359,7 +359,7 @@ describe("Chrome — 상담 인박스 화면", () => {
     })
 
   it("T-141 상태 명세 — 로딩 · 빈 · 오류 · 거절 · 권한 없음 · 데모 상태(준비 중) · 다시 보내기는 같은 clientId", async () => {
-    const { page } = await newPage()
+    const { page, errors } = await newPage()
     /** @type {((r: import("puppeteer").HTTPRequest) => boolean) | null} */
     let hook = null
     await page.setRequestInterception(true)
@@ -568,6 +568,7 @@ describe("Chrome — 상담 인박스 화면", () => {
         { what: "상태 실패" },
       )
       hook = null
+      assert.deepEqual(errors, [], "상태마다 콘솔 오류 · 빠진 아이콘 0")
     } finally {
       await page.close()
     }
