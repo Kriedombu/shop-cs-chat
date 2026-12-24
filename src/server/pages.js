@@ -65,7 +65,9 @@ export const SECURITY_HEADERS = {
 
 /** 돌아올 주소 — 인박스 쪽만(다른 출처 · //로 시작하는 주소는 버림) · 거르기 쿼리는 영숫자 · `_` · `-` · `=` · `&`만(README N37) @param {string} path */
 export const safeNext = (path) =>
-  /^\/inbox(\/c\/[A-Za-z0-9_-]+)?(\?[A-Za-z0-9_=&-]*)?$/.test(path)
+  /^\/inbox(\/c\/[A-Za-z0-9_-]+|\/mock-channel)?(\?[A-Za-z0-9_=&-]*)?$/.test(
+    path,
+  )
     ? path
     : "/inbox"
 
@@ -91,7 +93,7 @@ export function mountPages(app, { db, now, retryScale = 1 }) {
   const inboxHtml = fill(readFileSync(`${APP}/inbox.html`, "utf8"), {
     retry: attr(String(retryScale)),
   })
-  app.get(["/inbox", "/inbox/c/:id"], (req, res) => {
+  app.get(["/inbox", "/inbox/c/:id", "/inbox/mock-channel"], (req, res) => {
     const s = loadSession(db(), req.headers.cookie, now())
     res.set("Cache-Control", "no-store")
     if (s) return res.type("html").send(inboxHtml)

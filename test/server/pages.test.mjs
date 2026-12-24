@@ -12,6 +12,7 @@ describe("화면 라우트", () => {
       "/inbox",
       "/inbox/c/c_abc123",
       "/inbox?status=done&channel=web",
+      "/inbox/mock-channel",
     ]) {
       const r = await app.get(path)
       assert.equal(r.status, 302, path)
@@ -40,6 +41,9 @@ describe("화면 라우트", () => {
     assert.equal(r.status, 200)
     assert.match(r.headers.get("content-type") ?? "", /text\/html/)
     assert.match(await r.text(), /\/app\/inbox\.js/)
+    const mock = await app.get("/inbox/mock-channel", { cookie })
+    assert.equal(mock.status, 200)
+    assert.match(await mock.text(), /\/app\/inbox\.js/)
     assert.equal((await app.get("/login")).status, 200)
   })
 
@@ -47,6 +51,8 @@ describe("화면 라우트", () => {
     for (const safeNext of [serverNext, pageNext]) {
       assert.equal(safeNext("/inbox"), "/inbox")
       assert.equal(safeNext("/inbox/c/c_x-1"), "/inbox/c/c_x-1")
+      // SC-7 모의 채널 쪽(B8 · README N60)
+      assert.equal(safeNext("/inbox/mock-channel"), "/inbox/mock-channel")
       // 거르기 쿼리는 남음(README N37)
       assert.equal(
         safeNext("/inbox?status=done&channel=web"),
@@ -66,6 +72,8 @@ describe("화면 라우트", () => {
         "/inbox?a=https://evil.test",
         "/inbox?a=%2F%2Fevil.test",
         "/inbox/c/a?x#y",
+        "/inbox/mock-channel/x",
+        "/inbox/mock-channelx",
         "",
       ])
         assert.equal(safeNext(bad), "/inbox", bad)

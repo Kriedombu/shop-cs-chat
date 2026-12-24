@@ -6,7 +6,10 @@ import { COPY } from "../../copy.js"
 
 /** 돌아올 주소 — 인박스 쪽만(서버 safeNext와 같은 꼴 · 열린 이동 막음) @param {string | null} path */
 export const safeNext = (path) =>
-  path && /^\/inbox(\/c\/[A-Za-z0-9_-]+)?(\?[A-Za-z0-9_=&-]*)?$/.test(path)
+  path &&
+  /^\/inbox(\/c\/[A-Za-z0-9_-]+|\/mock-channel)?(\?[A-Za-z0-9_=&-]*)?$/.test(
+    path,
+  )
     ? path
     : "/inbox"
 

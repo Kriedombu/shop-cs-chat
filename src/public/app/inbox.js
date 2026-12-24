@@ -14,10 +14,14 @@
 //   대화 머리 라벨 칸 → 고르기 말풍선(체크하면 바로 바꿀 것만 보냄 · 한 대화에 요청 하나씩 · 말풍선은 열린 채 — N51)
 //   1280 레일 「라벨 묶음」 · 768 · 360은 목록 머리 보기 이름 단추 → 서랍(N49) · 거르기는 상태 탭 · 채널과 함께 · 주소 ?label=(N50)
 //   색 점은 만든 차례로 역할 색 넷을 돌림(N48)
+// SC-3.5 웹훅 충돌 표시 · SC-7 모의 채널 보내기(순서 B8 · 결정 D-041): 충돌은 스냅샷 review + 이벤트 conversation.review(README N56)
+//   띠는 답장 칸 바로 위 · 「풀림」은 그 대화를 열어 둔 동안만 · 목록 줄 「확인 필요」 알약 · 목록 위 요약 · 셸 사고 띠(N60 · N61)
+//   웹훅 기록은 스냅샷 webhookLog + 이벤트 webhook.logged — 메시지 흐름 끝 접힌 칸(details · 최근 20)
+//   SC-7은 같은 셸 안 쪽 틀(page · 한 열 column) — 복사본 목록은 열 때 · 보낸 뒤 · 「다시 불러오기」로만 받음(실시간 아님 · N58)
 import { COPY } from "../../copy.js"
 import { isNewer, parseEventId } from "../ui/event-id.js"
 import { cleanLabelName, labelKey } from "../ui/label-name.js"
-import { el, part, setIcons, toastWin, winSlot } from "../ui/parts.js"
+import { el, icon, part, setIcons, toastWin, winSlot } from "../ui/parts.js"
 import {
   FAIL_AFTER,
   WATCH_MS,
@@ -39,12 +43,17 @@ import {
 const T = COPY.inbox
 const S = COPY.suggest
 const L = COPY.labels
+const W = COPY.webhook
+const M = COPY.mockChannel
 /** @typedef {"waiting" | "in_progress" | "done"} Status */
 /** @typedef {"web" | "store" | "email"} Channel */
 /** @typedef {{ id: string, name: string }} Label */
-/** @typedef {{ id: string, channel: Channel, status: Status, customer: string, preview: string, lastMessageAt: string, unread: number, labels: Label[] }} Summary */
+/** @typedef {{ id: string, channel: Channel, status: Status, customer: string, preview: string, lastMessageAt: string, unread: number, labels: Label[], needsReview: boolean }} Summary */
+/** 풀리지 않은 웹훅 충돌(api.md 대화 상세 review) @typedef {{ currentStatus: Status, incomingStatus: Status, version: number, receivedAt: string }} Review */
+/** 웹훅 기록 한 줄 @typedef {"applied" | "stale" | "same" | "conflict" | "not_allowed"} HookResult */
+/** @typedef {{ eventId: string, version: number, status: Status, result: HookResult, receivedAt: string }} HookLog */
 /** @typedef {{ id: string, author: "customer" | "agent" | "auto", agentName: string | null, body: string, createdAt: string, viaSuggestion?: "as_is" | "edited" | null }} Message */
-/** @typedef {Summary & { messages: Message[] }} Conversation */
+/** @typedef {Summary & { messages: Message[], review: Review | null, webhookLog: HookLog[] }} Conversation */
 /** @typedef {{ runId: string, index: number }} SuggestionRef */
 /** @typedef {{ body: string, customer: string, startedAt: string, ref?: SuggestionRef }} Draft */
 /** @typedef {"direct" | "empathy" | "clarify"} Approach */
@@ -91,7 +100,13 @@ const EVENTS = /** @type {const} */ ([
   "conversation.read",
   "conversation.labels",
   "label.created",
+  "conversation.review",
+  "webhook.logged",
 ])
+/** 대화마다 들고 있는 웹훅 기록 수(api.md — 최근 20) */
+const HOOK_LOG_MAX = 20
+/** 이벤트 ID를 줄여 보이는 글자 수(screens.md SC-3.5 · SC-7) */
+const EVENT_ID_SHOWN = 8
 /** 다시 붙기 간격 배수 — 서버가 문서에 실음(시험 손잡이 · 운영은 1) */
 const RETRY_SCALE = retryScaleOf(document.documentElement)
 
@@ -121,6 +136,12 @@ const state = {
   drawnId: /** @type {string | null} */ (null),
   /** 대화 칸이 「복구되지 않았습니다」를 보이는지 */
   lost: false,
+  /** 열린 대화에 그린 충돌(풀리면 「풀림」 띠의 기준 — 다른 대화를 열면 비움 · README N61) @type {Review | null} */
+  shownReview: /** @type {Review | null} */ (null),
+  /** 열어 둔 동안 풀린 충돌 @type {Review | null} */
+  resolved: /** @type {Review | null} */ (null),
+  /** 셸이 보이는 쪽 — 문의(목록 · 대화) · SC-7 모의 채널 @type {"inbox" | "mock"} */
+  page: /** @type {"inbox" | "mock"} */ ("inbox"),
   /** 메시지 줄에 그린 메시지 ID(차례대로) @type {string[]} */
   drawnMsgs: /** @type {string[]} */ ([]),
   /** 메시지 줄 마지막 날(날 구분) @type {string | null} */
@@ -431,9 +452,17 @@ function shell(session) {
   const narrow = el("div", "s-row")
   narrow.dataset.widths = "360"
   narrow.dataset.v = "between"
+  // 360은 레일이 없어 위 막대의 아이콘 단추로 모의 채널 쪽에 감(README N60)
+  const mockBtn = /** @type {HTMLButtonElement} */ (
+    part({ k: "icon", i: "flask-conical", t: M.nav })
+  )
+  mockBtn.addEventListener("click", () => go("/inbox/mock-channel"))
+  $.mockBtn = mockBtn
+  const ends = el("div", "s-row")
+  ends.append(mockBtn, logout())
   narrow.append(
     part({ k: "text", strong: true, i: "store", t: session.tenant.name }),
-    logout(),
+    ends,
   )
   top.append(
     part({
@@ -454,13 +483,22 @@ function shell(session) {
     k: "nav",
     v: "rail",
     label: T.sections,
-    items: [{ i: "inbox", t: T.inquiries, sel: true }],
+    items: [
+      { i: "inbox", t: T.inquiries, sel: true },
+      { i: "flask-conical", t: M.nav },
+    ],
   })
-  nav.querySelector("a")?.setAttribute("href", "/inbox")
-  nav.querySelector("a")?.addEventListener("click", (e) => {
-    e.preventDefault()
-    go("/inbox")
+  // 구역 메뉴 — 문의 · 모의 채널(SC-7 · 1280 · 768 레일 — README N60)
+  const paths = ["/inbox", "/inbox/mock-channel"]
+  nav.querySelectorAll("a").forEach((a, i) => {
+    a.setAttribute("href", paths[i])
+    a.addEventListener("click", (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
+      e.preventDefault()
+      go(paths[i])
+    })
   })
+  $.nav = /** @type {HTMLElement} */ (nav)
   // 768(아이콘 레일)에서는 얼굴만 보이고 글은 접근 이름으로 남음(parts.css 「레일 768」 · .s-row 안 글)
   const railRow = (/** @type {any} */ face, /** @type {string} */ t) => {
     const r = el("div", "s-row")
@@ -494,8 +532,11 @@ function shell(session) {
   main.dataset.key = "main"
   main.setAttribute("aria-label", T.convLabel)
   // 쪽 제목(h1) — 눈에는 레일 · 머리가 대신함(axe page-has-heading-one · 칸 흐름 밖 .s-sr)
-  body.append(el("h1", "s-sr", T.product), list, main)
+  const h1 = el("h1", "s-sr", T.product)
+  body.append(h1, list, main)
   frame.append(top, rail, body)
+  $.body = body
+  $.h1 = h1
   $.list = list
   $.main = main
   listColumn()
@@ -505,7 +546,7 @@ function shell(session) {
 
 /** 연결 띠 — 연결됨이면 없음 · 띠는 위 막대 안 쪽 폭(parts.css `.w-top > .s-banner`) */
 function drawBand() {
-  $.top.querySelector(":scope > .s-banner")?.remove()
+  $.top.querySelector(":scope > .s-banner[data-phase]")?.remove()
   /** @type {Record<Exclude<Phase, "live">, [string, string, string, string]>} */
   const look = {
     connecting: ["info", "loader-circle", T.connecting, T.connectingHint],
@@ -534,6 +575,42 @@ function drawBand() {
   band.querySelector("button")?.addEventListener("click", () => {
     state.failures = 0
     openStream()
+  })
+  // 연결 띠가 사고 띠보다 위
+  $.top.insertBefore(band, $.top.querySelector(":scope > [data-incident]"))
+}
+
+/** 충돌이 풀리지 않은 대화(목록 차례 — 최근 순) */
+const needingReview = () =>
+  [...state.convs.values()].filter((c) => c.needsReview).sort(byRecent)
+
+/**
+ * 충돌 요약 둘 — 목록 위 「확인이 필요한 문의 N건」(SC-2) · 셸 띠 「모의 채널에서 사고를 일으킨 문의가 있습니다」 + 첫 문의(SH-1 · README N60)
+ * 모두 풀리면 사라짐. 셸 띠는 쪽 폭(위 막대 안 — 연결 띠 아래) · 모의 채널 쪽에서도 보임
+ */
+function drawReviewNotices() {
+  const open = needingReview()
+  put(
+    $.reviewNotice,
+    open.length
+      ? part({ k: "banner", tone: "warning", t: W.reviewSummary(open.length) })
+      : null,
+  )
+  $.top.querySelector(":scope > [data-incident]")?.remove()
+  if (!open.length) return
+  const band = /** @type {HTMLElement} */ (
+    part({
+      k: "banner",
+      v: "band",
+      tone: "warning",
+      t: W.incident,
+      act: [{ k: "button", v: "secondary", sz: "sm", t: W.incidentOpen }],
+    })
+  )
+  band.dataset.incident = ""
+  band.querySelector("button")?.addEventListener("click", () => {
+    const first = needingReview()[0]
+    if (first) go(`/inbox/c/${first.id}`)
   })
   $.top.append(band)
 }
@@ -656,7 +733,7 @@ function onSnapshot(e) {
   state.convs = new Map(
     /** @type {Conversation[]} */ (data.conversations).map((c) => [
       c.id,
-      { ...c, labels: c.labels ?? [] },
+      normalized(c),
     ]),
   )
   state.labels = Array.isArray(data.labels) ? data.labels : []
@@ -668,9 +745,20 @@ function onSnapshot(e) {
   put($.listNotice, null)
   drawRows()
   drawLabelNav()
+  drawReviewNotices()
   refreshOpen(changed)
   labelUi.fill?.()
 }
+
+/** 서버가 준 대화 — 순서마다 더한 칸의 빈 값(라벨 · 충돌 · 웹훅 기록) @param {any} c @returns {Conversation} */
+const normalized = (c) => ({
+  ...c,
+  labels: c.labels ?? [],
+  messages: c.messages ?? [],
+  needsReview: Boolean(c.needsReview),
+  review: c.review ?? null,
+  webhookLog: Array.isArray(c.webhookLog) ? c.webhookLog : [],
+})
 
 /** 이벤트 하나 — 들고 있는 것보다 새것만(E48) @param {(typeof EVENTS)[number]} type @param {MessageEvent} e */
 function onEvent(type, e) {
@@ -686,7 +774,7 @@ function onEvent(type, e) {
   }
   if (type === "conversation.created") {
     if (state.convs.has(d.id)) return
-    state.convs.set(d.id, { ...d, labels: d.labels ?? [], messages: [] })
+    state.convs.set(d.id, normalized({ ...d, messages: [] }))
     drawRows()
     return
   }
@@ -737,8 +825,37 @@ function onEvent(type, e) {
     if (labelUi.id === c.id) labelUi.fill?.()
     if (state.openId === c.id && state.drawnId === c.id && !state.lost)
       drawHead(c)
+  } else if (type === "conversation.review") {
+    /** @type {Review | null} */
+    const next = d.review ?? null
+    if (JSON.stringify(next) === JSON.stringify(c.review)) return
+    c.review = next
+    c.needsReview = next !== null
+    drawRows()
+    drawReviewNotices()
+    if (isOpen(c)) drawReview(c)
+  } else if (type === "webhook.logged") {
+    /** @type {HookLog} */
+    const row = {
+      eventId: d.eventId,
+      version: d.version,
+      status: d.status,
+      result: d.result,
+      receivedAt: d.receivedAt,
+    }
+    if (c.webhookLog.some((x) => x.eventId === row.eventId)) return
+    c.webhookLog = [...c.webhookLog, row].slice(-HOOK_LOG_MAX)
+    if (isOpen(c)) {
+      drawHooks(c)
+      // 「풀림」 띠의 반영 버전 · 시각은 반영 기록이 온 뒤에 채움
+      if (state.resolved) drawReview(c)
+    }
   }
 }
+
+/** 이 대화가 대화 칸에 그려져 있음(복구 안 됨이 아님) @param {Summary} c */
+const isOpen = (c) =>
+  state.openId === c.id && state.drawnId === c.id && !state.lost
 
 // ───── 목록(SC-2) ─────
 
@@ -797,6 +914,9 @@ function listColumn() {
   panel.tabIndex = -1
 
   const notice = el("div", "a-slot")
+  // 목록 위 요약 「확인이 필요한 문의 N건」(와이어프레임 SC-2 「확인 필요 요약」 — 상태 탭 아래)
+  const review = el("div", "a-slot")
+  $.reviewNotice = review
   const more = el("div", "a-slot")
   const moreBtn = /** @type {HTMLButtonElement} */ (
     part({ k: "button", v: "secondary", t: T.more })
@@ -811,7 +931,7 @@ function listColumn() {
   $.more = more
   $.moreBtn = moreBtn
   tabButtons(tabs, panel)
-  $.list.append(head, tabs, notice, panel, more)
+  $.list.append(head, tabs, review, notice, panel, more)
   drawListWaiting()
 }
 
@@ -966,6 +1086,7 @@ const rowSig = (c) =>
     c.customer,
     c.channel,
     c.labels.map((l) => [l.id, l.name, labelTone(l.id)]),
+    c.needsReview,
   ])
 
 /** 줄 옮기기 — 상태를 지키며 옮기는 moveBefore가 있으면 그것(초점이 남음) @param {Element} row @param {Element | null} ref */
@@ -1101,7 +1222,18 @@ function rowOf(c) {
     part({ k: "text", tone: "muted", size: "x", t: clock(c.lastMessageAt) }),
   )
   const pills = el("div", "s-row a-pills")
-  pills.append(statusBadge(c.status), ...c.labels.map(labelBadge))
+  pills.append(statusBadge(c.status))
+  // 「확인 필요」 경고 알약 — 상태 알약 뒤(README N61)
+  if (c.needsReview)
+    pills.append(
+      part({
+        k: "badge",
+        tone: "warning",
+        i: "triangle-alert",
+        t: W.needsReview,
+      }),
+    )
+  pills.append(...c.labels.map(labelBadge))
   a.append(first, part({ k: "text", t: c.preview }), pills)
   a.addEventListener("click", (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
@@ -1172,6 +1304,12 @@ function drawConversation(id) {
   msgs.append(part({ k: "skeleton", l: 4 }))
   msgs.setAttribute("aria-busy", "true")
   const fresh = el("div", "a-slot")
+  // 웹훅 충돌 띠 — 답장 칸 바로 위(「복구 안 됨」 띠 뒤 · README N61 · 와이어프레임 판정 W3b-2)
+  const review = el("div", "a-slot")
+  $.review = review
+  $.hooks = hookLog()
+  state.shownReview = null
+  state.resolved = null
   $.head = head
   // 초점이 옮겨 가는 도중(focusout으로 닫힘)에 다시 그리면 옮겨 갈 단추가 떨어져 초점이 쪽으로 빠짐 — 옮김이 끝난 뒤 그림
   head.addEventListener("a-closed", () =>
@@ -1187,7 +1325,7 @@ function drawConversation(id) {
     part({ k: "messages", label: T.messages, items: [] })
   )
   $.reply = replyBox(id)
-  $.main.replaceChildren(head, notice, msgs, fresh, $.reply)
+  $.main.replaceChildren(head, notice, msgs, fresh, review, $.reply)
   msgs.addEventListener("scroll", seenBottom, { passive: true })
   pinWatch.disconnect()
   pinWatch.observe(msgs)
@@ -1217,6 +1355,13 @@ function refreshOpen(newGeneration) {
       ?.setAttribute("placeholder", T.replyHint(c.customer))
     drawHead(c)
     drawMessages(c, state.drawnMsgs.length === 0)
+    // 세대가 바뀌었으면 앞 세대의 충돌은 「풀림」이 아님(새 세대의 시드 대화)
+    if (newGeneration) {
+      state.shownReview = null
+      state.resolved = null
+    }
+    drawReview(c)
+    drawHooks(c)
     return
   }
   // 없는 대화 — 쓰던 글이 있으면 원래 대화 표시 + 보내기 막음(E49) · 없으면 「찾을 수 없습니다」(세대가 바뀌었으면 고름이 풀림)
@@ -1263,6 +1408,9 @@ function drawLost(id) {
   banner.dataset.lost = ""
   banner.querySelector("button")?.addEventListener("click", copyDraft)
   put($.convNotice, banner)
+  put($.review, null)
+  state.shownReview = null
+  state.resolved = null
   $.msgs.removeAttribute("aria-busy")
   $.msgs.replaceChildren()
   put($.fresh, null)
@@ -1963,7 +2111,7 @@ function drawMessages(c, end) {
   }
   if (!$.log.isConnected) {
     $.msgs.removeAttribute("aria-busy")
-    $.msgs.replaceChildren($.log)
+    $.msgs.replaceChildren($.log, $.hooks)
   }
   const follow = end || updatePin()
   let added = 0
@@ -2001,6 +2149,135 @@ function drawFresh() {
     drawFresh()
   })
   put($.fresh, b)
+}
+
+// ───── 웹훅 충돌 · 기록(SC-3.5 — 순서 B8) ─────
+
+/** 결과 알약 어조 — 반영은 성공 · 충돌은 경고 · 기록만 · 버림은 중립 */
+const RESULT_TONE = /** @type {const} */ ({
+  applied: "success",
+  stale: "neutral",
+  same: "neutral",
+  conflict: "warning",
+  not_allowed: "neutral",
+  duplicate: "neutral",
+})
+
+/**
+ * 충돌 띠 — 풀리지 않은 충돌이면 경고 띠(두 상태 · 버전 · 받은 시각 · 「모의 채널 사고」) · 열어 둔 동안 풀리면 성공 띠 「풀림」(README N13 · N61)
+ * 웹 채팅은 띠가 없음. 보이는 값이 같으면 다시 그리지 않음(살아 있는 영역이 다시 읽지 않게)
+ * @param {Conversation} c
+ */
+function drawReview(c) {
+  /** @type {HTMLElement | null} */
+  let b = null
+  if (c.channel !== "web" && c.review) {
+    state.shownReview = c.review
+    state.resolved = null
+    const r = c.review
+    b = /** @type {HTMLElement} */ (
+      part({
+        k: "banner",
+        tone: "warning",
+        t: W.reviewTitle,
+        d: W.reviewDetail(
+          T.status[r.currentStatus],
+          T.status[r.incomingStatus],
+          r.version,
+          stamp(r.receivedAt),
+        ),
+      })
+    )
+    b.dataset.review = "open"
+    sub(b, ".s-bb").append(
+      part({
+        k: "badge",
+        tone: "accent",
+        i: "flask-conical",
+        t: W.mockIncident,
+      }),
+    )
+  } else if (c.channel !== "web") {
+    if (state.shownReview) {
+      state.resolved = state.shownReview
+      state.shownReview = null
+    }
+    const was = state.resolved
+    if (was) {
+      // 풀어 준 반영 — 충돌 버전보다 높은 마지막 반영 기록(기록은 풀림 이벤트 뒤에 옴)
+      const after = [...c.webhookLog]
+        .reverse()
+        .find((x) => x.result === "applied" && x.version > was.version)
+      b = /** @type {HTMLElement} */ (
+        part({
+          k: "banner",
+          tone: "success",
+          t: W.resolvedTitle,
+          d: W.resolvedDetail(
+            T.status[c.status],
+            after?.version ?? null,
+            after ? stamp(after.receivedAt) : null,
+          ),
+        })
+      )
+      b.dataset.review = "resolved"
+    }
+  }
+  const sig = b ? b.textContent : ""
+  if ($.review.dataset.sig === sig && (sig === "") === !$.review.firstChild)
+    return
+  $.review.dataset.sig = sig
+  put($.review, b)
+}
+
+/** 웹훅 기록 접힌 칸 — 키보드로 펼침(details) · 대화를 열 때 한 번 만들어 펼친 상태를 지킴 */
+function hookLog() {
+  const d = /** @type {HTMLDetailsElement} */ (el("details", "a-hooks"))
+  d.hidden = true
+  const sm = el("summary", "s-btn")
+  sm.dataset.v = "ghost"
+  sm.dataset.sz = "sm"
+  sm.append(icon("webhook"), el("span", "s-bt"), icon("chevron-down"))
+  d.append(sm, el("div", "a-hookrows"))
+  // 펼치면 꺾쇠가 위로(돌리기 값을 CSS에 쓰지 않음 — 결정 D-015)
+  d.addEventListener("toggle", () =>
+    sm.lastElementChild?.replaceWith(
+      icon(d.open ? "chevron-up" : "chevron-down"),
+    ),
+  )
+  return d
+}
+
+/** 웹훅 기록 줄 — 받은 시각 · 이벤트 ID 앞 8자 · 버전 · 상태 · 결과(받은 차례 · 최근 20) @param {Conversation} c */
+function drawHooks(c) {
+  const d = $.hooks
+  if (c.channel === "web" || !c.webhookLog.length) {
+    d.hidden = true
+    return
+  }
+  d.hidden = false
+  sub(d, "summary .s-bt").textContent = W.log(c.webhookLog.length)
+  const sig = JSON.stringify(c.webhookLog)
+  if (d.dataset.sig === sig) return
+  d.dataset.sig = sig
+  sub(d, ".a-hookrows").replaceChildren(
+    ...c.webhookLog.map((x) => {
+      const r = el("div", "s-row a-pills")
+      r.dataset.event = x.eventId
+      r.append(
+        part({ k: "text", tone: "muted", size: "x", t: stamp(x.receivedAt) }),
+        el("code", "a-eid", x.eventId.slice(0, EVENT_ID_SHOWN)),
+        part({ k: "text", size: "x", t: W.version(x.version) }),
+        statusBadge(x.status),
+        part({
+          k: "badge",
+          tone: RESULT_TONE[x.result],
+          t: W.result[x.result],
+        }),
+      )
+      return r
+    }),
+  )
 }
 
 /** 스크롤 — 맨 아래에 닿으면 붙고 「새 글 N개」를 거둠 · 맨 아래가 아닌데 위로 갔으면 떨어짐(크기가 밀어낸 것은 위로 가지 않으므로 그대로) */
@@ -2364,7 +2641,427 @@ function withAct(banner, act) {
   return banner
 }
 
+// ───── 모의 채널 보내기(SC-7 — 순서 B8 · README N58 – N60) ─────
+
+/** @typedef {"new" | "advance" | "replay" | "stale" | "conflict" | "not_allowed"} MockScenario */
+/** @typedef {"store" | "email"} MockChannel */
+/** @typedef {{ ok: boolean, reason: "version_one" | "not_done" | null }} Applicable */
+/** @typedef {{ channel: MockChannel, inquiryId: string, subject: string, customer: string, version: number, status: Status, conversationId: string | null, scenarios: Record<Exclude<MockScenario, "new">, Applicable> }} MockItem */
+
+const MOCK_CHANNELS = /** @type {MockChannel[]} */ (["store", "email"])
+const SCENARIOS = /** @type {MockScenario[]} */ ([
+  "new",
+  "advance",
+  "replay",
+  "stale",
+  "conflict",
+  "not_allowed",
+])
+/** 시나리오의 기대 결과 — 상담원이 상태를 바꾸지 않았을 때(api.md 「모의 발신기」 표) */
+const EXPECTED = /** @type {const} */ ({
+  new: "applied",
+  advance: "applied",
+  replay: "duplicate",
+  stale: "stale",
+  conflict: "conflict",
+  not_allowed: "not_allowed",
+})
+
+/** 모의 채널 쪽 상태 — 쪽을 떠나도 고른 것은 남음(목록은 열 때마다 새로 받음) */
+const mock = {
+  /** @type {MockChannel} */ channel: /** @type {MockChannel} */ ("store"),
+  /** @type {MockScenario} */ scenario: /** @type {MockScenario} */ ("new"),
+  /** @type {string | null} */ inquiryId: /** @type {string | null} */ (null),
+  /** 복사본 목록(받기 전 null) @type {MockItem[] | null} */
+  items: /** @type {MockItem[] | null} */ (null),
+  failed: false,
+  sending: false,
+  /** 빈도 한도로 막힌 동안 */
+  limited: false,
+  /** @type {ReturnType<typeof setTimeout> | undefined} */ limitTimer:
+    /** @type {ReturnType<typeof setTimeout> | undefined} */ (undefined),
+  /** 늦게 온 목록 응답을 버림 */
+  seq: 0,
+}
+
+/** 이 채널의 복사본(새것 먼저 — 서버 차례) */
+const mockItems = () =>
+  (mock.items ?? []).filter((x) => x.channel === mock.channel)
+
+/** 고른 문의(없으면 그 채널 첫 문의) */
+const mockItem = () => {
+  const all = mockItems()
+  return all.find((x) => x.inquiryId === mock.inquiryId) ?? all[0] ?? null
+}
+
+/** 시나리오를 지금 보낼 수 있는지 · 아니면 까닭(E58) @param {MockScenario} sc @returns {string | null} */
+function mockBlocked(sc) {
+  if (sc === "new") return null
+  const it = mockItem()
+  if (!it) return M.reasons.none
+  const a = it.scenarios[sc]
+  return a.ok ? null : M.reasons[a.reason ?? "none"]
+}
+
+/** 쪽 제목(h1) 아래 구역 제목은 h2 — 부품 칸 머리는 h3이라 제목 차례가 건너뜀(axe heading-order) · 모양은 그대로(.s-ctitle) @param {Element} box */
+function sectionTitle(box) {
+  const h = box.querySelector(":scope > .s-ch h3")
+  if (!h) return box
+  const h2 = el("h2", h.className)
+  h2.append(...h.childNodes)
+  h.replaceWith(h2)
+  return box
+}
+
+/** 쪽 그리기 — 머리 · 데모 안내 띠 · 채널 · 시나리오 · 문의 고르기 · 보내기 줄 · 보낸 결과(와이어프레임 SC-7 차례) @param {boolean} focus */
+function mockPage(focus) {
+  const head = el("div", "s-row")
+  const back = backButton()
+  const title = part({ k: "title", lv: 1, t: M.title, sub: M.lead })
+  const h1 = /** @type {HTMLElement} */ (title.querySelector("h1"))
+  h1.setAttribute("tabindex", "-1")
+  head.append(back, title)
+
+  const demo = part({
+    k: "banner",
+    tone: "info",
+    i: "flask-conical",
+    t: M.demoTitle,
+    d: M.demoHint,
+  })
+
+  const channels = sectionTitle(
+    part({
+      k: "stack",
+      title: M.channel,
+      items: [
+        {
+          k: "radios",
+          label: M.channel,
+          hideLabel: true,
+          items: MOCK_CHANNELS.map((c) => ({
+            t: M.channels[c].t,
+            d: M.channels[c].d,
+            sel: c === mock.channel,
+          })),
+        },
+      ],
+    }),
+  )
+  channels.querySelectorAll("input").forEach((input, i) => {
+    input.addEventListener("change", () => {
+      if (!(/** @type {HTMLInputElement} */ (input).checked)) return
+      mock.channel = MOCK_CHANNELS[i]
+      mock.inquiryId = mockItems()[0]?.inquiryId ?? null
+      drawMockForm()
+    })
+  })
+
+  const scenarios = sectionTitle(
+    part({
+      k: "stack",
+      title: M.scenario,
+      items: [
+        {
+          k: "radios",
+          label: M.scenario,
+          hideLabel: true,
+          items: SCENARIOS.map((sc) => ({
+            t: M.scenarios[sc].t,
+            d: M.scenarios[sc].d,
+            sel: sc === mock.scenario,
+          })),
+        },
+        { k: "text", tone: "muted", size: "x", t: M.expectNote },
+      ],
+    }),
+  )
+  scenarios.querySelectorAll("input").forEach((input, i) => {
+    input.addEventListener("change", () => {
+      if (!(/** @type {HTMLInputElement} */ (input).checked)) return
+      mock.scenario = SCENARIOS[i]
+      drawMockForm()
+    })
+  })
+
+  // 문의 고르기 — 진짜 select(부품 칸의 모양 · 접근 이름은 칸 라벨)
+  const field = /** @type {HTMLElement} */ (
+    part({ k: "field", type: "select", label: M.inquiry, hint: M.inquiryHint })
+  )
+  const select = /** @type {HTMLSelectElement} */ (el("select", "a-select"))
+  sub(field, ".s-control input").replaceWith(select)
+  select.addEventListener("change", () => {
+    mock.inquiryId = select.value || null
+    drawMockForm()
+  })
+  const reload = /** @type {HTMLButtonElement} */ (
+    part({ k: "button", v: "ghost", sz: "sm", i: "refresh-cw", t: M.reload })
+  )
+  reload.classList.add("a-reload")
+  reload.addEventListener("click", () => void loadMock())
+  const pick = el("div", "s-hrow")
+  pick.append(field, reload)
+  const listNotice = el("div", "a-slot")
+
+  const sendRow = el("div", "s-hrow a-sendrow")
+  const send = /** @type {HTMLButtonElement} */ (
+    part({ k: "button", v: "primary", i: "send", t: M.send })
+  )
+  send.addEventListener("click", () => void sendMock())
+  const sendHint = part({ k: "text", tone: "muted", size: "x", t: "" })
+  sendRow.append(send, sendHint)
+
+  const result = el("div", "a-slot a-mockresult")
+  result.setAttribute("role", "status")
+
+  Object.assign($, {
+    mockChannels: channels,
+    mockScenarios: scenarios,
+    mockField: field,
+    mockSelect: select,
+    mockReload: reload,
+    mockListNotice: listNotice,
+    mockSend: send,
+    mockSendHint: sendHint,
+    mockResult: result,
+  })
+  $.page.replaceChildren(
+    head,
+    demo,
+    channels,
+    scenarios,
+    pick,
+    listNotice,
+    sendRow,
+    result,
+  )
+  drawMockForm()
+  if (focus) h1.focus()
+  void loadMock()
+}
+
+/** 고른 값에 맞춰 칸을 맞춤 — 다시 만들지 않고 제자리에서(초점 · 고른 라디오를 지킴) */
+function drawMockForm() {
+  if (state.page !== "mock" || !$.mockSelect?.isConnected) return
+  // 시나리오 — 보낼 수 없으면 비활성 + 까닭(설명 줄 · E58) · 보낼 수 있으면 설명 + 기대 결과
+  $.mockScenarios.querySelectorAll(".s-radio").forEach((lab, i) => {
+    const sc = SCENARIOS[i]
+    const input = /** @type {HTMLInputElement} */ (lab.querySelector("input"))
+    const why = mock.items ? mockBlocked(sc) : null
+    input.disabled = why !== null
+    const expect =
+      sc === "replay" ? M.replayOf(W.result.applied) : W.result[EXPECTED[sc]]
+    sub(lab, ".s-hint").textContent = why ?? M.expect(M.scenarios[sc].d, expect)
+  })
+  // 문의 고르기 — 새 문의는 고르지 않음 · 없으면 「먼저 새 문의를 보내 주십시오.」
+  const select = /** @type {HTMLSelectElement} */ ($.mockSelect)
+  const all = mockItems()
+  // 고른 문의가 아직 목록에 없으면(막 보낸 새 문의 — 목록을 다시 받는 중) 첫 줄을 보이되 고른 값은 지움 없이 둠
+  const it = mockItem()
+  /** @type {HTMLOptionElement[]} */
+  const opts = all.map((x) => {
+    const o = /** @type {HTMLOptionElement} */ (
+      el(
+        "option",
+        "",
+        M.inquiryOption(
+          x.inquiryId,
+          x.customer,
+          x.subject,
+          x.version,
+          T.status[x.status],
+        ),
+      )
+    )
+    o.value = x.inquiryId
+    o.selected = x.inquiryId === it?.inquiryId
+    return o
+  })
+  if (!opts.length) {
+    const o = /** @type {HTMLOptionElement} */ (
+      el("option", "", mock.items ? M.noInquiry : M.loading)
+    )
+    o.value = ""
+    opts.push(o)
+  }
+  const sig = JSON.stringify([opts.map((o) => o.textContent), it?.inquiryId])
+  if (select.dataset.sig !== sig) {
+    select.dataset.sig = sig
+    select.replaceChildren(...opts)
+  }
+  const off = mock.scenario === "new" || !all.length
+  select.disabled = off
+  const box = sub($.mockField, ".s-control")
+  if (off) box.dataset.dis = ""
+  else delete box.dataset.dis
+  sub($.mockField, ":scope > .s-hint").textContent =
+    mock.scenario === "new"
+      ? M.inquiryNew
+      : mock.items && !all.length
+        ? M.reasons.none
+        : M.inquiryHint
+  // 보내기 — 보내는 중 · 빈도 한도 · 보낼 수 없는 시나리오면 막힘
+  const send = /** @type {HTMLButtonElement} */ ($.mockSend)
+  const blocked = !mock.items || mockBlocked(mock.scenario) !== null
+  send.disabled = mock.sending || mock.limited || blocked
+  if (mock.sending) send.setAttribute("aria-busy", "true")
+  else send.removeAttribute("aria-busy")
+  sub(send, ".s-bt").textContent = mock.sending ? M.sending : M.send
+  $.mockSendHint.textContent = mock.limited
+    ? M.limited
+    : M.sendHint(M.channels[mock.channel].t)
+}
+
+/** 복사본 목록 받기 — 쪽을 열 때 · 보낸 뒤 · 「다시 불러오기」(README N58) */
+async function loadMock() {
+  const seq = ++mock.seq
+  const reload = /** @type {HTMLButtonElement} */ ($.mockReload)
+  reload.disabled = true
+  const r = await api("/api/inbox/mock-channel")
+  if (seq !== mock.seq || state.page !== "mock") return
+  reload.disabled = false
+  if (r.status !== 200 || !Array.isArray(r.data?.items)) {
+    mock.failed = true
+    const b = part({
+      k: "banner",
+      tone: "danger",
+      t: M.loadFailed,
+      act: [{ k: "button", v: "secondary", sz: "sm", t: T.retry }],
+    })
+    b.querySelector("button")?.addEventListener("click", () => void loadMock())
+    put($.mockListNotice, b)
+    drawMockForm()
+    return
+  }
+  mock.failed = false
+  put($.mockListNotice, null)
+  mock.items = r.data.items
+  drawMockForm()
+}
+
+/** 보내기 — 서버 발신기가 서명해 웹훅 주소로(비밀 값은 브라우저에 오지 않음) · 결과는 받은 그대로(README N58 · N59) */
+async function sendMock() {
+  if (mock.sending) return
+  const scenario = mock.scenario
+  const channel = mock.channel
+  const inquiryId = scenario === "new" ? undefined : mockItem()?.inquiryId
+  mock.sending = true
+  drawMockForm()
+  const r = await api("/api/inbox/mock-channel/send", {
+    method: "POST",
+    body: { channel, scenario, ...(inquiryId ? { inquiryId } : {}) },
+  })
+  mock.sending = false
+  if (state.page !== "mock") return
+  if (r.status === 200) {
+    put($.mockResult, mockResult(scenario, r.data))
+    if (scenario === "new") mock.inquiryId = r.data.inquiryId
+  } else if (r.status === 429 && r.data?.error === "rate_limited") {
+    // 거절 — Retry-After 동안 보내기 단추를 막음(서버 본문 retryAfter · 초)
+    put($.mockResult, null)
+    mock.limited = true
+    clearTimeout(mock.limitTimer)
+    const wait = Math.max(1, Number(r.data?.retryAfter) || 1)
+    mock.limitTimer = setTimeout(() => {
+      mock.limited = false
+      drawMockForm()
+    }, wait * 1000)
+  } else {
+    const why =
+      r.status === 0
+        ? COPY.errors.mock_send_failed
+        : (r.data?.message ?? COPY.errors.internal)
+    put(
+      $.mockResult,
+      part({ k: "banner", tone: "danger", t: M.failed, d: why }),
+    )
+  }
+  drawMockForm()
+  // 복사본이 바뀌었을 수 있음 — 다시 받음(보낼 수 없게 된 시나리오 · 없는 문의도 여기서 맞춤)
+  void loadMock()
+}
+
+/** 보낸 결과 — 결과 · 이벤트 ID 앞 8자 · 버전 · 상태 · 「문의 열기」 · 기대와 다르면 까닭 한 줄 @param {MockScenario} scenario @param {any} d */
+function mockResult(scenario, d) {
+  /** @type {keyof typeof RESULT_TONE} */
+  const result = d.result
+  const shown =
+    result === "duplicate" && d.replayOf
+      ? M.replayOf(W.result[/** @type {HookResult} */ (d.replayOf)])
+      : W.result[result]
+  const link = d.conversationId
+    ? { k: "link", i: "arrow-right", t: M.open }
+    : d.inquiryId
+  const box = el("div", "a-sug")
+  const kv = sectionTitle(
+    part({
+      k: "kv",
+      title: M.result,
+      sub: M.resultSub(
+        timeOf(new Date().toISOString()),
+        M.scenarios[scenario].t,
+      ),
+      items: [
+        [M.resultKey, { k: "badge", tone: RESULT_TONE[result], t: shown }],
+        [M.eventKey, String(d.eventId).slice(0, EVENT_ID_SHOWN)],
+        [M.versionKey, String(d.version)],
+        [M.statusKey, T.status[/** @type {Status} */ (d.status)]],
+        [M.inquiryKey, link],
+      ],
+    }),
+  )
+  const a = kv.querySelector("a.s-link")
+  if (a && d.conversationId) {
+    const path = `/inbox/c/${d.conversationId}`
+    a.setAttribute("href", path)
+    a.addEventListener("click", (e) => {
+      const me = /** @type {MouseEvent} */ (e)
+      if (me.metaKey || me.ctrlKey || me.shiftKey || me.button !== 0) return
+      e.preventDefault()
+      go(path)
+    })
+  }
+  box.append(kv)
+  if (result !== EXPECTED[scenario])
+    box.append(part({ k: "banner", tone: "warning", t: M.differs }))
+  return box
+}
+
 // ───── 주소 ─────
+
+/**
+ * 셸이 보이는 쪽 — 문의는 인박스 틀(목록 · 대화 두 칸) · 모의 채널은 같은 셸의 쪽 틀(page · 한 열 column — 와이어프레임 SC-7)
+ * 목록 · 대화 칸은 떼어 두기만 하고 상태는 그대로(스트림 이벤트가 계속 그림) · 돌아오면 다시 붙임
+ * @param {"inbox" | "mock"} page
+ */
+function showPage(page) {
+  const links = $.nav.querySelectorAll("a")
+  links.forEach((a, i) => {
+    if ((i === 1) === (page === "mock")) a.setAttribute("aria-current", "page")
+    else a.removeAttribute("aria-current")
+  })
+  if (page === "mock") $.mockBtn.setAttribute("aria-pressed", "true")
+  else $.mockBtn.removeAttribute("aria-pressed")
+  if (state.page === page) return
+  state.page = page
+  if (page === "mock") {
+    $.frame.dataset.frame = "page"
+    $.frame.dataset.width = "column"
+    $.body.dataset.cols = "1"
+    $.page = el("section", "w-col")
+    $.page.dataset.key = "page"
+    $.page.setAttribute("aria-label", M.title)
+    $.body.replaceChildren($.page)
+    return
+  }
+  $.frame.dataset.frame = "inbox"
+  delete $.frame.dataset.width
+  $.body.dataset.cols = "2"
+  $.body.replaceChildren($.h1, $.list, $.main)
+  // 떼어 둔 동안 그린 줄은 자리 재기가 없었음 — 붙인 뒤 한 번 더
+  drawRows()
+  state.drawnId = null
+}
 
 /** 주소 바꾸기(목록 ↔ 대화) @param {string} path */
 function go(path) {
@@ -2374,8 +3071,17 @@ function go(path) {
   route(true)
 }
 
-/** 주소대로 — /inbox(고른 대화 없음) · /inbox/c/<ID> @param {boolean} focus */
+/** 주소대로 — /inbox(고른 대화 없음) · /inbox/c/<ID> · /inbox/mock-channel(SC-7) @param {boolean} focus */
 function route(focus) {
+  if (location.pathname === "/inbox/mock-channel") {
+    showPage("mock")
+    state.openId = null
+    markRead.seq++
+    document.title = `${M.title} · ${T.product}`
+    mockPage(focus)
+    return
+  }
+  showPage("inbox")
   const m = location.pathname.match(/^\/inbox\/c\/([A-Za-z0-9_-]+)$/)
   if (m) {
     $.frame.dataset.focus = "main"

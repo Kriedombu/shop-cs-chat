@@ -207,3 +207,52 @@ dialog.a-dialog::backdrop {
   max-block-size: calc(var(--kui-space-9) * 4.5);
   overflow-y: auto;
 }
+
+/* SC-3.5 웹훅 기록 — 메시지 흐름 끝 접힌 칸(details · 순서 B8). 여는 줄은 고스트 단추 모양(시안 C 「웹훅 기록」) · 브라우저 기본 표지는 걷음 */
+.a-hooks > summary {
+  list-style: none;
+  align-self: flex-start;
+  cursor: pointer;
+}
+
+.a-hooks > summary::-webkit-details-marker {
+  display: none;
+}
+
+.a-hookrows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kui-space-2);
+  padding-block-start: var(--kui-space-2);
+}
+
+.a-eid {
+  font-family: SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--kui-x);
+}
+
+/* SC-7 문의 고르기 — 부품 칸(.s-control) 안의 진짜 select · 모양은 칸 입력과 같게(뒤 꺾쇠는 칸 아이콘) */
+.s-control > select.a-select {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  appearance: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--kui-i-fs);
+  line-height: var(--kui-i-lh);
+  text-overflow: ellipsis;
+}
+
+.s-control > select.a-select:focus {
+  outline: none;
+}
+
+/* SC-7은 같은 셸의 쪽 틀(page) — 768 이상은 쪽 높이가 고정이라 본문째 스크롤 */
+@media (min-width: 768px) {
+  .a-root .w-frame[data-frame="page"] .w-body {
+    overflow-y: auto;
+  }
+}

@@ -138,6 +138,113 @@ export const COPY = {
     missing: "찾을 수 없습니다.",
     missingHint: "이 고객사에 없는 라벨입니다.",
   },
+  /** SC-3.5 웹훅 충돌 표시 · SH-1 사고 띠 · SC-2 확인 필요 요약(순서 B8 · 시안 C 「확인 필요 띠」 · 「웹훅 기록」 · 「줄 확인 필요」 · 「사고 띠」 · 「확인 필요 요약」) */
+  webhook: {
+    needsReview: "확인 필요",
+    /** 목록 위 요약(README N61) @param {number} n */
+    reviewSummary: (n) => `확인이 필요한 문의 ${n}건`,
+    /** 셸 띠 — 풀리지 않은 충돌이 있을 때만(README N60) */
+    incident: "모의 채널에서 사고를 일으킨 문의가 있습니다.",
+    incidentOpen: "문의 보기",
+    reviewTitle: "같은 버전에 다른 상태가 왔습니다 — 확인이 필요합니다",
+    /** @param {string} now @param {string} incoming @param {number} version @param {string} at */
+    reviewDetail: (now, incoming, version, at) =>
+      `지금 상태 「${now}」 · 들어온 상태 「${incoming}」 · 버전 ${version} · ${at} 받음 — 어느 쪽도 고르지 않았습니다.`,
+    /** 이 데모의 웹훅은 모두 모의 발신기가 보냄(api.md 「웹훅 받기」) */
+    mockIncident: "모의 채널 사고",
+    resolvedTitle: "같은 문의에 더 높은 버전이 반영되어 풀렸습니다",
+    /** @param {string} now @param {number | null} version @param {string | null} at */
+    resolvedDetail: (now, version, at) =>
+      version !== null && at !== null
+        ? `지금 상태 「${now}」 · 버전 ${version} · ${at} 반영`
+        : `지금 상태 「${now}」`,
+    /** 메시지 흐름 끝 접힌 칸(README N61) @param {number} n */
+    log: (n) => `웹훅 기록 · ${n}`,
+    /** @param {number} v */
+    version: (v) => `버전 ${v}`,
+    /** 웹훅 결과 글(screens.md SC-3.5 · SC-7) */
+    result: {
+      applied: "받음",
+      stale: "기록만(버전 낮음)",
+      same: "버림(같은 상태)",
+      conflict: "충돌",
+      not_allowed: "기록만(전이 표 밖)",
+      duplicate: "같은 이벤트 다시",
+    },
+  },
+  /** SC-7 모의 채널 보내기(순서 B8 · 시안 C 「SC-7/쪽 머리」 · 「데모 안내 띠」 · 「채널」 · 「시나리오」 · 「문의 고르기」 · 「보내기 줄」 · 「보낸 결과」) */
+  mockChannel: {
+    nav: "모의 채널",
+    title: "모의 채널 보내기",
+    lead: "모의 채널 문의와 웹훅 사고를 일으켜 인박스가 어떻게 받는지 봅니다.",
+    demoTitle: "모의 채널 — 서명은 서버가 만듭니다.",
+    demoHint:
+      "비밀 값은 브라우저로 오지 않습니다. 서명 틀림 · 칸 빠짐 · 오래된 시각은 서버 시험이 다룹니다.",
+    channel: "채널",
+    channels: {
+      store: { t: "모의 스토어", d: "마켓 문의" },
+      email: { t: "이메일", d: "받은 메일" },
+    },
+    scenario: "시나리오",
+    scenarios: {
+      new: { t: "새 문의", d: "새 문의 이벤트 한 건을 보냅니다." },
+      advance: {
+        t: "상태 바꾸기",
+        d: "고른 문의의 다음 버전 상태를 보냅니다.",
+      },
+      replay: {
+        t: "같은 이벤트 다시",
+        d: "앞서 보낸 이벤트를 같은 ID로 한 번 더 보냅니다.",
+      },
+      stale: { t: "버전 거꾸로", d: "앞 버전 이벤트를 뒤늦게 보냅니다." },
+      conflict: {
+        t: "같은 버전 다른 상태",
+        d: "이미 받은 버전에 다른 상태를 실어 보냅니다.",
+      },
+      not_allowed: {
+        t: "전이 표 밖",
+        d: "전이 표에 없는 상태 바꾸기를 보냅니다.",
+      },
+    },
+    /** 시나리오 설명 뒤 기대 결과(api.md — 상담원이 상태를 바꾸지 않았을 때) @param {string} d @param {string} r */
+    expect: (d, r) => `${d} 기대 결과: ${r}`,
+    expectNote: "기대 결과는 상담원이 상태를 바꾸지 않았을 때의 것입니다.",
+    /** 보낼 수 없는 시나리오의 까닭(E58) */
+    reasons: {
+      version_one: "버전 1이라 거꾸로 보낼 버전이 없습니다.",
+      not_done: "완료된 문의만 전이 표 밖을 만들 수 있습니다.",
+      none: "먼저 새 문의를 보내 주십시오.",
+    },
+    inquiry: "보낼 문의",
+    inquiryHint: "새 문의 말고는 이미 보낸 문의를 고릅니다.",
+    inquiryNew: "새 문의는 문의를 고르지 않습니다.",
+    noInquiry: "보낼 문의가 없습니다",
+    loading: "불러오는 중",
+    /** @param {string} id @param {string} who @param {string} subject @param {number} version @param {string} status */
+    inquiryOption: (id, who, subject, version, status) =>
+      `${id} · ${who} · ${subject} · 버전 ${version} · ${status}`,
+    reload: "다시 불러오기",
+    loadFailed: "불러오지 못했습니다.",
+    send: "보내기",
+    sending: "보내는 중",
+    /** @param {string} channel */
+    sendHint: (channel) => `${channel} → 웹훅 주소 · 서명은 서버가 붙입니다`,
+    limited: "잠시 뒤 다시 보내 주십시오.",
+    failed: "보내지 못했습니다.",
+    result: "보낸 결과",
+    /** @param {string} at @param {string} scenario */
+    resultSub: (at, scenario) => `${at} · ${scenario}`,
+    resultKey: "결과",
+    eventKey: "이벤트",
+    versionKey: "버전",
+    statusKey: "상태",
+    inquiryKey: "문의",
+    /** 같은 이벤트 다시(README N59) @param {string} first */
+    replayOf: (first) => `처음 응답 그대로: ${first}`,
+    open: "문의 열기",
+    /** 기대와 다른 결과(README N58) */
+    differs: "상담원이 바꾼 상태와 견주었습니다.",
+  },
   /** SC-3.1 답변 후보 판(순서 B6 · 시안 C 「답변 후보 받기」 · 「후보 판 머리」 · 「후보 셋」 · 「후보 보냄 표시」) */
   suggest: {
     get: "답변 후보 받기",
