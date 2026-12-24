@@ -16,6 +16,7 @@ import {
 } from "./events.js"
 import { requireSession, requireVisitor } from "./gate.js"
 import { agentSnapshot } from "./inbox.js"
+import { tenantLabels } from "./labels.js"
 import { visitorMessages } from "./widget.js"
 
 /** 모아 두는 수(연결마다 — api.md 「SSE 공통」) */
@@ -314,7 +315,11 @@ export function mountStreams(api, o) {
       retry: INBOX_RETRY_MS,
       mine: (e) => e.tenantId === s.tenantId,
       data: (e) => e.data,
-      snapshot: (rd) => ({ conversations: agentSnapshot(rd, s.tenantId) }),
+      // 고객사 라벨 전부(README N47) + 대화 전부 — 같은 읽기 트랜잭션
+      snapshot: (rd) => ({
+        labels: tenantLabels(rd, s.tenantId),
+        conversations: agentSnapshot(rd, s.tenantId),
+      }),
     })
   })
 

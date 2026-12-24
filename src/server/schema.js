@@ -1,6 +1,6 @@
 // 뜰 때 만드는 스키마. 표는 그 기능을 만드는 순서에서 더한다(docs/spec/data-model.md가 기준 — 더할 때 그 문서와 같은지 본다)
 // boot: 이 파일을 채운 세대 하나만 — 「채우기 두 번」을 DB에서도 막는다(id = 1 하나뿐)
-// B3: 상담원 · 세션 · 대화 · 메시지 · 이벤트 기록. B4: 공개 식별자 · 허용 출처 · 방문자 · 방문자 토큰. B6: 답변 후보 실행 · 후보 · 메시지의 후보 칸. 라벨 · 주문 등의 칸 · 표는 그 순서가 더한다
+// B3: 상담원 · 세션 · 대화 · 메시지 · 이벤트 기록. B4: 공개 식별자 · 허용 출처 · 방문자 · 방문자 토큰. B6: 답변 후보 실행 · 후보 · 메시지의 후보 칸. B7: 라벨 · 대화 라벨(트리거 conversation_label_tenant — 대화 · 라벨 · 행의 고객사가 같아야 함 · 서버 검사가 빠져도 DB가 막음). 주문 등의 칸 · 표는 그 순서가 더한다
 
 export const SCHEMA = `
 CREATE TABLE boot (
@@ -89,6 +89,26 @@ CREATE TABLE suggestion (
   body TEXT NOT NULL,
   PRIMARY KEY (run_id, idx)
 );
+CREATE TABLE label (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenant(id),
+  name TEXT NOT NULL,
+  name_key TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX label_name ON label (tenant_id, name_key);
+CREATE TABLE conversation_label (
+  conversation_id TEXT NOT NULL REFERENCES conversation(id),
+  label_id TEXT NOT NULL REFERENCES label(id),
+  tenant_id TEXT NOT NULL REFERENCES tenant(id),
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (conversation_id, label_id)
+);
+CREATE INDEX conversation_label_label ON conversation_label (label_id);
+CREATE TRIGGER conversation_label_tenant BEFORE INSERT ON conversation_label
+WHEN (SELECT tenant_id FROM conversation WHERE id = NEW.conversation_id) IS NOT NEW.tenant_id
+  OR (SELECT tenant_id FROM label WHERE id = NEW.label_id) IS NOT NEW.tenant_id
+BEGIN SELECT RAISE(ABORT, 'conversation_label tenant mismatch'); END;
 CREATE TABLE visitor_token (
   token_hash TEXT PRIMARY KEY,
   visitor_id TEXT NOT NULL REFERENCES visitor(id),

@@ -322,6 +322,8 @@ export const COPY = {
     ai_timeout: "시간 안에 만들지 못했습니다.",
     ai_failed: "후보를 만들지 못했습니다.",
     invalid_suggestion: "고른 답변 후보를 찾지 못해 보내지 않았습니다.",
+    duplicate: "같은 이름의 라벨이 있습니다.",
+    limit: "라벨 한도를 넘어 바꾸지 않았습니다.",
   },
 }
 

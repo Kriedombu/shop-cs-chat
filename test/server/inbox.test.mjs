@@ -40,6 +40,7 @@ const SUMMARY_KEYS = [
   "channel",
   "customer",
   "id",
+  "labels",
   "lastMessageAt",
   "preview",
   "status",

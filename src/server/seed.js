@@ -7,14 +7,15 @@ import { readFileSync } from "node:fs"
 import { setImmediate as yieldLoop } from "node:timers/promises"
 import { COPY } from "../copy.js"
 import { newId, newToken, sha256 } from "./ids.js"
+import { cleanLabelName, labelKey } from "./labels.js"
 import { DEFAULT_SHOP_ORIGINS } from "./origins.js"
 
 export const TENANTS = /** @type {const} */ (["a", "b"])
 
 /**
  * @typedef {{ author: "customer" | "agent" | "auto", ago: number, body: string, fill?: number }} SeedMessage
- * @typedef {{ channel: "web" | "store" | "email", status: "waiting" | "in_progress" | "done", customer: string, subject?: string, messages: SeedMessage[] }} SeedConversation
- * @typedef {{ widgets: Record<"a" | "b", string>, agents: Record<"a" | "b", { account: string, name: string }>, conversations: Record<"a" | "b", SeedConversation[]> }} SeedData
+ * @typedef {{ channel: "web" | "store" | "email", status: "waiting" | "in_progress" | "done", customer: string, subject?: string, labels?: string[], messages: SeedMessage[] }} SeedConversation
+ * @typedef {{ widgets: Record<"a" | "b", string>, agents: Record<"a" | "b", { account: string, name: string }>, labels: Record<"a" | "b", string[]>, conversations: Record<"a" | "b", SeedConversation[]> }} SeedData
  */
 
 /** @type {SeedData} */
@@ -64,11 +65,34 @@ export async function seed(
   const putMessage = db.prepare(
     "INSERT INTO message (id, conversation_id, tenant_id, author, agent_id, body, client_id, created_at) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)",
   )
+  const putLabel = db.prepare(
+    "INSERT INTO label (id, tenant_id, name, name_key, created_at) VALUES (?, ?, ?, ?, ?)",
+  )
+  const putConversationLabel = db.prepare(
+    "INSERT INTO conversation_label (conversation_id, label_id, tenant_id, created_at) VALUES (?, ?, ?, ?)",
+  )
   for (const t of TENANTS) {
     putTenant.run(t, COPY.tenants[t], SEED.widgets[t])
     for (const o of origins[t]) putOrigin.run(t, o)
     const agentId = newId("g")
     putAgent.run(agentId, t, SEED.agents[t].account, SEED.agents[t].name)
+    // 라벨(B7) — 만든 차례가 색 점 차례(README N48)라 1초씩 앞당겨 차례를 고정 · 이름은 API와 같은 정리를 지남
+    /** @type {Map<string, string>} */
+    const labelIds = new Map()
+    SEED.labels[t].forEach((raw, i, all) => {
+      const name = cleanLabelName(raw)
+      if (name !== raw)
+        throw new Error(`시드 라벨 이름이 규칙에 맞지 않음: ${raw}`)
+      const id = newId("l")
+      putLabel.run(
+        id,
+        t,
+        name,
+        labelKey(name),
+        new Date(now - (all.length - i) * 1000 - 60 * 60_000).toISOString(),
+      )
+      labelIds.set(name, id)
+    })
     for (const c of SEED.conversations[t]) {
       const id = newId("c")
       // 같은 분에 쓴 글의 순서를 지키려고 뒤 글일수록 1밀리초씩 늦춘다
@@ -98,6 +122,16 @@ export async function seed(
         iso(Math.min(...times)),
         iso(Math.max(...times)),
       )
+      ;(c.labels ?? []).forEach((name, i) => {
+        const labelId = labelIds.get(name)
+        if (!labelId) throw new Error(`시드에 없는 라벨: ${name}`)
+        putConversationLabel.run(
+          id,
+          labelId,
+          t,
+          new Date(now - 60 * 60_000 + i).toISOString(),
+        )
+      })
       c.messages.forEach((m, i) =>
         putMessage.run(
           newId("m"),

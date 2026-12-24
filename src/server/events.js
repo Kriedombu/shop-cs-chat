@@ -6,7 +6,7 @@
 
 import { transaction } from "./db.js"
 
-/** @typedef {"conversation.created" | "message.created" | "conversation.status" | "conversation.read"} EventType */
+/** @typedef {"conversation.created" | "message.created" | "conversation.status" | "conversation.read" | "conversation.labels" | "label.created"} EventType */
 /** @typedef {{ seq: number, tenantId: string, conversationId: string | null, scope: "agent" | "visitor", type: EventType, data: Record<string, unknown> }} EventRow */
 
 /** @type {WeakMap<import("node:sqlite").DatabaseSync, EventRow[]>} */

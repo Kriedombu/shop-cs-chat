@@ -6,6 +6,7 @@ import { COPY, notReadyText } from "../copy.js"
 import { LOGIN_LIMIT, mountAuth } from "./auth.js"
 import { createLimiter, errorHandler, requestId } from "./gate.js"
 import { MESSAGE_LIMIT, mountInbox } from "./inbox.js"
+import { LABEL_LIMIT, mountLabels } from "./labels.js"
 import { FONT_DIR, mountPages, SECURITY_HEADERS } from "./pages.js"
 import {
   mountWidget,
@@ -138,6 +139,12 @@ export function createApp({
     db,
     now,
     limiter: createLimiter({ max: MESSAGE_LIMIT, now }),
+  })
+  mountLabels(api, {
+    appOrigin,
+    db,
+    now,
+    limiter: createLimiter({ max: LABEL_LIMIT, now }),
   })
   mountSuggestions(api, {
     appOrigin,
