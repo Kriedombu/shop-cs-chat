@@ -35,6 +35,8 @@
 
   꼴: `verify:fast`(가드 · 명세 · 테마 · 문구 · 타입 · 린트 · 서식 · 단위) · `verify:server` · `verify:e2e` · `verify:repeat <횟수> <시험 파일…>`
 
+- **실제 모드 확인(T-86)도 사람이 돌린다** — `pnpm suggest:live`(키 파일 기본 `~/.config/shop-cs-chat/ai.env` · 다른 파일이면 `SCS_AI_ENV`). 실행기 · 세션은 키 파일을 열지 않고(`node --env-file`로 시험에만), 세션은 요약 `.test-tmp/suggest-live.txt`만 읽는다(결정 D-038 A13)
+
 - 새로 받은 레포에서: `pnpm install` → `pnpm hooks:install` → `git config guard.listPath <레포 밖 금지어 파일>`
 
 ## 멈춤 (그 일만 멈추고 나머지는 계속 · 시작 재료 2-3)

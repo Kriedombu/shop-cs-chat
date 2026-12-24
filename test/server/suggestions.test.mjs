@@ -116,6 +116,11 @@ describe("답변 후보 — 모의 모드", () => {
       assert.equal(r.status, 200)
       assert.equal((await r.json()).mode, "mock")
       assert.equal(fake.state.hits, 0)
+      // 모의는 실제 호출 줄이 없음
+      assert.equal(
+        s.lines.some((l) => l.event === "suggest.done"),
+        false,
+      )
       // 로그에 키가 없음
       assert.equal(JSON.stringify(s.lines).includes("test-"), false)
     } finally {
@@ -339,6 +344,14 @@ describe("답변 후보 — 실제 모드(가짜 모델 서버)", () => {
       "claude-opus",
     ])
       assert.equal(raw.includes(leak), false, leak)
+    // 성공 로그(실행기 요약 · 비용): 답한 모델 · 토큰 수 · 걸린 시간만 — 후보 글 · 대화 글은 없음
+    const done = lines.find((l) => l[0] === "suggest.done")
+    assert.ok(done, "suggest.done 줄")
+    assert.equal(done[2].model, "claude-opus-5-5")
+    assert.equal(done[2].inputTokens, 10)
+    assert.equal(done[2].outputTokens, 5)
+    assert.equal(typeof done[2].ms, "number")
+    assert.equal(JSON.stringify(done).includes(DRAFTS.direct), false)
     // 실패 로그에도 키 · 지시문 없음
     fake.set("500")
     await ask(app, c, conv.id)

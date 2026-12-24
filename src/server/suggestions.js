@@ -91,6 +91,7 @@ export function mountSuggestions(
       let out = null
       /** @type {import("./ai/live.js").AiErrorType | null} */
       let errorType = null
+      const started = Date.now()
       try {
         out = await suggester(input)
       } catch (e) {
@@ -136,6 +137,18 @@ export function mountSuggestions(
           })
         return fail(res, status, error)
       }
+      // 실제 호출 성공 — 토큰 수 · 걸린 시간(실행기 suggest:live 요약 · 비용). 글 · 지시문은 싣지 않음(T-85)
+      if (log && out.usage)
+        log.info("suggest.done", "답변 후보 — 실제 호출", {
+          requestId: /** @type {import("./gate.js").Req} */ (req).requestId,
+          tenantId: s.tenantId,
+          runId,
+          result,
+          model: out.model,
+          inputTokens: out.usage.input,
+          outputTokens: out.usage.output,
+          ms: Date.now() - started,
+        })
       res.set("Cache-Control", "no-store")
       res.json({
         runId,

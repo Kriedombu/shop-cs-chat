@@ -76,7 +76,7 @@ export function checkDrafts(v) {
 /**
  * 모드에 맞는 후보 만들기 함수
  * @param {import("./config.js").AiConfig} config
- * @returns {(c: ConvInput) => Promise<{ mode: "mock" | "live", items: Item[], partial: boolean }>} 실패는 AiError로 던짐
+ * @returns {(c: ConvInput) => Promise<{ mode: "mock" | "live", items: Item[], partial: boolean, model?: string, usage?: { input: number, output: number } }>} 실패는 AiError로 던짐 · 실제 호출이면 답한 모델 · 토큰 수
  */
 export function createSuggester(config) {
   if (config.mode === "mock")
@@ -100,8 +100,14 @@ export function createSuggester(config) {
       user: userContent(c),
       schema: SCHEMA,
     })
-    const items = checkDrafts(out)
+    const items = checkDrafts(out.value)
     if (!items.length) throw new AiError("shape")
-    return { mode: "live", items, partial: items.length < APPROACHES.length }
+    return {
+      mode: /** @type {const} */ ("live"),
+      items,
+      partial: items.length < APPROACHES.length,
+      model: out.model,
+      usage: out.usage,
+    }
   }
 }

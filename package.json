@@ -35,6 +35,7 @@
     "verify:server": "bash scripts/verify-run.sh server",
     "verify:e2e": "bash scripts/verify-run.sh e2e",
     "verify:repeat": "bash scripts/verify-run.sh repeat",
+    "suggest:live": "bash scripts/suggest-live.sh",
     "hooks:install": "git config core.hooksPath .githooks"
   },
   "dependencies": {

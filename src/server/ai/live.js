@@ -59,7 +59,7 @@ export function createLiveModel({ apiKey, baseURL, timeoutMs }) {
   return {
     /**
      * @param {{ system: string, user: string, schema: Record<string, unknown> }} req
-     * @returns {Promise<unknown>} 구조화된 출력을 푼 값(꼴 검사는 부르는 쪽)
+     * @returns {Promise<{ value: unknown, model: string, usage: { input: number, output: number } }>} 구조화된 출력을 푼 값(꼴 검사는 부르는 쪽) · 답한 모델(대체 모델이면 그 이름) · 토큰 수(실행기 요약 — 비용)
      */
     async generate({ system, user, schema }) {
       const { default: A } = await loadSdk()
@@ -91,10 +91,20 @@ export function createLiveModel({ apiKey, baseURL, timeoutMs }) {
       const text = r.content
         .flatMap((b) => (b.type === "text" ? [b.text] : []))
         .join("")
+      /** @type {unknown} */
+      let value
       try {
-        return JSON.parse(text)
+        value = JSON.parse(text)
       } catch {
         throw new AiError("shape")
+      }
+      return {
+        value,
+        model: r.model,
+        usage: {
+          input: r.usage?.input_tokens ?? 0,
+          output: r.usage?.output_tokens ?? 0,
+        },
       }
     },
   }
