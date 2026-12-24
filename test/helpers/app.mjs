@@ -54,10 +54,12 @@ export async function startApp(o = {}) {
 
   /**
    * @param {string} path
+   * 넘겨주기(302)는 따라가지 않는다 — 시험이 Location을 본다
    * @param {{ cookie?: string, headers?: Record<string, string> }} [opt]
    */
   const get = (path, opt = {}) =>
     fetch(base + path, {
+      redirect: "manual",
       headers: {
         ...(opt.cookie ? { cookie: opt.cookie } : {}),
         ...opt.headers,

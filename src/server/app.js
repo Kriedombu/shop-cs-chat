@@ -6,24 +6,13 @@ import { COPY, notReadyText } from "../copy.js"
 import { LOGIN_LIMIT, mountAuth } from "./auth.js"
 import { createLimiter, errorHandler, requestId } from "./gate.js"
 import { MESSAGE_LIMIT, mountInbox } from "./inbox.js"
+import { FONT_DIR, mountPages, SECURITY_HEADERS } from "./pages.js"
 
 /** 준비 중 응답의 다시 시도 간격(초) */
 export const RETRY_AFTER_SECONDS = 2
 
 /** 서버 출처의 로컬 기본값 — 운영은 APP_ORIGIN을 꼭 준다(main.js) */
 export const DEFAULT_APP_ORIGIN = "http://localhost:4310"
-
-/** Pretendard 가변 글꼴 파일(패키지 pretendard) — 견본과 제품 화면이 같은 파일 @returns {import("express").RequestHandler} */
-function fontStatic() {
-  return express.static(
-    fileURLToPath(
-      new URL(
-        "../../node_modules/pretendard/dist/web/variable/woff2",
-        import.meta.url,
-      ),
-    ),
-  )
-}
 
 /**
  * @param {{
@@ -50,6 +39,12 @@ export function createApp({
   app.disable("x-powered-by")
   app.set("trust proxy", trustProxy)
   app.use(requestId)
+  // 보안 머리글 — 화면 · API 모두(견본 /design · /public은 LAYOUT_PREVIEW 전용이라 빼고 · 계획 3-D)
+  app.use((req, res, next) => {
+    if (!(preview && /^\/(design|public)\//.test(req.path)))
+      res.set(SECURITY_HEADERS)
+    next()
+  })
 
   // 준비 문 — Render 상태 확인이 본다. 준비 끝 전에는 503이라 다시 배포할 때 새 인스턴스로 넘어가지 않는다
   app.get("/healthz", (_req, res) => {
@@ -86,7 +81,7 @@ export function createApp({
       pub(req, res, next)
     })
     // 글꼴 — 데모 A와 같은 Pretendard 가변 글꼴(결정 D-029 · 패키지 pretendard) · parts.css가 ../font/로 부름
-    app.use("/public/font", fontStatic())
+    app.use("/public/font", express.static(FONT_DIR))
     app.use("/design", (req, res, next) => {
       res.set("Cache-Control", "no-store")
       design(req, res, next)
@@ -135,6 +130,8 @@ export function createApp({
       log ?? { info: () => {}, error: (e, m, f) => console.error(e, m, f) },
     ),
   )
+
+  mountPages(app, { db, now })
 
   app.use((_req, res) => {
     res.status(404).type("text/plain; charset=utf-8").send(COPY.server.notFound)

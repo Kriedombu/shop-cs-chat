@@ -2,6 +2,7 @@
 // T-20(서버가 다시 뜸)만 실제 서버 프로세스로(포트 4326 — 결정 D-010)
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
+import { COPY } from "../../src/copy.js"
 import { SESSION_MAX_AGE } from "../../src/server/gate.js"
 import { sha256 } from "../../src/server/ids.js"
 import { LOGIN_LIMIT } from "../../src/server/auth.js"
@@ -26,7 +27,7 @@ describe("상담원 세션", () => {
     const body = await r.json()
     assert.deepEqual(body, {
       agent: { name: "한지민" },
-      tenant: { name: "고객사 A" },
+      tenant: { name: COPY.tenants.a },
     })
     const token = tokenOf(cookieFrom(r))
     const rows = /** @type {any[]} */ (
@@ -54,7 +55,7 @@ describe("상담원 세션", () => {
     assert.notEqual(tokenOf(second), tokenOf(first))
     assert.equal((await app.get("/api/session", { cookie: first })).status, 401)
     const now = await app.get("/api/session", { cookie: second })
-    assert.equal((await now.json()).tenant.name, "고객사 B")
+    assert.equal((await now.json()).tenant.name, COPY.tenants.b)
     // 남이 심어 둔(서버가 모르는) 값을 들고 와도 그 값을 쓰지 않음
     const planted = "__Host-sid=" + "A".repeat(43)
     const third = cookieFrom(

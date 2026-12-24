@@ -1,0 +1,75 @@
+// 상담 인박스 화면 라우트(순서 B3 · src/server/pages.js) — 세션 없으면 로그인으로 · 돌아올 주소 · 보안 머리글 · 정적 파일
+import assert from "node:assert/strict"
+import { describe, it } from "node:test"
+import { safeNext } from "../../src/server/pages.js"
+import { startApp } from "../helpers/app.mjs"
+
+describe("화면 라우트", () => {
+  it("T-20 세션 없이 /inbox · /inbox/c/<ID>를 열면 /login?next=<그 주소>로 · 세션이 있으면 껍데기", async () => {
+    const app = await startApp()
+    for (const path of ["/inbox", "/inbox/c/c_abc123"]) {
+      const r = await app.get(path)
+      assert.equal(r.status, 302, path)
+      assert.equal(
+        r.headers.get("location"),
+        `/login?next=${encodeURIComponent(path)}`,
+      )
+      assert.equal(r.headers.get("cache-control"), "no-store")
+    }
+    const cookie = await app.login("agent-a")
+    const r = await app.get("/inbox/c/c_abc123", { cookie })
+    assert.equal(r.status, 200)
+    assert.match(r.headers.get("content-type") ?? "", /text\/html/)
+    assert.match(await r.text(), /\/app\/inbox\.js/)
+    assert.equal((await app.get("/login")).status, 200)
+  })
+
+  it("T-20 돌아올 주소는 인박스 쪽만 — 다른 출처 · 경로 올라가기는 /inbox", () => {
+    assert.equal(safeNext("/inbox"), "/inbox")
+    assert.equal(safeNext("/inbox/c/c_x-1"), "/inbox/c/c_x-1")
+    for (const bad of [
+      "//evil.test/inbox",
+      "https://evil.test/inbox",
+      "/inbox/../login",
+      "/inbox/c/a/b",
+      "/inboxx",
+      "",
+    ])
+      assert.equal(safeNext(bad), "/inbox", bad)
+  })
+
+  it("T-56 보안 머리글이 화면 · API 응답에 걸림(로컬 몫 — 배포 몫은 B10)", async () => {
+    const app = await startApp()
+    for (const path of ["/login", "/api/session", "/app/login.js"]) {
+      const r = await app.get(path)
+      const csp = r.headers.get("content-security-policy") ?? ""
+      for (const want of [
+        "default-src 'self'",
+        "script-src 'self'",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "base-uri 'none'",
+        "frame-ancestors 'none'",
+      ])
+        assert.ok(csp.includes(want), `${path}: ${want}`)
+      assert.equal(r.headers.get("x-content-type-options"), "nosniff", path)
+      assert.equal(r.headers.get("referrer-policy"), "no-referrer", path)
+    }
+  })
+
+  it("T-144 쪽이 쓰는 정적 파일 — 화면 글 파일 · 부품 · 테마 · 글꼴", async () => {
+    const app = await startApp()
+    for (const [path, type] of /** @type {[string, RegExp][]} */ ([
+      ["/copy.js", /javascript/],
+      ["/ui/parts.js", /javascript/],
+      ["/ui/icons.json", /json/],
+      ["/ui/parts.css", /css/],
+      ["/app/app.css", /css/],
+      ["/font/PretendardVariable.woff2", /font|woff2|octet/],
+    ])) {
+      const r = await app.get(path)
+      assert.equal(r.status, 200, path)
+      assert.match(r.headers.get("content-type") ?? "", type, path)
+    }
+  })
+})

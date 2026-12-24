@@ -1,0 +1,133 @@
+/* 상담 인박스 화면만의 규칙 — 틀 · 부품 모양은 시안과 같은 파일(ui/frame.css · ui/parts.css · 결정 D-034).
+   여기에는 동작이 붙으며 생긴 것만: 쪽 높이 · 열 스크롤 · 줄 링크 · 초점 표시 · 말풍선 자리(anchor positioning 없이) · 빈 칸 숨김.
+   값은 kriedombu-ui 토큰 · 테마 역할 색만(결정 D-015) */
+
+.a-root {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 띠 · 동작 자리 — 비면 열 간격을 먹지 않게 */
+.a-slot:empty {
+  display: none;
+}
+
+.a-head,
+.a-reply {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kui-space-2);
+}
+
+.a-msgs {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 대화 줄은 링크 — 글 색 · 밑줄은 줄 모양 그대로 */
+a.s-item {
+  color: inherit;
+  text-decoration: none;
+}
+
+a.s-item:hover {
+  background: var(--sel);
+}
+
+/* 초점 표시(공통 디자인 규칙 11 — 키보드만으로 모든 동작) */
+.a-root :focus-visible {
+  outline: medium solid var(--focus);
+  outline-offset: calc(var(--kui-space-1) / 2);
+}
+
+.a-root a.s-item:focus-visible,
+.a-root .s-mi:focus-visible,
+.a-root .s-title:focus-visible {
+  outline-offset: calc(var(--kui-space-1) / -2);
+}
+
+.a-root .s-title:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* 여는 단추에 붙는 말풍선 — anchor positioning 없이 감싼 칸 기준 · 폭은 부품 규칙(kui Popover 내용 폭 · 최대 320).
+   360: 단추가 든 줄의 끝에 맞춤(단추가 줄 끝) · 768 이상: 단추 아래 · 시작을 맞추고 오른쪽으로 넘치면 끝을 맞춤(data-flip · 시안 SC-3.2와 같은 뜻) */
+.s-row:has(> .a-anchor) {
+  position: relative;
+}
+
+.a-anchor {
+  display: inline-flex;
+}
+
+.a-anchor > .w-ov[data-from][data-kind="popover"] .w-win {
+  inset-block-start: 100%;
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+  margin-inline: 0;
+}
+
+@media (min-width: 768px) {
+  .a-anchor {
+    position: relative;
+  }
+
+  /* 감싼 칸이 단추 폭이라 부품 규칙의 「최대 100%」가 단추 폭이 됨 — 내용 폭 · kui 최대 320만(parts.css 말풍선과 같은 값) */
+  .a-anchor > .w-ov[data-from][data-kind="popover"] .w-win {
+    inline-size: max-content;
+    max-inline-size: calc(var(--kui-space-9) * 5);
+  }
+
+  .a-anchor:not([data-flip]) > .w-ov[data-from][data-kind="popover"] .w-win {
+    inset-inline-start: 0;
+    inset-inline-end: auto;
+  }
+}
+
+/* 머리 줄의 상태 단추는 줄 끝 */
+.a-head > .s-row > .a-anchor {
+  margin-inline-start: auto;
+}
+
+/* 768 이상 — 쪽은 화면 높이 · 열마다 따로 스크롤 · 대화는 메시지 줄만 스크롤하고 답장 칸은 아래에 남음 */
+@media (min-width: 768px) {
+  .a-root {
+    block-size: 100dvh;
+  }
+
+  .a-root > .w-frame {
+    min-block-size: 0;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .a-root .w-body {
+    min-block-size: 0;
+    overflow: hidden;
+  }
+
+  .a-root .w-rail {
+    min-block-size: 0;
+    overflow-y: auto;
+  }
+
+  .a-root .w-col[data-key="list"] {
+    overflow-y: auto;
+  }
+
+  .a-root .w-col[data-key="main"] {
+    min-block-size: 0;
+    overflow: hidden;
+  }
+
+  .a-root .w-col[data-key="main"] > .a-msgs {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+  }
+
+  /* 레일 아래 끝 — 내 이름 · 로그아웃 */
+  .a-root .w-rail > .a-me {
+    margin-block-start: auto;
+  }
+}
