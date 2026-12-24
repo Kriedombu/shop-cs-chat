@@ -119,6 +119,12 @@ a.s-item:hover {
     overflow-y: auto;
   }
 
+  /* 쪽 높이가 고정이라 열 내용이 넘치면 flex 자식이 줄어든다 — 가로 스크롤 칸(상태 탭 · 최소 높이 0)이 0으로 접혀 목록 줄이 겹쳤다.
+     줄어드는 것은 메시지 줄 하나뿐(목록 열은 열째 스크롤) */
+  .a-root .w-col > :not(.a-msgs) {
+    flex-shrink: 0;
+  }
+
   .a-root .w-col[data-key="main"] {
     min-block-size: 0;
     overflow: hidden;

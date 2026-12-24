@@ -119,6 +119,22 @@ describe("Chrome — 상담 인박스 화면", () => {
           await page.click('button[data-account="agent-a"]')
           await shown(page, "a.s-item")
           assert.deepEqual(await screenProblems(page), [], `목록 ${at}`)
+          // 줄이 많아 목록 열이 넘쳐도(전체 탭) 탭이 접혀 줄과 겹치지 않음 — 탭 가운데를 누르면 그 탭
+          await page.click("#a-tab-all")
+          await until(
+            () =>
+              page.$eval("#a-tab-all", (b) => {
+                const r = b.getBoundingClientRect()
+                const hit = document.elementFromPoint(
+                  r.x + r.width / 2,
+                  r.y + r.height / 2,
+                )
+                return r.height > 0 && b.contains(hit)
+              }),
+            { what: `전체 탭이 줄에 가리지 않음 ${at}` },
+          )
+          assert.deepEqual(await screenProblems(page), [], `목록 전체 ${at}`)
+          await page.click("#a-tab-waiting")
           assert.ok((await text(page)).includes(COPY.demo.badge), at)
 
           // SC-3 대화 — 긴 이름 · 2,000자 글
