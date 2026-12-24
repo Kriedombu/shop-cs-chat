@@ -9,7 +9,8 @@
   "packageManager": "pnpm@11.24.0",
   "scripts": {
     "start": "node src/server/main.js",
-    "build": "node scripts/theme.mjs build",
+    "build": "node scripts/theme.mjs build && node scripts/shop-build.mjs",
+    "shops": "node scripts/shop-serve.mjs",
     "guard": "node scripts/guard.mjs tree",
     "spec:check": "node scripts/spec-check.mjs",
     "theme:build": "node scripts/theme.mjs build",

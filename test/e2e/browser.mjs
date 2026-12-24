@@ -2,8 +2,16 @@
 // 렌더 검사(kriedombu-ui checkRender) · axe는 화면이 생기는 순서에서 이 옆 한 곳(axe.mjs · render.mjs)에 붙인다
 import puppeteer from "puppeteer"
 
-export async function launch() {
-  return puppeteer.launch({ timeout: 30_000 })
+/**
+ * @param {{ blockThirdPartyCookies?: boolean }} [o] 제3자 쿠키 막기(T-46 — Chrome 시험 플래그: 분할하지 않은 제3자 쿠키를 막음 · README N16에서 잰 값)
+ */
+export async function launch(o = {}) {
+  return puppeteer.launch({
+    timeout: 30_000,
+    args: o.blockThirdPartyCookies
+      ? ["--test-third-party-cookie-phaseout"]
+      : [],
+  })
 }
 
 /** @param {import("puppeteer").Browser} browser */

@@ -5,7 +5,7 @@ import { contrastCheck } from "../../scripts/lib/contrast-check.mjs"
 import { layoutCheck } from "../../scripts/lib/layout-check.mjs"
 import { axeViolations } from "./axe.mjs"
 
-/** @param {import("puppeteer").Page} page */
+/** @param {import("puppeteer").Page | import("puppeteer").Frame} page */
 const target = (page) => {
   /** @type {import("kriedombu-ui/testing").EvaluatePage} */
   const t = {
@@ -17,7 +17,8 @@ const target = (page) => {
 
 /**
  * 지금 그린 쪽의 문제 목록(빈 배열이면 통과) — 글꼴을 다 받은 뒤 잰다
- * @param {import("puppeteer").Page} page @returns {Promise<string[]>}
+ * 위젯은 iframe 프레임을 넘긴다(그 문서 안을 봄 — 쇼핑몰 쪽 검사는 iframe 안에 들어가지 않음)
+ * @param {import("puppeteer").Page | import("puppeteer").Frame} page @returns {Promise<string[]>}
  */
 export async function screenProblems(page) {
   await page.evaluate(() => document.fonts.ready.then(() => undefined))

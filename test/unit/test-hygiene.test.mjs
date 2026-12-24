@@ -1,6 +1,7 @@
 // 시험 위생 — 시험이 「남이 남긴 것」 · 시각 운에 기대지 않게 막는 정적 검사(b-kickoff 2-6 2번 · 데모 A test-hygiene의 꼴 · 결정 D-019)
 // 검사마다 「위반을 잡음(견본)」을 함께 둔다(빈 통과 막기)
 // ① 서버를 띄우는 곳은 먼저 포트가 비었는지(assertPortFree) — 앞 실행이 남긴 서버를 보고 지나가지 않게(데모 A 2026-12-19)
+//    앱 서버(spawn main.js)와 가상 쇼핑몰(serveShop — 순서 B4) 둘 다
 // ② 시험 포트는 4320-4339 안 · 파일 사이 겹치지 않음 — 서버 시험은 동시에 돈다(--test-concurrency)
 // ③ 고정 시간 기다림 금지 — 기다림은 test/helpers/until.mjs(조건이 설 때까지 다시 봄) 하나(원문 2장 18번)
 // ④ Chrome 띄우기 · 새 쪽 열기는 test/e2e/browser.mjs 한 곳
@@ -43,7 +44,9 @@ export function portViolations(files) {
   /** @type {string[]} */
   const bad = []
   for (const { file, src } of files)
-    for (const m of src.matchAll(/spawn\([^)]*src\/server\/main\.js/g)) {
+    for (const m of src.matchAll(
+      /spawn\([^)]*src\/server\/main\.js|(?<!function )\bserveShop\(/g,
+    )) {
       const before = src.slice(0, m.index)
       const checkAt = before.lastIndexOf("await assertPortFree(")
       if (checkAt < 0 || /** @type {number} */ (m.index) - checkAt > 600)
@@ -155,8 +158,14 @@ describe("시험 위생", () => {
           file: "ok.mjs",
           src: 'await assertPortFree(port)\nconst p = spawn(process.execPath, ["src/server/main.js"])',
         },
+        { file: "shop-bad.mjs", src: "await serveShop({ dir, port, server })" },
+        {
+          file: "shop-ok.mjs",
+          src: "await assertPortFree(port)\nawait serveShop({ dir, port, server })",
+        },
+        { file: "shop-def.mjs", src: "export function serveShop({ dir }) {}" },
       ]),
-      ["bad.mjs"],
+      ["bad.mjs", "shop-bad.mjs"],
     )
     assert.deepEqual(
       testPortViolations([

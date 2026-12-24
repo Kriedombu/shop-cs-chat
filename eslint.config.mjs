@@ -12,6 +12,8 @@ export default [
       ".test-tmp/**",
       "coverage/**",
       "data/**",
+      // 만든 쇼핑몰 정적 파일(pnpm build — 원본은 src/public · scripts/shop-build.mjs)
+      ".shops/**",
       // 만든 파일(pnpm theme:build) — 값은 kriedombu-ui 테마 모듈 · tokens.json에서 옴
       "src/public/theme.css",
       "src/public/tokens.css",

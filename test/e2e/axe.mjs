@@ -10,7 +10,8 @@ const SOURCE = readFileSync(
 
 /**
  * 지금 그린 쪽의 axe 위반 「규칙 — 대상」 목록(빈 배열이면 통과) · WCAG 2.2 AA까지
- * @param {import("puppeteer").Page} page @returns {Promise<string[]>}
+ * 다른 출처 iframe(위젯)은 그 프레임을 따로 넘겨 본다 — 쪽에서 iframe 안까지 들어가지 않음(iframes: false · 프레임마다 axe를 넣어야 해서)
+ * @param {import("puppeteer").Page | import("puppeteer").Frame} page @returns {Promise<string[]>}
  */
 export async function axeViolations(page) {
   const has = await page.evaluate(() => "axe" in globalThis)
@@ -18,6 +19,7 @@ export async function axeViolations(page) {
   /** @type {{ id: string, nodes: { target: string[] }[] }[]} */
   const out = await page.evaluate(async () => {
     const r = await /** @type {any} */ (globalThis).axe.run(document, {
+      iframes: false,
       runOnly: {
         type: "tag",
         values: [

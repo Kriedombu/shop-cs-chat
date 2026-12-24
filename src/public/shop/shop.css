@@ -1,0 +1,7 @@
+/* 가상 쇼핑몰 페이지만의 규칙 — 틀 · 부품 모양은 시안과 같은 파일(ui/frame.css · ui/parts.css · 결정 D-034) */
+
+#app {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
