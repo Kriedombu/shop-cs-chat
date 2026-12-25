@@ -16,6 +16,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, describe, it } from "node:test"
 import { reproduce } from "../../scripts/repro/reproduce.mjs"
+import { cleanEnv } from "../helpers/env.mjs"
 
 const ROOT = join(import.meta.dirname, "../..")
 const TMP = mkdtempSync(join(tmpdir(), "repro-runner-"))
@@ -269,12 +270,11 @@ function runShell(fake) {
     cwd: ROOT,
     encoding: "utf8",
     timeout: 60_000,
-    env: {
-      ...process.env,
+    env: cleanEnv({
       PATH: `${bin}:${process.env.PATH}`,
       REPRO_OUT_DIR: out,
       HOME: out,
-    },
+    }),
   })
   return {
     r,

@@ -9,16 +9,9 @@ import { after } from "node:test"
 import { assertPortFree } from "../../scripts/lib/port-free.mjs"
 import { stopProc } from "../../scripts/lib/stop-proc.mjs"
 import { exitOf, until } from "./until.mjs"
+import { cleanEnv } from "./env.mjs"
 
 const ROOT = join(import.meta.dirname, "../..")
-/** 물려받지 않는 AI 환경 변수 */
-export const AI_ENV = /** @type {const} */ ([
-  "AI_MODE",
-  "AI_TIMEOUT_MS",
-  "ANTHROPIC_API_KEY",
-  "ANTHROPIC_AUTH_TOKEN",
-  "ANTHROPIC_BASE_URL",
-])
 
 /** 서버 로그 한 줄(README N63 — 추적 칸 · 그 밖은 detail) @typedef {{ event: string, msg: string, detail: Record<string, any> | null, [k: string]: unknown }} LogLine */
 
@@ -35,18 +28,15 @@ export async function startServer({ port, env = {} }) {
   await assertPortFree(port)
   const dir = mkdtempSync(join(tmpdir(), "scs-server-"))
   const dbPath = join(dir, "db.sqlite")
-  // 셸에 AI_MODE · 키가 있어도 시험이 실제 호출을 하지 않게 — 시험이 env로 준 값만(README N38 · 결정 D-038)
-  const inherited = { ...process.env }
-  for (const k of AI_ENV) delete inherited[k]
+  // 셸에 AI_MODE · 키 · 실행기 제어 값이 있어도 물려받지 않게 — 시험이 env로 준 값만(README N38 · 결정 D-038 · 위생 ⑰)
   const proc = spawn(process.execPath, ["src/server/main.js"], {
     cwd: ROOT,
-    env: {
-      ...inherited,
+    env: cleanEnv({
       PORT: String(port),
       HOST: "127.0.0.1",
       SCS_DB_PATH: dbPath,
       ...env,
-    },
+    }),
     stdio: ["ignore", "pipe", "pipe"],
   })
   /** @type {LogLine[]} */

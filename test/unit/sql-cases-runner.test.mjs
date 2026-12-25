@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, describe, it } from "node:test"
+import { cleanEnv } from "../helpers/env.mjs"
 
 const ROOT = join(import.meta.dirname, "../..")
 const TMP = mkdtempSync(join(tmpdir(), "sql-cases-runner-"))
@@ -61,12 +62,11 @@ function run(fake) {
     cwd: ROOT,
     encoding: "utf8",
     timeout: 60_000,
-    env: {
-      ...process.env,
+    env: cleanEnv({
       PATH: `${bin}:${process.env.PATH}`,
       SQL_CASES_OUT_DIR: out,
       HOME: out,
-    },
+    }),
   })
   return {
     r,

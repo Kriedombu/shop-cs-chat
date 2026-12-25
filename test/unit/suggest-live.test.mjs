@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, describe, it } from "node:test"
+import { cleanEnv } from "../helpers/env.mjs"
 
 const ROOT = join(import.meta.dirname, "../..")
 const TMP = mkdtempSync(join(tmpdir(), "suggest-live-test-"))
@@ -54,13 +55,12 @@ function run(nodeBody, o = {}) {
     cwd: ROOT,
     encoding: "utf8",
     timeout: 60_000,
-    env: {
-      ...process.env,
+    env: cleanEnv({
       PATH: `${bin}:${process.env.PATH}`,
       SUGGEST_OUT_DIR: out,
       HOME: out,
       SCS_AI_ENV: o.keyFile ?? join(out, "없는-키-파일.env"),
-    },
+    }),
   })
   return {
     r,

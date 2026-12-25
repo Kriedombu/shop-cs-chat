@@ -6,6 +6,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import assert from "node:assert/strict"
 import { afterEach, beforeEach, describe, it } from "node:test"
+import { cleanEnv } from "../helpers/env.mjs"
 
 const ROOT = join(import.meta.dirname, "../..")
 const LATIN = "zqxfakeword"
@@ -26,13 +27,6 @@ const SAMPLE = {
 
 // 시험이 바깥 환경을 물려받지 않게 한다: 금지어 비밀 값(CI의 GUARD_WORDS) · git 훅 안에서 돌 때의 GIT_* 값
 // (2026-12-18 첫 CI: 게이트 작업의 GUARD_WORDS가 임시 레포 훅으로 새어 시험용 목록 대신 쓰여 9건 실패)
-function cleanEnv() {
-  /** @type {NodeJS.ProcessEnv} */
-  const env = { ...process.env }
-  for (const k of Object.keys(env))
-    if (k === "GUARD_WORDS" || k.startsWith("GIT_")) delete env[k]
-  return env
-}
 
 /** @param {string[]} args @param {{ input?: string, env?: Record<string, string> }} [o] */
 function run(args, o = {}) {

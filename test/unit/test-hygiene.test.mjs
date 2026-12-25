@@ -41,6 +41,9 @@
 // ⑯ 같은 프로세스 앱(test/helpers/app.mjs)은 놀던 연결을 시험 길이보다 오래 쥐고(keepAliveTimeout ≥ 10초), 시험 파일은 반복문 안에서 DB에 줄마다 쓰지 않는다(.run — 도우미가 한 트랜잭션으로)
 //    까닭(CI 692baa4 T-57 ECONNRESET): 1,000줄을 줄마다 커밋해 CI 디스크에서 6초 동안 이벤트 루프를 막자, 밀렸던 서버 keep-alive 타이머(5초 + 여유 1초)가
 //    루프가 풀리는 순간 다음 요청이 다시 쓰는 연결을 닫았다(주입: 채우기 뒤 6.2초 막음 → 옛 꼴 빨강 · 새 꼴 초록)
+// ⑰ 자식 프로세스에 줄 환경은 test/helpers/env.mjs cleanEnv로만 — 시험 · 도우미에 `...process.env` 펼치기 · `env: process.env`를 쓰지 않음(값 하나 읽기 process.env.PATH는 됨)
+//    까닭(결함 원인 점검 C-037 꼴 38 · 데모 A R-363): verify:repeat가 쥔 자물쇠 표시(BROWSER_LOCK_HELD=1)를 시험이 띄운 실행기가 물려받아 자물쇠를 기다리지 않음
+//    (주입: 그 값을 준 채 runner.test.mjs → 2건 빨강 · cleanEnv 뒤 초록)
 // 뒤 순서에서 더할 것: 「시각 · 날짜에 따라 바뀌는 수를 단언하지 않음」(데모 A R-310)
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync, statSync } from "node:fs"
@@ -137,6 +140,19 @@ export function browserViolations(files) {
           !/puppeteer\.launch\s*\(\{[^]*?\bpipe:\s*true\b[^]*?\}\s*\)/.test(
             src,
           )),
+    )
+    .map(({ file }) => file)
+}
+
+/** ⑰ 자식 프로세스 환경은 cleanEnv로만 @param {F[]} files */
+export function envViolations(files) {
+  return files
+    .filter(
+      ({ file, src }) =>
+        (/^test\//.test(file) || file.endsWith(".test.mjs")) &&
+        !file.endsWith("helpers/env.mjs") &&
+        (/\.\.\.\s*process\.env\b/.test(src) ||
+          /\benv\s*:\s*process\.env\b(?!\.)/.test(src)),
     )
     .map(({ file }) => file)
 }
@@ -414,6 +430,10 @@ describe("시험 위생", () => {
   it("④ Chrome 띄우기 · 새 쪽은 e2e/browser.mjs 한 곳 · 파이프로 붙음", () => {
     assert.deepEqual(browserViolations(all), [])
   })
+  it("⑰ 자식 프로세스 환경은 cleanEnv로만", () => {
+    assert.ok(all.some((f) => f.file.endsWith("helpers/env.mjs")))
+    assert.deepEqual(envViolations(all), [])
+  })
   it("⑯ 같은 프로세스 앱은 놀던 연결을 오래 쥠 · 시험은 반복문 안에서 줄마다 DB에 쓰지 않음", () => {
     assert.ok(all.some((f) => f.file.endsWith("helpers/app.mjs")))
     assert.deepEqual(keepAliveViolations(all), [])
@@ -673,6 +693,36 @@ describe("시험 위생", () => {
         },
       ]),
       ["a.test.mjs", "b.test.mjs", "x/test/e2e/browser.mjs"],
+    )
+    assert.deepEqual(
+      envViolations([
+        {
+          file: "a.test.mjs",
+          src: "spawnSync('bash', [], { env: { ...process.env, X: '1' } })",
+        },
+        {
+          file: "test/helpers/b.mjs",
+          src: "const inherited = { ... process.env }",
+        },
+        { file: "c.test.mjs", src: "spawn('node', [], { env: process.env })" },
+        {
+          file: "ok.test.mjs",
+          src: "env: cleanEnv({ PATH: `${bin}:${process.env.PATH}` })",
+        },
+        {
+          file: "ok2.test.mjs",
+          src: "spawn('git', [], { env: process.env.CI ? a : b })",
+        },
+        {
+          file: "test/helpers/env.mjs",
+          src: "for (const k of Object.entries(process.env)) {} const e = { ...process.env }",
+        },
+        {
+          file: "scripts/x.mjs",
+          src: "spawn('node', [], { env: { ...process.env } })",
+        },
+      ]),
+      ["a.test.mjs", "test/helpers/b.mjs", "c.test.mjs"],
     )
     assert.deepEqual(
       keepAliveViolations([

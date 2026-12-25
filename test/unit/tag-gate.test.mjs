@@ -6,19 +6,13 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, it } from "node:test"
 import { RECORD, passed } from "../../scripts/tag-gate.mjs"
+import { cleanEnv } from "../helpers/env.mjs"
 
 const ROOT = join(import.meta.dirname, "../..")
 /** @type {string} */ let dir
 /** @type {string} */ let bare
 /** @type {string} */ let list
 
-function cleanEnv() {
-  /** @type {NodeJS.ProcessEnv} */
-  const env = { ...process.env }
-  for (const k of Object.keys(env))
-    if (k === "GUARD_WORDS" || k.startsWith("GIT_")) delete env[k]
-  return env
-}
 /** @param {string[]} args */
 function run(args) {
   const r = spawnSync("git", args, {
