@@ -434,6 +434,23 @@ describe("Chrome — 상담 인박스 화면", () => {
         }
         throw new Error("Tab으로 닿지 못함")
       }
+      // 답장 요청을 붙잡아 둠 — 응답이 늦게 오는 동안 사용자가 초점을 옮긴 꼴(CI에서 난 순서)을 늘 만듦
+      /** @type {{ req: import("puppeteer").HTTPRequest | null }} */
+      const held = { req: null }
+      let holdReply = true
+      await page.setRequestInterception(true)
+      page.on("request", (r) => {
+        if (
+          holdReply &&
+          r.method() === "POST" &&
+          new URL(r.url()).pathname.endsWith("/messages")
+        ) {
+          holdReply = false
+          held.req = r
+          return
+        }
+        void r.continue()
+      })
       try {
         await visit(page, `${s.url}/login`)
         await shown(page, 'button[data-account="agent-a"]')
@@ -458,17 +475,27 @@ describe("Chrome — 상담 인박스 화면", () => {
         await page.keyboard.down("Control")
         await page.keyboard.press("Enter")
         await page.keyboard.up("Control")
-        await until(
-          async () =>
-            (await page.$$eval(".s-msg", (m) => m.length)) === before + 1,
-          { what: "보낸 글" },
-        )
+        await until(() => held.req !== null, { what: "답장 요청을 붙잡음" })
 
-        // ▾ 상태 단추 → 말풍선 안 첫 항목으로 초점 · 아래 화살표 · Enter → 바뀜 · 초점은 ▾로
+        // 응답을 기다리는 동안 ▾ 상태 단추로 옮김 → 응답이 와도 초점을 빼앗지 않음(focusIfStill — D-046)
         await page.keyboard.down("Shift")
         const caret = await tabTo((f) => f.label === T.changeStatus)
         await page.keyboard.up("Shift")
         assert.ok(caret.ring, "상태 단추 초점 표시")
+        void held.req?.continue()
+        await until(
+          async () =>
+            (await page.$$eval(".s-msg", (m) => m.length)) === before + 1 &&
+            !(await page.$(".a-reply [aria-busy='true']")),
+          { what: "보낸 글 · 보내는 중 끝" },
+        )
+        assert.equal(
+          (await focus()).label,
+          T.changeStatus,
+          "늦게 온 답장 응답이 초점을 답장 칸으로 빼앗지 않음",
+        )
+
+        // ▾ 상태 단추 → 말풍선 안 첫 항목으로 초점 · 아래 화살표 · Enter → 바뀜 · 초점은 ▾로
         await page.keyboard.press("Enter")
         await shown(page, ".a-head .w-win [role='menuitem']")
         assert.equal((await focus()).cls, "s-mi")

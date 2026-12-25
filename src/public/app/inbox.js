@@ -32,6 +32,7 @@ import {
   api,
   clock,
   dayOf,
+  focusIfStill,
   messageOf,
   newClientId,
   sameDay,
@@ -1508,6 +1509,7 @@ async function copyDraft() {
     await navigator.clipboard.writeText(ta.value)
     toast(T.copied)
   } catch {
+    // 사용자가 방금 누른 「복사」의 대신 — 고른 글을 직접 복사하게 칸으로
     ta.focus()
     ta.select()
   }
@@ -1681,7 +1683,7 @@ async function changeStatus(id, to, busy, back) {
     if (state.drawnId === id && !state.lost) {
       drawHead(c)
       const btns = $.head.querySelectorAll(".a-anchor .s-btn")
-      if (btns[back] instanceof HTMLElement) btns[back].focus()
+      if (btns[back] instanceof HTMLElement) focusIfStill($.head, btns[back])
     }
   }
   if (r.data?.changed !== false) toast(T.statusChanged(T.status[to]))
@@ -1973,7 +1975,7 @@ function labelPicker(id) {
     busy = made.id
     busyWant = true
     fill()
-    rows.get(made.id)?.box.focus()
+    focusIfStill(input.closest(".w-win") ?? field, rows.get(made.id)?.box)
     const r2 = await post({ add: [made.id] })
     busy = null
     settle(r2, () => void toggle(made.id, true))
@@ -2484,7 +2486,7 @@ function replyBox(id) {
       sync()
       // 보낸 뒤 판은 닫힘(A12)
       sug.close(false)
-      if (mine) ta.focus()
+      if (mine) focusIfStill(box, ta)
       return
     }
     sync()
@@ -2625,6 +2627,7 @@ function suggestPanel(id, ta, changed) {
     ta.value = body
     setDraft(id, body, ref)
     changed()
+    // 사용자가 바꾸기 창에 답한 바로 뒤 — 고른 글로 초점
     ta.focus()
   }
 

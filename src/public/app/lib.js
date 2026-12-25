@@ -104,3 +104,14 @@ export const dayOf = (iso) => longDay.format(new Date(iso))
 
 /** 이 탭의 답장 번호(같은 글을 두 번 보내도 메시지 하나 — T-22) */
 export const newClientId = () => crypto.randomUUID()
+
+/**
+ * 기다린 뒤(서버 응답 · 다시 그림) 초점을 옮길 때 — 그사이 사용자가 다른 곳으로 옮겼으면 빼앗지 않음(T-142 · 결정 D-046)
+ * 초점이 없거나(body) 아직 scope 안에 있을 때만 to로 옮김. 기다린 뒤 `.focus()`는 이 함수로만(정적 검사)
+ * @param {Element | null | undefined} scope @param {HTMLElement | null | undefined} to
+ */
+export function focusIfStill(scope, to) {
+  if (!to?.isConnected) return
+  const at = document.activeElement
+  if (!at || at === document.body || (scope?.contains(at) ?? false)) to.focus()
+}
