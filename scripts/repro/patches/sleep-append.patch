@@ -1,0 +1,16 @@
+diff --git a/src/public/app/inbox.js b/src/public/app/inbox.js
+index 1c3ed93..46fc67e 100644
+--- a/src/public/app/inbox.js
++++ b/src/public/app/inbox.js
+@@ -800,8 +800,5 @@ function onSnapshot(e) {
+   state.lastId = id
+-  state.convs = new Map(
+-    /** @type {Conversation[]} */ (data.conversations).map((c) => [
+-      c.id,
+-      normalized(c),
+-    ]),
+-  )
++  // 옛 꼴(재현 R-106 sleep-append): 세대가 바뀐 스냅샷도 지금 화면에 덧붙임(통째로 바꾸지 않음) — 옛 세대 대화가 남음
++  for (const c of /** @type {Conversation[]} */ (data.conversations))
++    state.convs.set(c.id, normalized(c))
+   state.labels = Array.isArray(data.labels) ? data.labels : []

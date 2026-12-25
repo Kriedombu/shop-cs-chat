@@ -64,7 +64,7 @@ export function sceneSecrets() {
 
 /**
  * 서버(실제 프로세스) — APP_ORIGIN은 4318 · 웹훅 비밀은 무작위
- * @param {{ env?: Record<string, string>, port?: number, stall?: boolean }} [o] stall이면 앞단 뒤에 띄움(연결을 조용히 멈추는 sc.stall)
+ * @param {{ env?: Record<string, string>, port?: number, stall?: boolean }} [o] stall이면 앞단 뒤에 띄움(연결을 조용히 멈추는 sc.stall · 잠재우고 깨우는 sc.px)
  */
 export async function startScene(o = {}) {
   const port = o.port ?? SCENE_PORT
@@ -83,13 +83,28 @@ export async function startScene(o = {}) {
       backendPort: SCENE_BACKEND_PORT,
       env,
       idleMs: null,
+      wakeDelayMs: 1500,
     })
     const b = /** @type {NonNullable<typeof px.backend>} */ (px.backend)
-    return { ...b, url, secrets, stop: () => px.stop(), stall: px.stall }
+    // 잠든 뒤 깨어나면 실제 서버가 새것 — 로그 · DB는 지금 서버 것(px.backend)
+    return {
+      ...b,
+      get lines() {
+        return px.backend?.lines ?? b.lines
+      },
+      get dbPath() {
+        return px.backend?.dbPath ?? b.dbPath
+      },
+      url,
+      secrets,
+      stop: () => px.stop(),
+      stall: px.stall,
+      px,
+    }
   }
   const s = await startServer({ port, env })
   await s.waitEvent("boot.api_open")
-  return { ...s, url, secrets, stall: undefined }
+  return { ...s, url, secrets, stall: undefined, px: undefined }
 }
 
 /** @typedef {Awaited<ReturnType<typeof startScene>>} Scene */

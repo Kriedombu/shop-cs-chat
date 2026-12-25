@@ -1503,6 +1503,10 @@ describe("서버가 다시 뜸(T-49 · SC-8.2 준비 중 — 서버를 바꾸므
     })
     try {
       await s.waitEvent("boot.listen")
+      // 스트림이 다시 붙다 받은 503만으로 준비 중 띠 — 보내기의 503도 띠를 세우므로 보내기 전에 스트림 길을 따로 봄(R-106 sleep-503)
+      await until(async () => (await winText(f)).includes(W.notReady), {
+        what: "스트림 503에 준비 중 띠",
+      })
       await send(f, "준비 중에 쓴 글")
       await until(
         async () =>

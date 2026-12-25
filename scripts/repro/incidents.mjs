@@ -242,4 +242,45 @@ export const INCIDENTS = {
       },
     ],
   },
+  sleep: {
+    id: "R-106",
+    title: "서버가 잠듦",
+    oldForm:
+      "세대가 바뀐 스냅샷을 지금 화면에 덧붙임 · 조용히 멈춘 연결을 알아채지 못함 · 깨어나는 동안의 준비 중(503)에 다시 붙지 않음 — 잠든 뒤 멈춰 있음 · 옛 세대 줄이 남음",
+    variants: [
+      {
+        key: "sleep-append",
+        device:
+          "스냅샷은 서버 상태를 통째로 바꿈 — 세대가 바뀌면 옛 세대 대화가 남지 않음(inbox.js onSnapshot · E45)",
+        oldForm:
+          "세대가 바뀐 스냅샷도 지금 화면에 덧붙임 — 옛 세대 대화 · 고른 대화가 남음(깨어난 뒤 세션이 사라져 다시 로그인하는 이 레포에서는 꾸민 스트림으로만 보임)",
+        kind: "common",
+        tests: [{ file: "test/e2e/inbox-live.test.mjs", grep: "T-62 T-64" }],
+      },
+      {
+        key: "delay-watchdog",
+        device:
+          "25초 동안 아무것도 안 오면 끊김으로 보고 다시 붙음 — 다시 붙는 요청이 잠든 서버를 깨움(R-101 갈래와 같은 패치 · E46 · E81)",
+        oldForm:
+          "감시 없음 — 연결이 열린 채 서버가 멈추면(조용함 꼴) 끊긴 줄 몰라 깨우지도 않음",
+        kind: "common",
+        tests: [
+          { file: "test/e2e/inbox-live.test.mjs", grep: "T-115 E46 조용함" },
+          { file: "test/e2e/widget.test.mjs", grep: "T-115 E46 조용함" },
+        ],
+      },
+      {
+        key: "sleep-503",
+        device:
+          "준비 중(503)이면 Retry-After 뒤 다시 붙음(inbox.js closedFailure · widget.js serverNotReady — D-008 · E80)",
+        oldForm:
+          "준비 중(503)을 받으면 다시 붙지 않음 — 깨어나는 동안의 응답에 멈춤",
+        kind: "common",
+        tests: [
+          { file: "test/e2e/inbox-live.test.mjs", grep: "T-70" },
+          { file: "test/e2e/widget.test.mjs", grep: "T-49 T-141 준비 중" },
+        ],
+      },
+    ],
+  },
 }

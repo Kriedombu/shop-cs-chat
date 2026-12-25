@@ -41,6 +41,7 @@
     "repro:disconnect": "bash scripts/repro/run.sh disconnect",
     "repro:duplicate": "bash scripts/repro/run.sh duplicate",
     "repro:cursor": "bash scripts/repro/run.sh cursor",
+    "repro:sleep": "bash scripts/repro/run.sh sleep",
     "repro:webhook": "bash scripts/repro/run.sh webhook",
     "repro:all": "bash scripts/repro/run.sh all",
     "hooks:install": "git config core.hooksPath .githooks"
