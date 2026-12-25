@@ -211,4 +211,33 @@ describe("서버 로그 추적 칸", () => {
       await s.stop()
     }
   })
+
+  it("요청 로그에 앞단이 붙인 X-Forwarded-For 항목 수만 남김 · 주소는 남기지 않음(배포 뒤 TRUST_PROXY 재기 — B10 결정 K3)", async () => {
+    const url = `http://127.0.0.1:${PORT}`
+    const s = await startServer({ port: PORT, env: { APP_ORIGIN: url } })
+    try {
+      await s.waitEvent("boot.api_open")
+      const ask = (
+        /** @type {string} */ id,
+        /** @type {Record<string, string>} */ h = {},
+      ) =>
+        fetch(`${url}/api/session`, { headers: { "x-request-id": id, ...h } })
+      await ask("xff-none-0001")
+      await ask("xff-two-00002", {
+        "x-forwarded-for": "203.0.113.9, 198.51.100.2",
+      })
+      await ask("xff-empty-003", { "x-forwarded-for": " , " })
+      const line = (/** @type {string} */ id) =>
+        s.lines.find((l) => l.event === "api.request" && l.requestId === id)
+      await until(() => line("xff-empty-003"), { what: "요청 로그 셋" })
+      assert.equal(line("xff-none-0001")?.detail?.xffCount, 0)
+      assert.equal(line("xff-two-00002")?.detail?.xffCount, 2)
+      assert.equal(line("xff-empty-003")?.detail?.xffCount, 0)
+      const all = JSON.stringify(s.lines)
+      for (const ip of ["203.0.113.9", "198.51.100.2"])
+        assert.equal(all.includes(ip), false, `주소가 로그에: ${ip}`)
+    } finally {
+      await s.stop()
+    }
+  })
 })

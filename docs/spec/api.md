@@ -378,7 +378,7 @@
 
 ## 준비 문
 
-`GET /healthz` — 준비 끝 전 503(`{ state: "filling", generation }` + `Retry-After`) · 뒤 200(`{ state: "ready", generation }`)(결정 D-008)
+`GET /healthz` — 준비 끝 전 503(`{ state: "filling", generation, commit }` + `Retry-After`) · 뒤 200(`{ state: "ready", generation, commit }`)(결정 D-008) · `commit`은 도는 커밋(Render 기본 환경 변수 `RENDER_GIT_COMMIT` · 로컬 `null` — 배포 뒤 확인이 HEAD와 견줌 · 결정 D-045)
 
 ## 시험 손잡이
 

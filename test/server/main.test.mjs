@@ -12,7 +12,12 @@ after(() => rmSync(TMP, { recursive: true, force: true }))
 
 describe("서버 프로세스 — 뜰 때 순서", () => {
   it("T-02 정상: 로그 차례대로 · 준비 문이 준비 끝과 세대를 답함", async () => {
-    const s = await startServer({ port: 4320 })
+    // 배포처 기본 환경 변수의 커밋을 /healthz에 실음(B10 결정 K4)
+    const commit = "0123456789abcdef0123456789abcdef01234567"
+    const s = await startServer({
+      port: 4320,
+      env: { RENDER_GIT_COMMIT: commit },
+    })
     try {
       await s.waitEvent("boot.api_open")
       assert.deepEqual(s.events(), [
@@ -27,6 +32,7 @@ describe("서버 프로세스 — 뜰 때 순서", () => {
       const body = await r.json()
       assert.equal(body.state, "ready")
       assert.equal(body.generation, s.lines[0].generation)
+      assert.equal(body.commit, commit)
     } finally {
       await s.stop()
     }

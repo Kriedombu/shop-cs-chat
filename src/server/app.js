@@ -28,6 +28,10 @@ export const RETRY_AFTER_SECONDS = 2
 /** 서버 출처의 로컬 기본값 — 운영은 APP_ORIGIN을 꼭 준다(main.js) */
 export const DEFAULT_APP_ORIGIN = "http://localhost:4310"
 
+/** X-Forwarded-For 항목 수(빈 칸은 세지 않음 · 없으면 0) @param {string | undefined} v */
+export const forwardedCount = (v) =>
+  v ? v.split(",").filter((x) => x.trim() !== "").length : 0
+
 /**
  * @param {{
  *   boot: import("./boot.js").Boot,
@@ -39,6 +43,7 @@ export const DEFAULT_APP_ORIGIN = "http://localhost:4310"
  *   stream?: import("./stream.js").StreamTuning,
  *   ai?: import("./ai/config.js").AiConfig,
  *   widgetOpenLimit?: number,
+ *   commit?: string | null,
  *   webhook?: { secrets?: import("./webhook.js").Secrets, fault?: import("./webhook.js").WebhookFault, selfUrl?: (req: import("express").Request) => string, timeoutMs?: number },
  * }} o
  *   preview — 디자인 견본을 열지(기본: 환경 변수 LAYOUT_PREVIEW가 "1"일 때만)
@@ -47,6 +52,7 @@ export const DEFAULT_APP_ORIGIN = "http://localhost:4310"
  *   stream — 스트림 조정 값 · 시험 손잡이(main.js가 운영이 아닐 때만 환경 변수에서 · 시험은 직접)
  *   widgetOpenLimit — 위젯 새 대화 · 되찾기 빈도 한도(기본 OPEN_LIMIT · RECOVER_LIMIT — 시험 손잡이 SCS_WIDGET_OPEN_LIMIT · main.js가 운영이 아닐 때만)
  *   ai — 답변 후보 모드(기본 모의 — main.js가 환경 변수에서 · 운영 + live는 main.js가 뜨지 않게 막음 · README N38)
+ *   commit — 도는 커밋(/healthz — main.js가 Render 기본 환경 변수 RENDER_GIT_COMMIT에서 · 로컬 null · 배포 뒤 확인이 HEAD와 견줌 — B10 결정 K4)
  *   webhook — 웹훅 비밀(기본: 고객사 × 채널마다 난수 — main.js가 환경 변수에서 · README N14) · 시험 손잡이(T-99 · T-100) · 발신기가 부를 자기 주소 · 시간 한도(시험)
  */
 export function createApp({
@@ -60,6 +66,7 @@ export function createApp({
   ai = MOCK,
   webhook = {},
   widgetOpenLimit,
+  commit = null,
 }) {
   const secrets = webhook.secrets ?? createSecrets(TENANTS)
   const app = express()
@@ -78,7 +85,7 @@ export function createApp({
     res.set("Cache-Control", "no-store")
     if (!boot.ready)
       res.status(503).set("Retry-After", String(RETRY_AFTER_SECONDS))
-    res.json({ state: boot.state, generation: boot.generation })
+    res.json({ state: boot.state, generation: boot.generation, commit })
   })
 
   // 준비 끝 전: 나머지는 모두 503 — 채우기가 일부만 된 채로 열리지 않는다
@@ -143,6 +150,8 @@ export function createApp({
           path: req.originalUrl.split("?")[0],
           status: res.statusCode,
           ms: now() - started,
+          // 앞단이 붙인 X-Forwarded-For 항목 수 — 주소는 남기지 않음. 배포 뒤 확인이 맞는 TRUST_PROXY를 잼(B10 결정 K3)
+          xffCount: forwardedCount(req.get("x-forwarded-for")),
         }),
       )
       next()

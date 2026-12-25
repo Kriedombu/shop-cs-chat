@@ -526,3 +526,19 @@
   - 위젯 첫 글은 대화를 만든 뒤 스트림이 열려 스냅샷으로 통째로 바뀌므로 겹칠 수 없다 — 위젯 T-112 ①은 스트림이 붙은 뒤 보낸 둘째 글을 봄(첫 글만 보던 꼴은 `dup-widget`에서 ①이 초록이었음)
   - 인박스 T-112의 기다림은 「하나 이상」(`seen`은 「정확히 하나」라 옛 꼴이 10초 기다림 시간 초과로 빨강 — 까닭이 흐림) → 수 단언으로 빨강
   - 장면 `scenes/duplicate.mjs`: 인박스(내 답장 · 같은 clientId 다시 보냄 · 다시 붙는 사이 글) · 위젯(쇼핑몰 A 4316 — 둘째 내 글 · 다시 보냄 · 사이 답). 다시 붙는 사이는 끊기 손잡이 + 읽기 붙잡기, 구독이 끝난 신호는 연결 띠가 사라짐(인박스 EventSource `open` · 위젯 fetch 응답 머리글 — 서버는 머리글을 내보낸 같은 동기 구간에서 구독). 데이터는 `docs/sql/duplicate-messages.sql` same-body-2s를 그대로. 수동 worktree에서 옛 꼴 말풍선 여섯 모두 2 · SQL 2줄 · 지금 코드 모두 1 · 0줄
+
+## D-045 B10 배포 꼴 · 운영 설정 · 배포 뒤 확인 (2026-12-26 · 사용자 「계획짜고 수행까지해」 — M5 계획을 쓰고 수행 · 권고안 K1 – K7)
+
+- 계획: 레포 밖 `plan/b10-plan.md`(원문 10번 · 시작 재료 B10 · 브라우저 점검 목록 · 첫날 확인 R2 · R3). 세부 판정은 권고안으로 가고 `docs/협업-요청.md`에 다시 할 범위와 함께
+- K1 배포 꼴: Render 웹 서비스 `shop-cs-chat`(Docker · singapore · free · 인스턴스 1 · 상태 확인 `/healthz` · 공개 레포 main · **자동 배포 끔** — 게이트를 지난 커밋만 `render deploys create --commit <HEAD> --wait`) + Vercel 정적 프로젝트 `shop-cs-chat-shop-a` · `shop-cs-chat-shop-b`(임시 폴더에서 `--project … --create-if-missing` — 링크 파일이 레포에 생기지 않게). 대상 이름 · 주소는 `scripts/deploy/target.mjs` 한 곳 · 붙은 주소가 다르면 판정 실패. 2026-12-26 세 주소 모두 비어 있음을 잼
+- K2 운영 설정은 Dockerfile `ENV`(비밀이 아닌 공개 주소 · 숫자 — `NODE_ENV` · `APP_ORIGIN` · `SHOP_ORIGINS_A` · `_B` · `TRUST_PROXY`) · **운영에 넣는 비밀은 없음**
+  - 까닭: Render CLI 2.44.0은 환경 변수를 만들 때(`services create --env-var`)만 넣고 고치지 못한다(`services update`에 없음 · 도움말로 확인). Blueprint(`render.yaml`)는 공개 알파. Dockerfile이면 바꿀 때 커밋 → 다시 배포(서비스를 지웠다 만들 일이 없음)
+  - 웹훅 비밀: 모의 발신기가 서버 메모리의 비밀로 서명해 되돌이 주소로 자기에게 보낸다(`mock-channel.js`) — 밖에서 서명하는 쪽이 없어 넣지 않는다. 주지 않으면 뜰 때 난수(README N14)라 프로세스 밖으로 나가지 않는다. 시작 재료의 「실행기가 무작위로 만들어 바로 넣고 세션은 보지 않음」의 뜻(아무도 보지 않는 무작위 비밀)을 더 좁게 지킴
+  - AI: 운영은 늘 모의(`AI_MODE=live`면 뜨지 않음) — 키를 넣지 않는다
+  - 그래서 `pnpm deploy:env`는 「비밀 넣기」가 아니라 배포 환경 확인(CLI 로그인 · 서비스 있음/없음 · 로컬 Docker 빌드와 컨테이너 `/healthz`)이다 — 이름과 사람 단계는 시작 재료대로
+- K3 `TRUST_PROXY`는 잰다: 요청 줄 `detail.xffCount`(앞단이 붙인 `X-Forwarded-For` 항목 수 — 주소는 남기지 않음). Express는 오른쪽에서 `trust proxy` 수만큼 믿으므로 손님이 이 머리글을 보내지 않은 요청의 항목 수가 맞는 값. `check:deploy after`가 요청 ID로 `render logs`에서 그 줄을 찾아 Dockerfile 값과 견줌. 첫 값은 1(추정 — 공식 문서 없음 · 커뮤니티 글 「Render 프록시는 들어온 머리글을 거르지 않고 덧붙임」)
+  - 까닭: 기본 0이면 앞단 주소 하나를 모든 손님이 함께 써 빈도 한도(로그인 · 위젯 열기 · 되찾기)가 모두에게 걸리고, 너무 크면 손님이 머리글을 꾸며 한도를 피한다(결함 원인 점검 C-037 꼴 56)
+- K4 `/healthz`에 `commit`(Render 기본 환경 변수 `RENDER_GIT_COMMIT` — 공식 문서 「모든 런타임 · 실행 중에도」 · 로컬 null) — 배포 뒤 HEAD가 도는지 확인
+- K5 실행기 `scripts/deploy/run.sh <env|prod|check> [꼴]`(runner.sh 꼴 — `main` 감쌈 · 시작 전 짧은 확인 · 작업 트리 지문 · 치명 낱말 중단 · 판정 맨 위 · 알림 한 번) · `check:deploy` 꼴 `before` · `after` · `restart` · `redeploy` · `sleep` · 로컬 컨테이너 확인 포트 4318(시험 범위 밖)
+- K6 README는 원문 2장 23번 순서 · 원문 10번 전부(T-122 단위 시험이 절 · 낱말을 봄) · 「표」는 고르지 않음(D-004) → 해당 없음 한 줄 · 시연 영상은 보류(사용자 2026-12-23)
+- K7 결함 원인 점검(C-037 — A 원인 꼴 69개 ↔ B): 빠짐 11 · 실제 결함 의심 셋(꼴 38 실행기 환경 물려받음 · 꼴 30 다른 탭 계정 바뀜 · 꼴 63 경우 수가 늘어도 시험 한도 고정)을 이 순서에서 고침 — 표는 `docs/repro-log.md` 「결함 원인 점검」

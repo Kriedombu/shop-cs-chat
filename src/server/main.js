@@ -72,6 +72,8 @@ const server = createApp({
   stream: tuning.stream,
   ai,
   webhook: { secrets, fault: tuning.webhookFault },
+  // 도는 커밋 — Render 기본 환경 변수(공식 문서 「모든 런타임 · 실행 중에도」 · 로컬은 없음)
+  commit: process.env.RENDER_GIT_COMMIT ?? null,
   ...(tuning.widgetOpenLimit
     ? { widgetOpenLimit: tuning.widgetOpenLimit }
     : {}),

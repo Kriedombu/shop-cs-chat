@@ -103,6 +103,8 @@ describe("뜰 때 순서", () => {
     assert.deepEqual(await ok.json(), {
       state: "ready",
       generation: s.boot.generation,
+      // 도는 커밋 — 로컬(옵션 없음)은 null(B10 결정 K4)
+      commit: null,
     })
     // 열린 뒤: 준비 중이 아니라 API 라우터가 답함(라우트는 기능 순서에서 붙음)
     const api = await s.get("/api/conversations")
