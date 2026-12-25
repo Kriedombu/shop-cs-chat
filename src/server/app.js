@@ -137,6 +137,7 @@ export function createApp({
             /** @type {import("./gate.js").Req} */ (req).session?.tenantId ??
             /** @type {import("./gate.js").Req} */ (req).visitor?.tenantId ??
             null,
+          errorType: res.locals.errorType ?? null,
           method: req.method,
           // 주소는 경로만 — 쿼리 문자열은 남기지 않는다(exceptions.md 「로그 추적 칸」)
           path: req.originalUrl.split("?")[0],

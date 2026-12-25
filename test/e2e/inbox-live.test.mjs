@@ -421,7 +421,8 @@ describe("Chrome — 인박스 실시간 반영(순서 B5)", () => {
     const { page, errors } = await newPage()
     /** 상담원 스트림 서버 로그 수 — 브라우저가 붙이는 Last-Event-ID는 가로채기 머리글에 보이지 않아(2026-12-24 잼) 서버가 이어 줬는지를 본다 @param {string} event */
     const logs = (event) =>
-      s.lines.filter((l) => l.event === event && l.viewer === "agent").length
+      s.lines.filter((l) => l.event === event && l.detail?.viewer === "agent")
+        .length
     try {
       await login(page)
       const v = await visitorNew("T61 첫 글")

@@ -374,6 +374,18 @@ export function mountWebhooks(
   app.post(
     "/hooks/:channel/:key",
     (req, res, next) => {
+      // 거절한 웹훅도 한 줄(받은 웹훅은 아래 webhook.received) — 주소는 남기지 않음(훅 키가 경로에 있음)
+      res.on("finish", () => {
+        if (res.statusCode === 200) return
+        log.info("webhook.rejected", "웹훅 거절", {
+          requestId: /** @type {import("./gate.js").Req} */ (
+            /** @type {unknown} */ (req)
+          ).requestId,
+          tenantId: res.locals.hook?.tenantId ?? null,
+          errorType: res.locals.errorType ?? null,
+          status: res.statusCode,
+        })
+      })
       // ① 채널 · 훅 키 → 고객사(본문을 읽기 전)
       const channel = String(req.params.channel)
       const t = /** @type {{ id: string } | undefined} */ (
@@ -419,6 +431,8 @@ export function mountWebhooks(
         tenantId,
         conversationId: out.conversationId,
         eventId: payload.eventId,
+        // 다시 시도 칸 — 서버가 알아채는 것은 「같은 이벤트가 다시 옴」뿐(횟수는 세지 않음 — README N63)
+        retry: out.replay ? 1 : null,
         result: out.replay ? "duplicate" : out.result,
       })
       // 시험 손잡이 — 커밋 뒤 응답을 쓰지 않고 연결을 끊음(T-100)

@@ -122,6 +122,8 @@ async function holdUntil(file) {
 /**
  * @typedef {object} Viewer
  * @property {string | null} session 로그아웃이 닫을 세션(방문자는 null)
+ * @property {string} tenantId 로그 추적 칸
+ * @property {string} [conversationId] 로그 추적 칸(방문자 스트림)
  * @property {number} [retry] EventSource 다시 붙기 간격
  * @property {(e: EventRow) => boolean} mine
  * @property {(e: EventRow) => unknown} data
@@ -179,6 +181,13 @@ async function runStream(req, res, g, v) {
   const pingFrame = v.session ? PING_FRAME.agent : PING_FRAME.visitor
   const ping = setInterval(() => res.write(pingFrame), t.pingMs ?? PING_MS)
   const viewer = v.session ? "agent" : "visitor"
+  /** 이 스트림 줄의 추적 칸(README N63) — 세대는 로그가 채움 */
+  const trace = {
+    requestId: /** @type {import("./gate.js").Req} */ (req).requestId,
+    tenantId: v.tenantId,
+    conversationId: v.conversationId ?? null,
+    generation: g.generation,
+  }
   const entry = { session: v.session, end: () => res.destroy() }
   open.add(entry)
   req.on("close", () => {
@@ -187,7 +196,7 @@ async function runStream(req, res, g, v) {
     stop()
     open.delete(entry)
     // 끊긴 스트림은 응답 finish가 나지 않아 요청 로그에 남지 않는다 — 닫힘을 따로 남김
-    g.log.info("stream.closed", "스트림 닫힘", { viewer })
+    g.log.info("stream.closed", "스트림 닫힘", { ...trace, viewer })
   })
 
   /**
@@ -238,6 +247,9 @@ async function runStream(req, res, g, v) {
       if ("snapshot" in r) {
         if (r.reason !== "first")
           g.log.info("stream.snapshot", "스냅샷 다시 줌", {
+            ...trace,
+            eventId: lastId,
+            recoveredAt: new Date(g.now()).toISOString(),
             viewer,
             reason: r.reason,
           })
@@ -251,7 +263,12 @@ async function runStream(req, res, g, v) {
         last = r.base
       } else {
         // Last-Event-ID로 이어 줌 — 끊김 뒤 스냅샷 없이 이었는지를 로그로 볼 수 있게(브라우저가 붙이는 머리글은 화면 시험이 직접 보지 못함)
-        g.log.info("stream.resumed", "저장분으로 이어 줌", { viewer })
+        g.log.info("stream.resumed", "저장분으로 이어 줌", {
+          ...trace,
+          eventId: lastId,
+          recoveredAt: new Date(g.now()).toISOString(),
+          viewer,
+        })
         // ③ 저장분 — 늦춤 손잡이는 보내는 사이마다(그동안 온 이벤트는 held로)
         for (const e of r.rows) {
           if (closed) return
@@ -267,8 +284,10 @@ async function runStream(req, res, g, v) {
         held = []
         lastId = null
         g.log.info("stream.snapshot", "스냅샷 다시 줌", {
+          ...trace,
+          errorType: "snapshot_overflow",
+          recoveredAt: new Date(g.now()).toISOString(),
           viewer,
-          reason: "snapshot_overflow",
         })
         continue
       }
@@ -283,6 +302,8 @@ async function runStream(req, res, g, v) {
     }
   } catch (e) {
     g.log.error("stream.failed", "스트림을 이어 주지 못함", {
+      ...trace,
+      errorType: "internal",
       error: e instanceof Error ? e.message : String(e),
     })
     res.destroy()
@@ -312,6 +333,7 @@ export function mountStreams(api, o) {
     )
     void runStream(req, res, g, {
       session: s.tokenHash,
+      tenantId: s.tenantId,
       retry: INBOX_RETRY_MS,
       mine: (e) => e.tenantId === s.tenantId,
       data: (e) => e.data,
@@ -329,6 +351,8 @@ export function mountStreams(api, o) {
     )
     void runStream(req, res, g, {
       session: null,
+      tenantId: vis.tenantId,
+      conversationId: vis.conversationId,
       mine: (e) =>
         e.scope === "visitor" && e.conversationId === vis.conversationId,
       data: visitorData,

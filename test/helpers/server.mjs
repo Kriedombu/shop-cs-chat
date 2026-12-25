@@ -20,7 +20,7 @@ export const AI_ENV = /** @type {const} */ ([
   "ANTHROPIC_BASE_URL",
 ])
 
-/** @typedef {{ event: string, msg: string, [k: string]: unknown }} LogLine */
+/** 서버 로그 한 줄(README N63 — 추적 칸 · 그 밖은 detail) @typedef {{ event: string, msg: string, detail: Record<string, any> | null, [k: string]: unknown }} LogLine */
 
 /** @type {Set<() => Promise<void>>} */
 const live = new Set()

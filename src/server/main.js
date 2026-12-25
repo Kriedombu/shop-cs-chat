@@ -17,7 +17,9 @@ import { createSecrets } from "./webhook.js"
 
 export const DEFAULT_PORT = 4310
 
-const log = createLog()
+/** 로그 줄마다 읽는 공통 값 — 세대는 뜰 때 정해짐(README N63) @type {{ generation?: string }} */
+const logContext = {}
+const log = createLog(undefined, logContext)
 const port = Number(process.env.PORT ?? DEFAULT_PORT)
 const host = process.env.HOST ?? "0.0.0.0"
 
@@ -51,6 +53,7 @@ const boot = createBoot({
   seed: (db) => seed(db, { origins }),
   beforeCommit: faultFromEnv(process.env),
 })
+logContext.generation = boot.generation
 const appOrigin =
   process.env.APP_ORIGIN ??
   (process.env.NODE_ENV === "production" ? "" : `http://localhost:${port}`)

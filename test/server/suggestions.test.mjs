@@ -91,7 +91,7 @@ describe("답변 후보 — 모의 모드", () => {
     try {
       await s.waitEvent("boot.api_open")
       const listen = s.lines.find((l) => l.event === "boot.listen")
-      assert.equal(/** @type {any} */ (listen).aiMode, "mock")
+      assert.equal(listen?.detail?.aiMode, "mock")
       const login = await fetch(`${s.url}/api/session`, {
         method: "POST",
         headers: { "content-type": "application/json", origin: s.url },

@@ -131,7 +131,9 @@ describe("T-86 실제 모드(사람 키)", () => {
         `${topic} 같은 글`,
       )
       const done = /** @type {any} */ (
-        s.lines.find((l) => l.event === "suggest.done" && l.runId === b.runId)
+        s.lines.find(
+          (l) => l.event === "suggest.done" && l.detail?.runId === b.runId,
+        )?.detail
       )
       report.push(
         `## ${topic} · ${c.customer} · 걸린 시간 ${ms}ms(서버 ${done?.ms ?? "?"}ms) · 모델 ${done?.model ?? "?"} · 토큰 입력 ${done?.inputTokens ?? "?"} · 출력 ${done?.outputTokens ?? "?"}`,

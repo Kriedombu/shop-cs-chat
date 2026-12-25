@@ -30,6 +30,8 @@ export const SESSION_MAX_AGE = 43_200
  * @param {Record<string, unknown>} [extra]
  */
 export function fail(res, status, error, extra = {}) {
+  // 요청 로그의 오류 유형 칸(README N63)
+  res.locals.errorType = error
   res.status(status).json({ error, message: COPY.errors[error], ...extra })
 }
 

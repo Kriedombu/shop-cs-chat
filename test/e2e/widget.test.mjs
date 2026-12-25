@@ -1088,7 +1088,7 @@ describe("다시 붙기 · 이어 받기(순서 B5 — T-62 · T-64 · T-78 · T
     /** 닫힌 위젯 스트림 수(서버 로그 stream.closed) */
     const closedStreams = () =>
       s.lines.filter(
-        (l) => l.event === "stream.closed" && l.viewer === "visitor",
+        (l) => l.event === "stream.closed" && l.detail?.viewer === "visitor",
       ).length
     const closedBefore = closedStreams()
     await back.evaluate(() =>
