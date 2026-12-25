@@ -242,30 +242,16 @@
 
 ## 견줌 SQL(사람 확인 — 뒤 순서 9)
 
-재현 기록에 결과와 함께 남깁니다(원문 9번 · T-116 – T-118). 기대는 모두 0줄입니다(첫째 둘째는 0줄 또는 시험이 보낸 것과 같음).
+재현 기록에 결과와 함께 남깁니다(원문 9번 · T-116 – T-118). 쿼리는 파일 하나가 근원이고(README N64), 사람 실행기 `pnpm sql:cases`(실제 서버에 장면을 보낸 뒤 DB 파일을 읽기 전용으로)와 서버 시험 `test/server/sql-cases.test.mjs`가 같은 파일을 그대로 돌립니다. 쿼리마다 머리에 이름(`-- name:`)과 기대(`-- expect:` — `none` 0줄 · `list` 시험이 보낸 것과 견줌)를 적습니다.
 
-```sql
--- 중복 메시지: 같은 대화 · 같은 작성자 · 같은 글이 2초 안에 두 번
-SELECT a.conversation_id, a.id, b.id
-FROM message a JOIN message b
-  ON a.conversation_id = b.conversation_id AND a.author = b.author
- AND a.body = b.body AND a.id < b.id
- AND abs(julianday(a.created_at) - julianday(b.created_at)) * 86400 < 2;
+| 파일                                                               | 사례             | 쿼리                                                                                                                                               |
+| ------------------------------------------------------------------ | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`docs/sql/duplicate-messages.sql`](../sql/duplicate-messages.sql) | 중복 메시지      | 같은 글이 2초 안에 두 번 · 웹훅 이벤트 하나가 글 둘 이상 · 반영 아닌 이벤트가 글을 넣음                                                            |
+| [`docs/sql/webhook-state.sql`](../sql/webhook-state.sql)           | 웹훅 처리 · 충돌 | 문의마다 이벤트와 결과(list) · 풀리지 않은 충돌(list) · 상태 버전 = 반영된 가장 높은 버전 · 풀리지 않은 충돌은 지금 버전 · 충돌 이벤트 ↔ 충돌 기록 |
+| [`docs/sql/message-relations.sql`](../sql/message-relations.sql)   | 메시지 관계      | 대화 없는 메시지 · 메시지 ↔ 대화 고객사 · 상담원 글 ↔ 상담원 고객사 · 대화 ↔ 방문자 고객사 · 웹훅 기록 ↔ 대화 · 충돌 기록 ↔ 대화 고객사            |
 
--- 웹훅 처리 결과와 충돌: 이벤트마다 결과 · 풀리지 않은 충돌
-SELECT channel, inquiry_id, event_id, version, status, result FROM webhook_event ORDER BY inquiry_id, received_at;
-SELECT r.conversation_id, r.version, r.current_status, r.incoming_status
-FROM webhook_review r WHERE r.resolved_at IS NULL;
-
--- 메시지 관계: 대화 없는 메시지 · 고객사가 다른 메시지 · 웹 채팅이 아닌 대화의 방문자 글
-SELECT m.id FROM message m LEFT JOIN conversation c ON c.id = m.conversation_id WHERE c.id IS NULL;
-SELECT m.id FROM message m JOIN conversation c ON c.id = m.conversation_id WHERE m.tenant_id <> c.tenant_id;
-SELECT m.id FROM message m JOIN conversation c ON c.id = m.conversation_id
-WHERE m.author = 'customer' AND c.channel = 'web' AND c.visitor_id IS NULL;
-```
-
-- 첫 쿼리의 「2초 안 같은 글」은 손님이 일부러 같은 글을 두 번 쓴 것과 가리지 못합니다 — 시험 자료에서는 같은 글을 일부러 두 번 보내지 않습니다
-- 쿼리는 B9에서 실제 표로 돌려 고치고, 고친 것을 이 절에 남깁니다
+- B9에서 실제 표로 돌려 고친 것(결정 D-044): 처음 초안의 「웹 채팅 대화인데 `visitor_id IS NULL`인 손님 글」은 표 제약 `CHECK ((channel = 'web') = (visitor_id IS NOT NULL))` 때문에 늘 0줄이라 아무것도 잡지 못해, 실제로 어긋날 수 있는 고객사 관계 쿼리로 바꿨습니다 · 웹훅이 넣은 글을 이벤트에 잇는 쿼리를 더했습니다
+- 한계: 「2초 안 같은 글」은 손님이 일부러 같은 글을 두 번 쓴 것과 가리지 못합니다 · 웹훅 글 잇기는 받은 시각(밀리초)이 같은 것으로 잇습니다
 
 ## 시드
 
