@@ -3,7 +3,7 @@
 //   새 글 N개 · 연결 띠(연결하는 중 · 다시 연결하는 중 · 다시 맞추는 중 · 준비 중 · 거듭 실패) · 복구 안 됨 × 세 폭 × 밝음/어두움
 // 포트 4336(결정 D-010). 끊기는 서버 손잡이(SCS_FAULT_STREAM_DROP), 연결 상태는 요청 가로채기(붙잡기 · 꾸민 응답)로 만든다
 // 기다림은 조건이 설 때까지 다시 봄(until.mjs) · 화면 글은 문구 파일 값으로 단언(T-144) · 손님 글은 위젯 API로(시험이 남긴 대화 · 본문 표지로만 셈)
-// 서버가 다시 뜨는 시험(T-70 · T-77)은 같은 포트로 서버를 바꾸므로 파일 끝에 둔다
+// 서버가 다시 뜨는 시험(T-70 · T-77)과 잠드는 시험(T-115 — 시험 앞단 sleep-proxy)은 같은 포트로 서버를 바꾸므로 파일 끝에 둔다
 import assert from "node:assert/strict"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -11,12 +11,15 @@ import { join } from "node:path"
 import { after, before, describe, it } from "node:test"
 import { COPY } from "../../src/copy.js"
 import { startServer } from "../helpers/server.mjs"
+import { startSleepProxy } from "../helpers/sleep-proxy.mjs"
 import { until } from "../helpers/until.mjs"
 import { visitorNew as newVisitor } from "../helpers/visitor.mjs"
 import { fontsReady, launch, openPage, visit } from "./browser.mjs"
 import { screenProblems } from "./render.mjs"
 
 const PORT = 4336
+/** 잠듦 시험(T-115)의 실제 서버 — 앞단이 PORT에서 받아 넘김(결정 D-044 P3 · P9) */
+const SLEEP_BACKEND_PORT = 4345
 const T = COPY.inbox
 const WIDTHS = [360, 768, 1280]
 const LONG_NAME = "김하늘별빛바다구름산들바람"
@@ -924,6 +927,120 @@ describe("서버가 다시 뜸(T-70 · T-77 — 서버를 바꾸므로 마지막
       assert.deepEqual(errors, [])
     } finally {
       rmSync(dir, { recursive: true, force: true })
+      await page.close()
+    }
+  })
+})
+
+describe("서버가 잠듦(T-115 — 시험 앞단 · 서버를 바꾸므로 마지막)", () => {
+  /** @type {Awaited<ReturnType<typeof startSleepProxy>>} */
+  let px
+  before(async () => {
+    // 앞단이 같은 포트(PORT)에서 받음 — 이 파일의 도우미(login · visitorNew)가 쓰는 s.url과 주소가 같다
+    await s.stop()
+    px = await startSleepProxy({
+      port: PORT,
+      backendPort: SLEEP_BACKEND_PORT,
+      env: ENV,
+      idleMs: null,
+      wakeDelayMs: 1500,
+    })
+  })
+  after(async () => {
+    await px?.stop()
+  })
+
+  /**
+   * 잠든 뒤 — 「다시 연결하는 중」 → 깨어남(새 세대) → 세션이 없어 로그인 → 돌아오면 원래 대화 안내 · 쓰던 글 남음
+   * @param {import("puppeteer").Page} page @param {number} wakesBefore @param {string} draft @param {number} [timeoutMs] 끊김을 알아채기까지
+   */
+  async function afterWake(page, wakesBefore, draft, timeoutMs) {
+    /** 지나간 띠(실패 글에 실음 — 어느 띠를 거쳤는지) @type {Set<string | null>} */
+    const passed = new Set()
+    await until(
+      async () => {
+        const b = await bandOf(page)
+        passed.add(b)
+        return b === "reconnecting"
+      },
+      {
+        what: `연결 띠 reconnecting(깨어나는 동안 · 지나간 띠 ${[...passed].join(",")})`,
+        ...(timeoutMs ? { timeoutMs } : {}),
+      },
+    ).catch((e) => {
+      throw new Error(
+        `${e.message} — 지나간 띠: ${[...passed].join(" → ")} · 주소 ${new URL(page.url()).pathname}`,
+      )
+    })
+    assert.ok((await text(page)).includes(T.reconnecting))
+    await until(() => px.stats.wakes === wakesBefore + 1, {
+      what: "깨어남",
+    })
+    assert.notEqual(px.generations.at(-1), px.generations.at(-2), "새 세대")
+    await until(() => new URL(page.url()).pathname === "/login", {
+      what: "로그인으로",
+    })
+    assert.equal(new URL(page.url()).searchParams.get("ended"), "1")
+    await shown(page, 'button[data-account="agent-a"]')
+    await page.click('button[data-account="agent-a"]')
+    await shown(page, ".a-slot .s-banner[data-lost]")
+    await fontsReady(page)
+    assert.equal(await bandOf(page), null, "새 세대 스냅샷 뒤 연결됨")
+    assert.equal(
+      await page.$eval(
+        ".a-reply textarea",
+        (t) => /** @type {HTMLTextAreaElement} */ (t).value,
+      ),
+      draft,
+    )
+  }
+
+  it("T-115 E81 E84 끊음 꼴 — 핑이 흘러도 들어오는 요청이 없으면 잠듦 → 「다시 연결하는 중」 → 다시 붙는 요청이 깨움 → 새 세대 · 다시 로그인 · 쓰던 글 남음", async () => {
+    const { page, errors } = await newPage()
+    try {
+      await login(page)
+      const v = await visitorNew("T115 끊음 손님 첫 글")
+      await visit(page, `${s.url}/inbox/c/${v.conversationId}`)
+      await seen(page, "T115 끊음 손님 첫 글")
+      await phase(page, null)
+      const draft = "T115 끊음 쓰던 답장"
+      await page.type(".a-reply textarea", draft)
+      const wakes = px.stats.wakes
+      // 무요청 12초 — 핑(10초)이 한 번은 지나가야 잠듦(서버가 보내는 것은 깨워 두지 못함)
+      px.setIdle(12_000, "cut")
+      await until(() => px.stats.sleeps === 1, {
+        what: "잠듦",
+        timeoutMs: 20_000,
+      })
+      px.setIdle(null)
+      assert.ok(
+        (px.stats.outboundAtSleep[0] ?? 0) > 0,
+        "들어오는 요청 없이 서버가 핑을 보내는 동안에도 잠듦",
+      )
+      await afterWake(page, wakes, draft)
+      assert.deepEqual(errors, [])
+    } finally {
+      await page.close()
+    }
+  })
+
+  it("T-115 E46 조용함 꼴 — 연결을 열어 둔 채 서버가 멈춤 → 25초 감시가 알아챔 → 「다시 연결하는 중」 → 깨움 → 다시 로그인 · 쓰던 글 남음", async () => {
+    const { page, errors } = await newPage()
+    try {
+      await login(page)
+      const v = await visitorNew("T115 조용함 손님 첫 글")
+      await visit(page, `${s.url}/inbox/c/${v.conversationId}`)
+      await seen(page, "T115 조용함 손님 첫 글")
+      await phase(page, null)
+      const draft = "T115 조용함 쓰던 답장"
+      await page.type(".a-reply textarea", draft)
+      const wakes = px.stats.wakes
+      await px.fallAsleep("silent")
+      // 끊긴 줄 모르는 동안은 띠가 없음 — 감시(25초)가 알아챈 뒤 다시 엶
+      assert.equal(await bandOf(page), null)
+      await afterWake(page, wakes, draft, 35_000)
+      assert.deepEqual(errors, [])
+    } finally {
       await page.close()
     }
   })

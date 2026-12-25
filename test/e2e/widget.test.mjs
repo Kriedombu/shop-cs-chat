@@ -11,12 +11,15 @@ import { COPY } from "../../src/copy.js"
 import seedData from "../../src/server/seed-data.json" with { type: "json" }
 import { startServer } from "../helpers/server.mjs"
 import { startShops } from "../helpers/shop.mjs"
+import { startSleepProxy } from "../helpers/sleep-proxy.mjs"
 import { openSse } from "../helpers/sse.mjs"
 import { until } from "../helpers/until.mjs"
 import { launch, openPage, visit } from "./browser.mjs"
 import { screenProblems } from "./render.mjs"
 
 const PORT = 4332
+/** 잠듦 앞단 뒤의 실제 서버(T-115 — 앞단이 PORT를 받음) */
+const SLEEP_BACKEND_PORT = 4346
 const SERVER = `http://localhost:${PORT}`
 const W = COPY.widget
 const WA = seedData.widgets.a
@@ -1446,6 +1449,98 @@ describe("서버가 다시 뜸(T-49 · SC-8.2 준비 중 — 서버를 바꾸므
       page.off("request", hold)
       page.off("response", count401)
       await page.setRequestInterception(false)
+      await page.close()
+    }
+  })
+})
+
+describe("서버가 잠듦(T-115 — 시험 앞단 · 서버를 바꾸므로 마지막)", () => {
+  /** @type {Awaited<ReturnType<typeof startSleepProxy>>} */
+  let px
+  before(async () => {
+    // 브라우저 · 쇼핑몰이 아는 서버 출처(PORT)를 앞단이 받고 실제 서버는 뒤에(앞단이 잠재우고 깨움)
+    await s.stop()
+    px = await startSleepProxy({
+      port: PORT,
+      backendPort: SLEEP_BACKEND_PORT,
+      env: SHOP_ENV,
+      idleMs: null,
+      wakeDelayMs: 1500,
+    })
+  })
+  after(async () => {
+    await px?.stop()
+  })
+
+  /** 대화를 열고 글 하나 · 입력 칸에 쓰던 글 @param {string} tag */
+  async function ready(tag) {
+    const { page, errors } = await newPage()
+    const f = await openShop(page)
+    await openWidget(f)
+    await send(f, `${tag} 첫 글`)
+    await seen(f, `${tag} 첫 글`)
+    const draft = `${tag} 쓰던 글`
+    await f.type("textarea", draft)
+    return { page, errors, f, draft }
+  }
+
+  /**
+   * 잠든 뒤 — 「다시 연결하는 중」 → 깨어남(새 세대) → 토큰을 모름 → 되찾기 실패 → 「대화가 복구되지 않았습니다」 · 쓰던 글 남음
+   * @param {import("puppeteer").Frame} f @param {number} wakesBefore @param {string} draft @param {number} [timeoutMs] 끊김을 알아채기까지
+   */
+  async function afterWake(f, wakesBefore, draft, timeoutMs) {
+    await until(async () => (await winText(f)).includes(W.reconnecting), {
+      what: "다시 연결하는 중(깨어나는 동안)",
+      ...(timeoutMs ? { timeoutMs } : {}),
+    })
+    await until(() => px.stats.wakes === wakesBefore + 1, { what: "깨어남" })
+    assert.notEqual(px.generations.at(-1), px.generations.at(-2), "새 세대")
+    await until(async () => (await winText(f)).includes(W.lost), {
+      what: "복구 안 됨 안내",
+      timeoutMs: 20_000,
+    })
+    assert.equal((await winText(f)).includes(W.reconnecting), false)
+    assert.equal(
+      await f.$eval(
+        "textarea",
+        (t) => /** @type {HTMLTextAreaElement} */ (t).value,
+      ),
+      draft,
+    )
+  }
+
+  it("T-115 E81 E84 끊음 꼴 — 핑이 흘러도 들어오는 요청이 없으면 잠듦 → 「다시 연결하는 중」 → 다시 붙는 요청이 깨움 → 「대화가 복구되지 않았습니다」 · 쓰던 글 남음", async () => {
+    const { page, errors, f, draft } = await ready("T115 위젯 끊음")
+    try {
+      const wakes = px.stats.wakes
+      // 무요청 12초 — 핑(10초)이 한 번은 지나가야 잠듦(서버가 보내는 것은 깨워 두지 못함)
+      px.setIdle(12_000, "cut")
+      await until(() => px.stats.sleeps === 1, {
+        what: "잠듦",
+        timeoutMs: 20_000,
+      })
+      px.setIdle(null)
+      assert.ok(
+        (px.stats.outboundAtSleep[0] ?? 0) > 0,
+        "들어오는 요청 없이 서버가 핑을 보내는 동안에도 잠듦",
+      )
+      await afterWake(f, wakes, draft)
+      assert.deepEqual(errors, [])
+    } finally {
+      await page.close()
+    }
+  })
+
+  it("T-115 E46 조용함 꼴 — 연결을 열어 둔 채 서버가 멈춤 → 25초 감시가 알아챔 → 「다시 연결하는 중」 → 깨움 → 「대화가 복구되지 않았습니다」 · 쓰던 글 남음", async () => {
+    const { page, errors, f, draft } = await ready("T115 위젯 조용함")
+    try {
+      const wakes = px.stats.wakes
+      await px.fallAsleep("silent")
+      // 끊긴 줄 모르는 동안은 띠가 없음 — 감시(25초)가 알아챈 뒤 다시 붙음
+      assert.equal((await winText(f)).includes(W.reconnecting), false)
+      await afterWake(f, wakes, draft, 35_000)
+      assert.deepEqual(errors, [])
+    } finally {
       await page.close()
     }
   })

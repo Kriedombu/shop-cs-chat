@@ -3,12 +3,13 @@
 // ① 서버를 띄우는 곳은 먼저 포트가 비었는지(assertPortFree) — 앞 실행이 남긴 서버를 보고 지나가지 않게(데모 A 2026-12-19)
 //    앱 서버(spawn main.js)와 가상 쇼핑몰(serveShop — 순서 B4) 둘 다
 // ② 시험 포트는 4320-4349 안 · 파일 사이 겹치지 않음 — 서버 시험은 동시에 돈다(--test-concurrency)
-// ③ 고정 시간 기다림 금지 — 기다림은 test/helpers/until.mjs(조건이 설 때까지 다시 봄) 하나(원문 2장 18번)
+// ③ 고정 시간 기다림 금지 — 기다림은 test/helpers/until.mjs(조건이 설 때까지 다시 봄) 하나(원문 2장 18번) · 잠듦 앞단 sleep-proxy.mjs의 시계(무요청 타이머)는 기다림이 아니라 뺌(결정 D-044)
 // ④ Chrome 띄우기 · 새 쪽 열기는 test/e2e/browser.mjs 한 곳
 // ⑤ axe와 건너뛸 규칙(KNOWN)은 test/e2e/axe.mjs 한 곳(화면이 생기면 — 데모 A 「베낀 목록」)
 // ⑥ 로그인 단추는 계정 값으로 고른다 — 글(form[aria-label=…])로 고르지 않음(데모 A 2026-12-19)
 // ⑦ 프로세스가 끝나기를 한도 없이 기다리지 않는다 — exit · close 이벤트 약속 대신 test/helpers/until.mjs exitOf(한도 안에서 다시 봄)
 //    까닭(B1 위반 주입): 기대한 종료가 오지 않자 시험이 시간 한도까지 멈추고 finally가 돌지 않아 띄운 서버가 남아 시험 프로세스도 끝나지 않았다
+//    HTTP 요청 · 응답(`req` · `res`)의 close는 흐름이 닫힘이라 뺀다(B9 잠듦 앞단 — 브라우저가 끊으면 서버 쪽도 끊음)
 // ⑧ 위젯 여는 단추는 pressLauncher로만 누르고(f.click(".a-launch") 금지), pressLauncher는 누르기 전에 크기 맞춤(settled)과
 //    입력 경로 확인(마우스를 옮겨 안쪽이 받은 pointermove가 단추 위인지 — __over)을 기다린다
 //    까닭(B4 CI): iframe은 다른 프로세스라 바깥이 크기를 바꾼 뒤 안쪽 레이아웃 · 브라우저의 hit-test 자료가 늦게 따라온다 — 그 사이 누른 클릭이 빗나감
@@ -103,7 +104,11 @@ export function fixedWaitViolations(files) {
     /\bsetTimeout\s*\(|\bwaitForTimeout\s*\(|from\s+["']node:timers\/promises["']|\bsleep\s*\(/
   return files
     .filter(
-      ({ file, src }) => !file.endsWith("helpers/until.mjs") && WAIT.test(src),
+      ({ file, src }) =>
+        // until.mjs는 다시 보는 간격 · sleep-proxy.mjs는 잠듦 앞단이 흉내 내는 시계(무요청 타이머 · 깨어나는 붙잡기 — 읽기 전 기다림이 아님 · 결정 D-044 P3)
+        !file.endsWith("helpers/until.mjs") &&
+        !file.endsWith("helpers/sleep-proxy.mjs") &&
+        WAIT.test(src),
     )
     .map(({ file }) => file)
 }
@@ -135,10 +140,18 @@ export function loginSelectorViolations(files) {
     .map(({ file }) => file)
 }
 
-/** ⑦ @param {F[]} files */
+/**
+ * ⑦ — HTTP 요청 · 응답(`req` · `res`)의 close는 프로세스 끝남이 아니라 흐름이 닫힘(브라우저가 끊음 — 잠듦 앞단)이라 뺀다
+ * @param {F[]} files
+ */
 export function unboundedExitViolations(files) {
+  const FLOW = new Set(["req", "res"])
   return files
-    .filter(({ src }) => /\.(on|once)\(\s*["'](exit|close)["']/.test(src))
+    .filter(({ src }) =>
+      [...src.matchAll(/(\w+)\s*\.(on|once)\(\s*["'](exit|close)["']/g)].some(
+        (m) => !FLOW.has(m[1] ?? ""),
+      ),
+    )
     .map(({ file }) => file)
 }
 
@@ -592,8 +605,16 @@ describe("시험 위생", () => {
         { file: "a.test.mjs", src: 'new Promise((r) => child.on("exit", r))' },
         { file: "b.test.mjs", src: "proc.once('close', done)" },
         { file: "ok.test.mjs", src: "await exitOf(child)" },
+        {
+          file: "flow.test.mjs",
+          src: 'res.on("close", () => up.destroy())\nreq.on("close", f)',
+        },
+        {
+          file: "c.test.mjs",
+          src: 'res.on("close", f)\nchild.on("close", () => done())',
+        },
       ]),
-      ["a.test.mjs", "b.test.mjs"],
+      ["a.test.mjs", "b.test.mjs", "c.test.mjs"],
     )
   })
 })
