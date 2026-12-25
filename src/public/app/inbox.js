@@ -690,6 +690,9 @@ function setPhase(p) {
 
 // ───── 스트림(인박스 — EventSource 하나 · SH-1) ─────
 
+/** 새로 열어도 붙기 전까지 바꾸지 않는 띠 @type {Phase[]} */
+const HELD = ["reconnecting", "failing", "notReady"]
+
 function closeStream() {
   clearTimeout(state.retryTimer)
   clearTimeout(state.watchdog)
@@ -697,12 +700,12 @@ function closeStream() {
   state.es = null
 }
 
-/** 25초 동안 아무것도 안 오면(핑 포함) 닫고 새로 엶(E46 · README N33) */
+/** 25초 동안 아무것도 안 오면(핑 포함) 끊김으로 보고(「다시 연결하는 중」 — E46 · E81) 닫고 새로 엶(README N33) */
 function watch() {
   clearTimeout(state.watchdog)
   state.watchdog = setTimeout(() => {
     if (!state.es) return
-    state.failures++
+    failed()
     openStream()
   }, WATCH_MS)
 }
@@ -713,8 +716,8 @@ function openStream() {
   const es = new EventSource("/api/inbox/stream")
   state.es = es
   state.expectSnap = true
-  // 거듭 실패 · 준비 중은 붙을 때까지 그대로 — 그 밖은 처음이면 「연결하는 중」 · 아니면 「다시 맞추는 중」
-  if (state.phase !== "failing" && state.phase !== "notReady")
+  // 끊김 · 거듭 실패 · 준비 중은 붙을 때까지 그대로(「다시 맞추는 중」은 붙은 뒤 — 화면 명세 연결 띠) — 그 밖은 처음이면 「연결하는 중」 · 아니면 「다시 맞추는 중」
+  if (!HELD.includes(state.phase))
     setPhase(state.ready ? "resync" : "connecting")
   watch()
   const mine = () => state.es === es
