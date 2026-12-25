@@ -1,0 +1,12 @@
+diff --git a/src/public/widget/widget.js b/src/public/widget/widget.js
+index fd25da3..8ed8f54 100644
+--- a/src/public/widget/widget.js
++++ b/src/public/widget/widget.js
+@@ -400,6 +400,3 @@ function ended(ac, again = true) {
+   clearTimeout(state.retryTimer)
+-  state.retryTimer = setTimeout(
+-    connect,
+-    retryDelay(state.failures, RETRY_SCALE),
+-  )
++  // 옛 꼴(재현 R-102 drop-retry): 끊긴 뒤 다시 붙지 않음 — 띠만 남고 새 글이 오지 않음
+ }

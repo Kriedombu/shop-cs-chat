@@ -1,0 +1,10 @@
+diff --git a/src/server/stream.js b/src/server/stream.js
+index acaef0f..7190ba9 100644
+--- a/src/server/stream.js
++++ b/src/server/stream.js
+@@ -224,2 +224,5 @@ async function runStream(req, res, g, v) {
+           : checkEventId(rd, lastId, g.generation, cutoff)
++      // 옛 꼴(재현 R-102 drop-invalid): 무효한 이벤트 ID에 스냅샷 대신 오류로 끊음 — 받는 쪽은 같은 ID로 다시 붙어 되풀이
++      if ("reason" in c && lastId != null)
++        throw new Error(`이벤트 ID가 틀림: ${c.reason}`)
+       if ("reason" in c) {

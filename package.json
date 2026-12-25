@@ -38,6 +38,7 @@
     "suggest:live": "bash scripts/suggest-live.sh",
     "sql:cases": "bash scripts/sql-cases.sh",
     "repro:delay": "bash scripts/repro/run.sh delay",
+    "repro:disconnect": "bash scripts/repro/run.sh disconnect",
     "repro:duplicate": "bash scripts/repro/run.sh duplicate",
     "repro:cursor": "bash scripts/repro/run.sh cursor",
     "repro:webhook": "bash scripts/repro/run.sh webhook",

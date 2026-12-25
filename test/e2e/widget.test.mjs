@@ -956,6 +956,106 @@ describe("다시 붙기 · 이어 받기(순서 B5 — T-62 · T-64 · T-78 · T
     await page.close()
   })
 
+  it("T-111 R-102 연결 끊김 — 끊긴 동안 온 답을 다시 붙은 뒤 저장분으로(Last-Event-ID로 이어 줌 · 스냅샷 아님) · 「다시 연결하는 중」 → 띠 사라짐 · 무효한 ID로 다시 붙어도 스냅샷으로 돌아옴", async () => {
+    // 새 맥락(저장소가 빈) — 같은 맥락이면 앞 시험의 대화를 이어 써서, 끊을 때 그 대화의 다른 쪽 스트림까지 다시 붙어 이어 준 줄을 셀 수 없음
+    const ctx = await browser.createBrowserContext()
+    const { page, errors } = await newPage({ context: ctx })
+    const STREAM_URL = `${SERVER}/api/w/stream`
+    /** @type {import("puppeteer").HTTPRequest[]} */
+    const held = []
+    /** 스트림 요청을 붙잡음 · 이벤트 ID를 서버의 마지막보다 큰 값으로 바꿔 보냄(T-71) · 그대로 @type {"hold" | "ahead" | null} */
+    let mode = null
+    let ahead = 0
+    const generation = String(
+      s.lines.find((l) => l.event === "boot.generation")?.generation,
+    )
+    /** @param {import("puppeteer").HTTPRequest} r */
+    const route = (r) => {
+      if (r.isInterceptResolutionHandled()) return
+      if (r.url() === STREAM_URL && mode === "hold") {
+        held.push(r)
+        return
+      }
+      if (r.url() === STREAM_URL && mode === "ahead") {
+        ahead++
+        void r.continue({
+          headers: {
+            ...r.headers(),
+            "last-event-id": `${generation}-999999999`,
+          },
+        })
+        return
+      }
+      void r.continue()
+    }
+    try {
+      const f = await openShop(page)
+      await openWidget(f)
+      await send(f, "T111 첫 글")
+      await seen(f, "T111 첫 글")
+      const { conversationId } = await authOf(f)
+      await agentReply(conversationId, "T111 답 하나")
+      await seen(f, "T111 답 하나")
+      /** 이 대화 스트림의 서버 로그 줄 수 @param {string} event */
+      const logged = (event) =>
+        s.lines.filter(
+          (l) => l.event === event && l.conversationId === conversationId,
+        ).length
+      const band = async () => (await winText(f)).includes(W.reconnecting)
+      await page.setRequestInterception(true)
+      page.on("request", route)
+
+      // ① 끊김 — 다시 붙는 요청을 붙잡은 동안 답 둘 → 풀면 저장분으로(Last-Event-ID) 차례대로 · 띠 사라짐
+      const resumed = logged("stream.resumed")
+      mode = "hold"
+      writeFileSync(DROP, "")
+      await until(band, { what: "다시 연결하는 중" })
+      await until(() => held.length > 0, { what: "다시 붙는 요청" })
+      await agentReply(conversationId, "T111 끊긴 동안 답 하나")
+      await agentReply(conversationId, "T111 끊긴 동안 답 둘")
+      mode = null
+      for (const r of held.splice(0)) void r.continue()
+      await seen(f, "T111 끊긴 동안 답 둘")
+      await until(async () => !(await band()), { what: "띠 사라짐" })
+      assert.deepEqual(
+        (await bubbles(f)).filter((b) => b.startsWith("T111 ")),
+        [
+          "T111 첫 글",
+          "T111 답 하나",
+          "T111 끊긴 동안 답 하나",
+          "T111 끊긴 동안 답 둘",
+        ],
+      )
+      assert.equal(
+        logged("stream.resumed"),
+        resumed + 1,
+        "저장분으로 이어 줌(Last-Event-ID — 스냅샷 아님)",
+      )
+
+      // ② 무효한 ID — 다시 붙는 요청의 이벤트 ID를 서버의 마지막보다 큰 값으로 → 서버가 스냅샷으로 돌려 띠가 사라짐(오류로 끊고 같은 ID로 되풀이하지 않음)
+      const snapshots = logged("stream.snapshot")
+      mode = "ahead"
+      writeFileSync(DROP, "")
+      await until(() => logged("stream.snapshot") > snapshots, {
+        what: "무효한 ID에 스냅샷",
+      })
+      await until(async () => !(await band()), { what: "띠 사라짐(스냅샷 뒤)" })
+      mode = null
+      assert.ok(ahead >= 1, "바꾼 ID로 붙음")
+      await agentReply(conversationId, "T111 스냅샷 뒤 답")
+      await seen(f, "T111 스냅샷 뒤 답")
+      assert.equal(await bubbleCount(f, "T111 끊긴 동안 답 둘"), 1)
+      assert.deepEqual(errors, [])
+    } finally {
+      mode = null
+      for (const r of held.splice(0)) await r.continue().catch(() => {})
+      page.off("request", route)
+      await page.setRequestInterception(false).catch(() => {})
+      await page.close()
+      await ctx.close()
+    }
+  })
+
   it("T-112 R-103 중복 표시 — 내 글(보낸 응답 + 같은 메시지의 이벤트) · 같은 글을 다시 보냄(같은 clientId) · 끊긴 뒤 온 답(Last-Event-ID로 이어 받음) → 말풍선마다 한 번", async () => {
     const { page, errors } = await newPage()
     try {

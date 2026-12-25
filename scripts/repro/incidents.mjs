@@ -63,6 +63,48 @@ export const INCIDENTS = {
       },
     ],
   },
+  disconnect: {
+    id: "R-102",
+    title: "연결 끊김",
+    oldForm:
+      "끊긴 뒤 다시 붙지 않음 · 다시 붙어도 마지막 이벤트 ID를 싣지 않음 · 무효한 ID에 서버가 오류로 끊음 — 띠만 남고 끊긴 동안 글이 안 옴 · 스냅샷으로 통째로 다시 그림 · 같은 ID로 되풀이",
+    variants: [
+      {
+        key: "drop-lastid",
+        device:
+          "다시 붙을 때 마지막 이벤트 ID를 Last-Event-ID로 실음(widget.js connect — 서버는 그 다음부터 저장분으로 이어 줌)",
+        oldForm:
+          "마지막 ID를 싣지 않음 — 서버가 처음 붙기로 보고 스냅샷부터(끊길 때마다 통째로 다시 그림)",
+        kind: "common",
+        tests: [{ file: "test/e2e/widget.test.mjs", grep: "T-78 T-61|T-111" }],
+      },
+      {
+        key: "drop-invalid",
+        device:
+          "무효한 이벤트 ID(꼴이 틀림 · 다른 세대 · 마지막보다 큼 · 지운 범위 · 보존 기간 지남)는 스냅샷으로(stream.js checkEventId → 스냅샷 — E44)",
+        oldForm:
+          "무효한 ID에 오류로 끊음 — 받는 쪽은 같은 ID로 다시 붙어 되풀이(돌아오지 못함)",
+        kind: "common",
+        tests: [
+          {
+            file: "test/server/stream.test.mjs",
+            grep: "T-63|T-64|T-71|T-73",
+          },
+          { file: "test/e2e/widget.test.mjs", grep: "T-111" },
+        ],
+      },
+      {
+        key: "drop-retry",
+        device:
+          "끊기면 늘려 가는 간격으로 다시 붙음(widget.js ended → retryDelay — README N33)",
+        oldForm: "끊긴 뒤 다시 붙지 않음 — 「다시 연결하는 중」 띠만 남음",
+        kind: "common",
+        tests: [
+          { file: "test/e2e/widget.test.mjs", grep: "T-141 SC-8.2|T-111" },
+        ],
+      },
+    ],
+  },
   duplicate: {
     id: "R-103",
     title: "중복 표시",

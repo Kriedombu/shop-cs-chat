@@ -1,0 +1,9 @@
+diff --git a/src/public/widget/widget.js b/src/public/widget/widget.js
+index fd25da3..355ac69 100644
+--- a/src/public/widget/widget.js
++++ b/src/public/widget/widget.js
+@@ -332,3 +332,3 @@ async function connect() {
+   }
+-  if (state.lastId) headers["Last-Event-ID"] = state.lastId
++  // 옛 꼴(재현 R-102 drop-lastid): 다시 붙을 때 마지막 이벤트 ID를 싣지 않음 — 서버는 처음 붙기로 보고 스냅샷부터
+   watch(ac)
