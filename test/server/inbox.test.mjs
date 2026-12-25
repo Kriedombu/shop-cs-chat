@@ -480,9 +480,13 @@ describe("응답 칸", () => {
       await app.get("/api/inbox/conversations?x=1", { cookie: c })
     ).json()
     const sorted = (/** @type {object} */ o) => Object.keys(o).sort()
-    for (const s of [loginBody, session]) {
+    // 로그인 응답은 이름만 · 지금 세션은 상담원 ID도(스트림에 실어 세션이 바뀐 것을 가림 — T-206 · api.md)
+    for (const [s, agent] of /** @type {const} */ ([
+      [loginBody, ["name"]],
+      [session, ["id", "name"]],
+    ])) {
       assert.deepEqual(sorted(s), ["agent", "tenant"])
-      assert.deepEqual(sorted(s.agent), ["name"])
+      assert.deepEqual(sorted(s.agent), agent)
       assert.deepEqual(sorted(s.tenant), ["name"])
     }
     assert.deepEqual(sorted(list), ["items", "nextCursor"])
