@@ -13,7 +13,8 @@ import { originsOf, tenantOfWidget } from "./widget.js"
 const PUBLIC = fileURLToPath(new URL("../public", import.meta.url))
 const APP = fileURLToPath(new URL("../public/app", import.meta.url))
 const WIDGET = fileURLToPath(new URL("../public/widget", import.meta.url))
-const COPY_FILE = fileURLToPath(new URL("../copy.js", import.meta.url))
+/** 화면 글 파일이 놓인 폴더 — sendFile은 root와 함께(절대 경로만 주면 경로에 점 폴더가 있을 때 404 — send의 dotfiles 「무시」 · 재현 실행기 worktree에서 드러남) */
+const SRC = fileURLToPath(new URL("..", import.meta.url))
 /** Pretendard 가변 글꼴(패키지 pretendard · 결정 D-029) — 제품 화면 /font · 견본 /public/font */
 export const FONT_DIR = fileURLToPath(
   new URL(
@@ -136,7 +137,7 @@ export function mountPages(app, { db, now, retryScale = 1 }) {
 
   // 쪽 스크립트 · 부품 · 테마 · 화면 글 · 글꼴(견본과 같은 파일 — 결정 D-034)
   app.get("/copy.js", (_req, res) =>
-    res.type("text/javascript").sendFile(COPY_FILE),
+    res.type("text/javascript").sendFile("copy.js", { root: SRC }),
   )
   app.use("/font", express.static(FONT_DIR))
   app.use(express.static(PUBLIC, { index: false }))

@@ -1,5 +1,7 @@
 // 상담 인박스 화면 라우트(순서 B3 · src/server/pages.js) — 세션 없으면 로그인으로 · 돌아올 주소 · 보안 머리글 · 정적 파일
 import assert from "node:assert/strict"
+import { readdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
 import { describe, it } from "node:test"
 import { safeNext as pageNext } from "../../src/public/app/lib.js"
 import { safeNext as serverNext } from "../../src/server/pages.js"
@@ -113,5 +115,21 @@ describe("화면 라우트", () => {
       assert.equal(r.status, 200, path)
       assert.match(r.headers.get("content-type") ?? "", type, path)
     }
+  })
+
+  it("T-144 레포가 점(.)으로 시작하는 폴더 아래여도 정적 파일이 열림 — 서버의 sendFile은 모두 root와 함께(절대 경로만 주면 send가 경로의 점 폴더를 보고 404)", () => {
+    const dir = join(import.meta.dirname, "../../src/server")
+    /** @type {string[]} */
+    const bad = []
+    let calls = 0
+    for (const f of readdirSync(dir).filter((x) => x.endsWith(".js")))
+      for (const m of readFileSync(join(dir, f), "utf8").matchAll(
+        /\.sendFile\(([^)]*)\)/g,
+      )) {
+        calls++
+        if (!/\broot\s*:/.test(m[1] ?? "")) bad.push(`${f}: ${m[0]}`)
+      }
+    assert.ok(calls > 0, "sendFile을 찾지 못함 — 검사가 낡음")
+    assert.deepEqual(bad, [])
   })
 })
