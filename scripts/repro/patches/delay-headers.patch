@@ -1,0 +1,9 @@
+diff --git a/src/server/stream.js b/src/server/stream.js
+index acaef0f..abfecb5 100644
+--- a/src/server/stream.js
++++ b/src/server/stream.js
+@@ -165,3 +165,3 @@ async function runStream(req, res, g, v) {
+   // 머리글을 바로 내보냄 — 본문을 처음 쓸 때까지 미루면 보낼 저장분이 없는 다시 붙기가 첫 핑(10초)까지 열리지 않는다
+-  res.flushHeaders()
++  // 옛 꼴(재현 R-101 delay-headers): 머리글을 미룸 — 본문을 처음 쓸 때(저장분이 없는 다시 붙기는 첫 핑 10초)까지 연결이 열리지 않음
+   if (v.retry) res.write(`retry: ${v.retry}\n\n`)

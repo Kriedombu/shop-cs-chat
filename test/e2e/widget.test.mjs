@@ -8,13 +8,14 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, before, describe, it } from "node:test"
 import { COPY } from "../../src/copy.js"
+import { PING_MS } from "../../src/server/stream.js"
 import seedData from "../../src/server/seed-data.json" with { type: "json" }
 import { startServer } from "../helpers/server.mjs"
 import { startShops } from "../helpers/shop.mjs"
 import { startSleepProxy } from "../helpers/sleep-proxy.mjs"
 import { openSse } from "../helpers/sse.mjs"
 import { until } from "../helpers/until.mjs"
-import { launch, openPage, visit } from "./browser.mjs"
+import { fontsReady, launch, openPage, visit } from "./browser.mjs"
 import { screenProblems } from "./render.mjs"
 
 const PORT = 4332
@@ -32,6 +33,8 @@ const SHOPS = [
 /** 끊기 손잡이 파일(SCS_FAULT_STREAM_DROP — 생기면 서버가 열린 스트림을 모두 끊음 · 순서 B5) */
 const DROP_DIR = mkdtempSync(join(tmpdir(), "scs-drop-"))
 const DROP = join(DROP_DIR, "drop")
+/** 스냅샷 붙잡기 파일(SCS_FAULT_SNAPSHOT_GATE — 있는 동안 스냅샷 읽기 트랜잭션 안에서 멈춤 · T-110 앞단 묶음만) */
+const SNAPSHOT_GATE = join(DROP_DIR, "snapshot-gate")
 const SHOP_ENV = {
   APP_ORIGIN: SERVER,
   SHOP_ORIGINS_A: "http://shop-a.localhost:4333",
@@ -1538,7 +1541,7 @@ describe("서버가 잠듦(T-115 — 시험 앞단 · 서버를 바꾸므로 마
     px = await startSleepProxy({
       port: PORT,
       backendPort: SLEEP_BACKEND_PORT,
-      env: SHOP_ENV,
+      env: { ...SHOP_ENV, SCS_FAULT_SNAPSHOT_GATE: `gate:${SNAPSHOT_GATE}` },
       idleMs: null,
       wakeDelayMs: 1500,
     })
@@ -1583,6 +1586,171 @@ describe("서버가 잠듦(T-115 — 시험 앞단 · 서버를 바꾸므로 마
       draft,
     )
   }
+
+  it("T-110 R-101 새 메시지 반영 지연 — 손님 글이 인박스에 · 상담원 답이 위젯에 바로: 스냅샷을 읽는 동안 쓴 글(구독 먼저) · 저장분 없는 다시 붙기(머리글 바로) · 늦게 자란 크기 뒤 새 글(맨 아래 따라감) · 조용히 멈춘 연결(25초 감시)", async () => {
+    const shop = await newPage()
+    /** @type {Awaited<ReturnType<typeof newPage>> | null} */
+    let inbox = null
+    try {
+      const f = await openShop(shop.page)
+      await openWidget(f)
+      await send(f, "T110 첫 글")
+      await seen(f, "T110 첫 글")
+      // 인박스 쪽은 위젯을 연 뒤에 — 새 쪽이 앞으로 와 위젯 쪽 마우스 입력이 닿지 않음
+      inbox = await newPage()
+      const ip = inbox.page
+      const { conversationId, token } = await authOf(f)
+      /** 손님 글(위젯 API — 쪽이 앞에 있지 않아도) @param {string} body */
+      const visitorPost = async (body) => {
+        const r = await fetch(
+          `${SERVER}/api/w/conversations/${conversationId}/messages`,
+          {
+            method: "POST",
+            headers: {
+              origin: SERVER,
+              "content-type": "application/json",
+              authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ body, clientId: crypto.randomUUID() }),
+          },
+        )
+        assert.equal(r.status, 201)
+      }
+      /** 인박스 연 대화의 이 글 말풍선 수 @param {string} t */
+      const inboxCount = (t) =>
+        ip.$$eval(
+          ".a-msgs .s-bub",
+          (b, x) => b.filter((e) => e.textContent === x).length,
+          t,
+        )
+      const row = `a.s-item[data-id="${conversationId}"]`
+
+      // ① 구독 먼저 — 인박스가 처음 붙는 스트림의 스냅샷 읽기를 붙잡은 채(서버는 머리글을 내보낸 같은 동기 구간에서 구독 · 읽기에 들어감) 손님 글 → 풀면 목록에 바로
+      writeFileSync(SNAPSHOT_GATE, "")
+      const opened = ip.waitForResponse((r) =>
+        r.url().endsWith("/api/inbox/stream"),
+      )
+      await visit(ip, `${SERVER}/login`)
+      await until(() => ip.$('button[data-account="agent-a"]'), {
+        what: "로그인 단추",
+      })
+      await fontsReady(ip)
+      // 쪽이 둘 — 누를 쪽을 앞으로(위생 ⑪)
+      await ip.bringToFront()
+      await ip.click('button[data-account="agent-a"]')
+      await opened
+      await visitorPost("T110 읽는 동안 손님 글")
+      rmSync(SNAPSHOT_GATE)
+      await until(
+        async () =>
+          (
+            await ip.$eval(row, (r) => r.textContent ?? "").catch(() => "")
+          ).includes("T110 읽는 동안 손님 글"),
+        { what: "인박스 목록에 읽는 동안 쓴 글" },
+      )
+
+      // ② 상담원 답이 위젯에 바로
+      await agentReply(conversationId, "T110 상담원 답")
+      await seen(f, "T110 상담원 답")
+
+      // ③ 머리글 바로 — 끊긴 뒤 저장분 없이 다시 붙으면 띠가 바로 사라짐(머리글을 본문까지 미루면 첫 핑 10초까지 열리지 않음)
+      await f.evaluate((t) => {
+        const box = /** @type {HTMLElement} */ (
+          document.querySelector(".a-win")
+        )
+        /** @type {[boolean, number][]} */
+        const log = []
+        ;/** @type {any} */ (window).__band = log
+        let on = false
+        new MutationObserver(() => {
+          const now = box.innerText.includes(t)
+          if (now !== on) log.push([(on = now), performance.now()])
+        }).observe(box, { subtree: true, childList: true, characterData: true })
+      }, W.reconnecting)
+      writeFileSync(DROP, "")
+      const band = await until(
+        async () => {
+          const b = /** @type {[boolean, number][]} */ (
+            await f.evaluate(() => /** @type {any} */ (window).__band)
+          )
+          return b.length >= 2 ? b : null
+        },
+        { what: "띠가 떴다 사라짐", timeoutMs: 2 * PING_MS },
+      )
+      const [[up, upAt], [down, downAt]] = band
+      assert.deepEqual([up, down], [true, false])
+      assert.ok(
+        downAt - upAt < PING_MS / 2,
+        `다시 붙기까지 ${Math.round(downAt - upAt)}ms`,
+      )
+
+      // ④ 맨 아래 따라감 — 연 대화의 앞 말풍선이 늦게 자라 맨 아래에서 밀려나도(글꼴 · 그림이 늦게 옴) 다음 손님 글이 보이는 자리로
+      // 답을 받아 처리 중이 된 대화는 기본 탭(대기)에서 빠짐 — 전체 탭에서 엶
+      await ip.bringToFront()
+      await fontsReady(ip)
+      await ip.click("#a-tab-all")
+      await until(() => ip.$(row), { what: "전체 탭의 그 줄" })
+      await ip.click(row)
+      await until(async () => (await inboxCount("T110 상담원 답")) === 1, {
+        what: "연 대화",
+      })
+      const lastVisible = () =>
+        ip.evaluate(() => {
+          const m = /** @type {HTMLElement} */ (
+            document.querySelector(".a-msgs")
+          )
+          const last = /** @type {HTMLElement} */ (
+            document.querySelector(".a-msgs .s-msgs")?.lastElementChild
+          )
+          return (
+            last.getBoundingClientRect().bottom <=
+            m.getBoundingClientRect().bottom + 8
+          )
+        })
+      await until(lastVisible, { what: "연 대화 맨 아래" })
+      await ip.$eval(".a-msgs .s-msgs .s-bub", (b) => {
+        ;/** @type {HTMLElement} */ (b).style.paddingBottom = "1200px"
+      })
+      await until(lastVisible, { what: "크기가 자라도 맨 아래" })
+      await visitorPost("T110 자란 뒤 손님 글")
+      await until(
+        async () => (await inboxCount("T110 자란 뒤 손님 글")) === 1,
+        {
+          what: "자란 뒤 손님 글",
+        },
+      )
+      await until(lastVisible, { what: "새 글을 따라감" })
+      assert.equal(
+        await ip.$("#app .w-col[data-key='main'] > .a-slot .s-btn"),
+        null,
+        "따라가면 「새 글 N개」 단추 없음",
+      )
+
+      // ⑤ 25초 감시 — 연결이 열린 채 아무것도 안 옴(앞단이 지금 응답들을 멈춤 · 서버는 그대로) → 감시가 알아채 다시 붙고 그사이 글이 양쪽에
+      px.stall()
+      await visitorPost("T110 멈춘 동안 손님 글")
+      await agentReply(conversationId, "T110 멈춘 동안 답")
+      await until(
+        async () => (await inboxCount("T110 멈춘 동안 손님 글")) === 1,
+        {
+          what: "인박스에 멈춘 동안 글",
+          timeoutMs: 35_000,
+        },
+      )
+      await until(
+        async () => (await bubbles(f)).includes("T110 멈춘 동안 답"),
+        {
+          what: "위젯에 멈춘 동안 답",
+          timeoutMs: 35_000,
+        },
+      )
+      assert.deepEqual([...shop.errors, ...inbox.errors], [])
+    } finally {
+      rmSync(SNAPSHOT_GATE, { force: true })
+      await shop.page.close()
+      await inbox?.page.close()
+    }
+  })
 
   it("T-115 E81 E84 끊음 꼴 — 핑이 흘러도 들어오는 요청이 없으면 잠듦 → 「다시 연결하는 중」 → 다시 붙는 요청이 깨움 → 「대화가 복구되지 않았습니다」 · 쓰던 글 남음", async () => {
     const { page, errors, f, draft } = await ready("T115 위젯 끊음")

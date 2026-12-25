@@ -1,6 +1,7 @@
 // 재현 장면(scripts/repro/scenario.mjs)의 공용 도구 — 이 파일이 놓인 트리(옛 꼴 worktree 또는 지금 코드)의 서버 · 화면을 쓴다(순서 B9 · 결정 D-044 P1)
 //   서버는 실제 프로세스(test/helpers/server.mjs — 임시 DB) · 화면은 Chrome(test/e2e/browser.mjs) · 데이터는 DB 파일을 읽기 전용으로 직접 쓴 SQL
 //   포트 4318 — 서버 4310 · 쇼핑몰 4311 · 4312 · 견본 4319 · 시험 4320-4349와 겹치지 않음(결정 D-010 · D-040) · 쇼핑몰은 4316 · 4317
+//   연결을 조용히 멈추는 장면(R-101)은 앞단(test/helpers/sleep-proxy.mjs)이 4318을 받고 실제 서버는 4315
 import { randomBytes } from "node:crypto"
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
@@ -9,12 +10,15 @@ import seedData from "../../src/server/seed-data.json" with { type: "json" }
 import { signatureHeader } from "../../src/server/webhook.js"
 import { fontsReady, launch, openPage, visit } from "../../test/e2e/browser.mjs"
 import { startServer } from "../../test/helpers/server.mjs"
+import { startSleepProxy } from "../../test/helpers/sleep-proxy.mjs"
 import { until } from "../../test/helpers/until.mjs"
 import { visitorNew as newVisitor } from "../../test/helpers/visitor.mjs"
 
 export const SCENE_PORT = 4318
 export const SCENE_SHOP_PORTS = { a: 4316, b: 4317 }
 export const SCENE_URL = `http://127.0.0.1:${SCENE_PORT}`
+/** 앞단을 둔 장면의 실제 서버(앞단이 SCENE_PORT를 받음) */
+export const SCENE_BACKEND_PORT = 4315
 
 /**
  * 장면 하나의 기록 — 요약 줄 · 화면 파일
@@ -40,6 +44,8 @@ export function createRecord(o) {
      * @param {import("puppeteer").Page} page @param {string} what @param {string} why
      */
     async shot(page, what, why) {
+      // 뒤에 있는 쪽은 그리지 않아 찍기가 멈춤(쪽 둘을 쓰는 장면) — 앞으로 가져온 뒤 찍음
+      await page.bringToFront()
       await fontsReady(page)
       const file = `${o.name}-${tag}-${what}.png`
       await page.screenshot({ path: join(o.shots, file), type: "png" })
@@ -58,23 +64,32 @@ export function sceneSecrets() {
 
 /**
  * 서버(실제 프로세스) — APP_ORIGIN은 4318 · 웹훅 비밀은 무작위
- * @param {{ env?: Record<string, string>, port?: number }} [o]
+ * @param {{ env?: Record<string, string>, port?: number, stall?: boolean }} [o] stall이면 앞단 뒤에 띄움(연결을 조용히 멈추는 sc.stall)
  */
 export async function startScene(o = {}) {
   const port = o.port ?? SCENE_PORT
   const url = `http://127.0.0.1:${port}`
   const secrets = sceneSecrets()
-  const s = await startServer({
-    port,
-    env: {
-      APP_ORIGIN: url,
-      WEBHOOK_SECRET_A_STORE: secrets.store,
-      WEBHOOK_SECRET_A_EMAIL: secrets.email,
-      ...o.env,
-    },
-  })
+  const env = {
+    APP_ORIGIN: url,
+    WEBHOOK_SECRET_A_STORE: secrets.store,
+    WEBHOOK_SECRET_A_EMAIL: secrets.email,
+    ...o.env,
+  }
+  if (o.stall) {
+    // 앞단 뒤 실제 서버 — 잠재우지 않고(무요청 타이머 끔) 연결을 조용히 멈출 때만 씀
+    const px = await startSleepProxy({
+      port,
+      backendPort: SCENE_BACKEND_PORT,
+      env,
+      idleMs: null,
+    })
+    const b = /** @type {NonNullable<typeof px.backend>} */ (px.backend)
+    return { ...b, url, secrets, stop: () => px.stop(), stall: px.stall }
+  }
+  const s = await startServer({ port, env })
   await s.waitEvent("boot.api_open")
-  return { ...s, url, secrets }
+  return { ...s, url, secrets, stall: undefined }
 }
 
 /** @typedef {Awaited<ReturnType<typeof startScene>>} Scene */
@@ -241,5 +256,75 @@ export async function within(cond, timeoutMs, what) {
     return false
   }
 }
+
+// ───── 쇼핑몰 쪽 위젯 · 인박스 연결 띠 ─────
+
+/**
+ * 쇼핑몰 쪽(새 쪽)의 위젯을 엶 — 누르기 자리 맞춤은 위젯 시험의 일 · 장면은 단추를 DOM으로 누름
+ * @param {import("puppeteer").Browser} browser @param {string} shopUrl
+ */
+export async function shopWidget(browser, shopUrl) {
+  const page = await openPage(browser)
+  await visit(page, `${shopUrl}/`)
+  const f = await until(
+    async () => {
+      const el = await page.$("iframe")
+      const fr = await el?.contentFrame()
+      return fr && (await fr.$(".a-launch:not([disabled])").catch(() => null))
+        ? fr
+        : null
+    },
+    { what: "위젯 준비" },
+  )
+  await f.evaluate(() =>
+    /** @type {HTMLElement} */ (document.querySelector(".a-launch")).click(),
+  )
+  await until(() => f.$(".a-widget[data-state='open']"), { what: "위젯 열림" })
+  /** 위젯 말풍선 중 이 글 수 @param {string} t */
+  const count = (t) =>
+    f.$$eval(
+      ".a-msgs .s-msg:not([data-pending]) .s-bub",
+      (es, x) =>
+        es.filter((e) => /** @type {HTMLElement} */ (e).innerText.trim() === x)
+          .length,
+      t,
+    )
+  return {
+    page,
+    f,
+    count,
+    /** 입력 칸에 쓰고 Enter → 서버 메시지로 붙을 때까지 @param {string} t */
+    async send(t) {
+      await f.focus("textarea")
+      await f.type("textarea", t)
+      await page.keyboard.press("Enter")
+      await until(async () => (await count(t)) >= 1, { what: t })
+    },
+    /** 위젯 저장소의 토큰 · 대화(visitorSay에 그대로) */
+    auth: () =>
+      /** @type {Promise<{ token: string, conversationId: string }>} */ (
+        until(
+          () =>
+            f.evaluate(
+              (k) => JSON.parse(localStorage.getItem(k) ?? "null"),
+              `scs:${seedData.widgets.a}`,
+            ),
+          { what: "위젯 토큰" },
+        )
+      ),
+    /** 창 글(연결 띠 포함) */
+    winText: () =>
+      f.$eval(".a-win", (e) => /** @type {HTMLElement} */ (e).innerText),
+  }
+}
+
+/** 인박스 연결 띠의 상태(화면 명세 — .w-top > .s-banner data-phase · 없으면 null) @param {import("puppeteer").Page} page */
+export const inboxBand = (page) =>
+  page
+    .$eval(
+      ".w-top > .s-banner",
+      (e) => /** @type {HTMLElement} */ (e).dataset.phase ?? "",
+    )
+    .catch(() => null)
 
 export { seedData, until, visit }

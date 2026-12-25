@@ -1,0 +1,15 @@
+diff --git a/src/server/stream.js b/src/server/stream.js
+index acaef0f..a5f479a 100644
+--- a/src/server/stream.js
++++ b/src/server/stream.js
+@@ -177,3 +177,6 @@ async function runStream(req, res, g, v) {
+   // ① 구독 먼저
++  // 옛 꼴(재현 R-101 delay-subscribe): 한 읽기 트랜잭션 뒤에야 듣기 시작 — 읽는 동안 커밋된 글을 놓침
++  let listening = false
+   const stop = subscribe((e) => {
++    if (!listening) return
+     if (closed || !v.mine(e)) return
+@@ -254,2 +257,3 @@ async function runStream(req, res, g, v) {
+       const r = await read(lastId)
++      listening = true
+       if (closed) return

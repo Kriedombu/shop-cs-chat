@@ -136,6 +136,10 @@ export async function startSleepProxy(o) {
       return backend
     },
     fallAsleep,
+    /** 조용히 멈춘 연결(T-110 — 서버는 그대로 · 지금 열린 응답만 더 넘기지 않음 · 받는 쪽 25초 감시가 알아채야 함) */
+    stall() {
+      for (const f of flows) f.frozen = true
+    },
     /** 무요청 타이머를 바꿈(null이면 끔) @param {number | null} ms @param {SleepMode} [mode] */
     setIdle(ms, mode = "cut") {
       idle = { ms, mode }

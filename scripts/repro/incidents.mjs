@@ -5,6 +5,64 @@
 
 /** @type {Record<string, import("./reproduce.mjs").Incident>} */
 export const INCIDENTS = {
+  delay: {
+    id: "R-101",
+    title: "새 메시지 반영 지연",
+    oldForm:
+      "머리글을 본문까지 미룸 · 한 읽기 트랜잭션 뒤에 구독 · 크기가 바뀌어도 맨 아래로 돌아가지 않음 · 조용히 멈춘 연결을 알아채지 못함 — 서버에는 글이 있는데 화면에 늦게 · 안 보임",
+    variants: [
+      {
+        key: "delay-headers",
+        device:
+          "머리글을 바로 내보냄(stream.js res.flushHeaders — 보낼 저장분이 없는 다시 붙기도 바로 열림)",
+        oldForm:
+          "머리글을 본문을 처음 쓸 때까지 미룸 — 저장분이 없는 다시 붙기는 첫 핑(10초)까지 연결이 열리지 않음",
+        kind: "real",
+        fixedIn: "983f4c3",
+        tests: [
+          { file: "test/server/stream.test.mjs", grep: "T-61 Last-Event-ID" },
+          { file: "test/e2e/widget.test.mjs", grep: "T-110" },
+        ],
+      },
+      {
+        key: "delay-subscribe",
+        device:
+          "구독 먼저 → 한 읽기 트랜잭션 → 모아 둔 것 중 넘긴 순번보다 큰 것(stream.js ① – ④)",
+        oldForm:
+          "읽기 트랜잭션 뒤에야 듣기 시작 — 읽는 동안 커밋된 글을 놓쳐 다음 다시 붙기까지 안 보임",
+        kind: "common",
+        tests: [
+          { file: "test/server/stream.test.mjs", grep: "T-66" },
+          { file: "test/e2e/widget.test.mjs", grep: "T-110" },
+        ],
+      },
+      {
+        key: "delay-pin",
+        device:
+          "맨 아래 붙음 — 붙어 있는 동안 메시지 줄 · 칸 크기가 바뀌면 다시 맨 아래(inbox.js pinWatch ResizeObserver · updatePin)",
+        oldForm:
+          "크기가 바뀌어도 맨 아래로 돌아가지 않고 새 글은 지금 맨 아래인지로만 따라감 — 늦게 자란 크기가 밀어내면 다음 글을 「위를 보는 중」으로 셈",
+        kind: "real",
+        fixedIn: "3d7eceb",
+        tests: [
+          { file: "test/e2e/inbox-live.test.mjs", grep: "SC-3" },
+          { file: "test/e2e/widget.test.mjs", grep: "T-110" },
+        ],
+      },
+      {
+        key: "delay-watchdog",
+        device:
+          "25초 동안 아무것도 안 오면(핑 포함) 끊김으로 보고 다시 붙음(inbox.js · widget.js watch — README N33 · E46)",
+        oldForm:
+          "감시 없음 — 연결이 열린 채 멈추면 알아채지 못해 새 글이 오지 않음",
+        kind: "common",
+        tests: [
+          { file: "test/e2e/inbox-live.test.mjs", grep: "T-115 E46 조용함" },
+          { file: "test/e2e/widget.test.mjs", grep: "T-115 E46 조용함|T-110" },
+        ],
+      },
+    ],
+  },
   duplicate: {
     id: "R-103",
     title: "중복 표시",

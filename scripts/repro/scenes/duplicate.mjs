@@ -12,19 +12,18 @@ import { shopOrigin, startShops } from "../../../test/helpers/shop.mjs"
 import {
   agentPage,
   bubbles,
+  inboxBand,
   otherReply,
   post,
   query,
   rowIds,
   SCENE_SHOP_PORTS,
-  seedData,
+  shopWidget,
   startScene,
   until,
-  visit,
   visitorNew,
   visitorSay,
 } from "../kit.mjs"
-import { openPage } from "../../../test/e2e/browser.mjs"
 
 const SAME_BODY = /** @type {import("../../sql-cases/scenario.mjs").Query} */ (
   readQueries().find((q) => q.name === "same-body-2s")
@@ -78,13 +77,7 @@ export async function run(rec) {
     browser = p.browser
     const page = p.page
     // 연결 띠(화면 명세 — .w-top > .s-banner data-phase)
-    const band = async () =>
-      (await page
-        .$eval(
-          ".w-top > .s-banner",
-          (e) => /** @type {HTMLElement} */ (e).dataset.phase ?? "",
-        )
-        .catch(() => null)) === "reconnecting"
+    const band = async () => (await inboxBand(page)) === "reconnecting"
     const v = await visitorNew(sc, "재현 중복 — 첫 글")
     await until(async () => (await rowIds(page))[0] === v.conversationId, {
       what: "새 문의가 맨 위",
@@ -128,54 +121,12 @@ export async function run(rec) {
 
     // ───── 위젯(쇼핑몰 A 쪽) ─────
     shops = await startShops({ server: sc.url, shops: [{ key: "a", port }] })
-    const shop = await openPage(browser)
-    await visit(shop, `${shops.url.a}/`)
-    const f = await until(
-      async () => {
-        const el = await shop.$("iframe")
-        const fr = await el?.contentFrame()
-        return fr && (await fr.$(".a-launch:not([disabled])").catch(() => null))
-          ? fr
-          : null
-      },
-      { what: "위젯 준비" },
-    )
-    // 누르기 자리 맞춤은 위젯 시험의 일 — 장면은 단추를 DOM으로 누름
-    await f.evaluate(() =>
-      /** @type {HTMLElement} */ (document.querySelector(".a-launch")).click(),
-    )
-    await until(() => f.$(".a-widget[data-state='open']"), {
-      what: "위젯 열림",
-    })
-    /** 위젯 말풍선 중 이 글 수 @param {string} t */
-    const wb = (t) =>
-      f.$$eval(
-        ".a-msgs .s-msg:not([data-pending]) .s-bub",
-        (es, x) =>
-          es.filter(
-            (e) => /** @type {HTMLElement} */ (e).innerText.trim() === x,
-          ).length,
-        t,
-      )
-    /** 위젯 입력 칸에 쓰고 Enter @param {string} t */
-    const wSend = async (t) => {
-      await f.focus("textarea")
-      await f.type("textarea", t)
-      await shop.keyboard.press("Enter")
-      await until(async () => (await wb(t)) >= 1, { what: t })
-    }
+    const w = await shopWidget(browser, shops.url.a)
+    const shop = w.page
+    const wb = w.count
     // 첫 글은 대화를 만든 뒤 스트림이 열려 스냅샷으로 통째로 바뀜 — 겹침은 스트림이 붙은 뒤 보낸 글에서 봄
-    await wSend("재현 중복 — 위젯 첫 글")
-    const auth = /** @type {{ token: string, conversationId: string }} */ (
-      await until(
-        () =>
-          f.evaluate(
-            (k) => JSON.parse(localStorage.getItem(k) ?? "null"),
-            `scs:${seedData.widgets.a}`,
-          ),
-        { what: "위젯 토큰" },
-      )
-    )
+    await w.send("재현 중복 — 위젯 첫 글")
+    const auth = await w.auth()
     /** 상담원 표지 답이 보이면 그 앞 이벤트는 모두 지나감 @param {string} mark */
     const wSettle = async (mark) => {
       await otherReply(sc, auth.conversationId, mark)
@@ -183,7 +134,7 @@ export async function run(rec) {
     }
     await wSettle("재현 중복 — 위젯 표지 영")
     const mine = "재현 중복 — 위젯 내 글"
-    await wSend(mine)
+    await w.send(mine)
     await wSettle("재현 중복 — 위젯 표지 하나")
     const wAgain = "재현 중복 — 위젯 다시 보낸 글"
     const wCodes = await twice(
@@ -194,13 +145,7 @@ export async function run(rec) {
     await wSettle("재현 중복 — 위젯 표지 둘")
     const wGap = "재현 중복 — 다시 붙는 사이 답"
     await between(
-      async () =>
-        (
-          await f.$eval(
-            ".a-win",
-            (e) => /** @type {HTMLElement} */ (e).innerText,
-          )
-        ).includes(COPY.widget.reconnecting),
+      async () => (await w.winText()).includes(COPY.widget.reconnecting),
       () => otherReply(sc, auth.conversationId, wGap),
     )
     await wSettle("재현 중복 — 위젯 표지 셋")
