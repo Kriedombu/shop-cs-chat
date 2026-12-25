@@ -596,10 +596,13 @@ describe("스트림 — 닫기 · 이벤트 기록 실패", () => {
       SSE_BUFFER: "틀림",
       SCS_FAULT_SNAPSHOT_CUT: "1",
       SCS_FAULT_EVENT_INSERT: "message.created",
+      SCS_WIDGET_OPEN_LIMIT: "1000",
     }
     const prod = tuningFromEnv({ ...env, NODE_ENV: "production" })
     assert.deepEqual(prod.stream, {})
     assert.equal(prod.eventInsertFault, null)
+    // 위젯 새 대화 · 되찾기 한도도 운영은 늘 기본(결정 D-043)
+    assert.equal(prod.widgetOpenLimit, undefined)
     assert.throws(() => tuningFromEnv(env), /SSE_BUFFER/)
     const dev = tuningFromEnv({
       SSE_BUFFER: "2",
@@ -621,6 +624,15 @@ describe("스트림 — 닫기 · 이벤트 기록 실패", () => {
       retryScale: 0.5,
     })
     assert.equal(dev.pruneEveryMs, 500)
+    assert.equal(dev.widgetOpenLimit, undefined)
+    assert.equal(
+      tuningFromEnv({ SCS_WIDGET_OPEN_LIMIT: "1000" }).widgetOpenLimit,
+      1000,
+    )
+    assert.throws(
+      () => tuningFromEnv({ SCS_WIDGET_OPEN_LIMIT: "0" }),
+      /SCS_WIDGET_OPEN_LIMIT/,
+    )
     assert.throws(
       () => tuningFromEnv({ STREAM_RETRY_SCALE: "2" }),
       /STREAM_RETRY_SCALE/,

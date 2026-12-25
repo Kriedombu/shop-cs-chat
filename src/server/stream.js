@@ -345,7 +345,7 @@ export function mountStreams(api, o) {
 /**
  * 환경 변수 → 조정 값 · 시험 손잡이(api.md 「시험 손잡이」). 운영(NODE_ENV=production)에서는 읽지 않는다(T-06)
  * @param {Record<string, string | undefined>} env
- * @returns {{ stream: StreamTuning, retentionMs: number, pruneEveryMs: number, eventInsertFault: string | null, webhookFault: import("./webhook.js").WebhookFault }}
+ * @returns {{ stream: StreamTuning, retentionMs: number, pruneEveryMs: number, eventInsertFault: string | null, webhookFault: import("./webhook.js").WebhookFault, widgetOpenLimit: number | undefined }}
  */
 export function tuningFromEnv(env) {
   const none = {
@@ -354,6 +354,7 @@ export function tuningFromEnv(env) {
     pruneEveryMs: PRUNE_EVERY_MS,
     eventInsertFault: null,
     webhookFault: {},
+    widgetOpenLimit: undefined,
   }
   if (env.NODE_ENV === "production") return none
   /** @param {string} k */
@@ -408,5 +409,7 @@ export function tuningFromEnv(env) {
       ...(on("SCS_FAULT_WEBHOOK_MID") ? { mid: true } : {}),
       ...(on("SCS_FAULT_WEBHOOK_DROP") ? { drop: true } : {}),
     },
+    // 위젯 새 대화 · 되찾기 빈도 한도(IP마다 1분 · 기본 10) — 한 서버에서 새 대화를 많이 여는 화면 시험이 같은 IP 창에 몰려 429가 나지 않게(결정 D-043)
+    widgetOpenLimit: num("SCS_WIDGET_OPEN_LIMIT"),
   }
 }

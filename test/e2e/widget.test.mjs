@@ -36,6 +36,8 @@ const SHOP_ENV = {
   SCS_FAULT_STREAM_DROP: `hold:${DROP}`,
   // 다시 붙기 간격 × 0.05 — 「연결하지 못했습니다」(약 1분)를 몇 초로
   STREAM_RETRY_SCALE: "0.05",
+  // 새 대화 · 되찾기 빈도 한도(IP마다 1분 10번)를 넉넉히 — 이 파일은 같은 IP로 새 대화를 많이 열어, 빨리 도는 CI에서는 한 1분 창에 몰려 429가 남(2026-12-25 CI · 결정 D-043). 한도 동작은 서버 시험 T-57이 기본값으로 봄
+  SCS_WIDGET_OPEN_LIMIT: "1000",
 }
 
 /** @type {Awaited<ReturnType<typeof startServer>>} */

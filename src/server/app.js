@@ -38,12 +38,14 @@ export const DEFAULT_APP_ORIGIN = "http://localhost:4310"
  *   trustProxy?: number,
  *   stream?: import("./stream.js").StreamTuning,
  *   ai?: import("./ai/config.js").AiConfig,
+ *   widgetOpenLimit?: number,
  *   webhook?: { secrets?: import("./webhook.js").Secrets, fault?: import("./webhook.js").WebhookFault, selfUrl?: (req: import("express").Request) => string, timeoutMs?: number },
  * }} o
  *   preview — 디자인 견본을 열지(기본: 환경 변수 LAYOUT_PREVIEW가 "1"일 때만)
  *   appOrigin — 상태를 바꾸는 요청의 Origin이 같아야 하는 서버 출처(api.md 「공통 규칙」 1)
  *   now — 시각(시험이 고정할 때만) · log — 요청 · 오류 로그 · trustProxy — 앞에 선 프록시 수(빈도 한도의 주소를 X-Forwarded-For에서)
  *   stream — 스트림 조정 값 · 시험 손잡이(main.js가 운영이 아닐 때만 환경 변수에서 · 시험은 직접)
+ *   widgetOpenLimit — 위젯 새 대화 · 되찾기 빈도 한도(기본 OPEN_LIMIT · RECOVER_LIMIT — 시험 손잡이 SCS_WIDGET_OPEN_LIMIT · main.js가 운영이 아닐 때만)
  *   ai — 답변 후보 모드(기본 모의 — main.js가 환경 변수에서 · 운영 + live는 main.js가 뜨지 않게 막음 · README N38)
  *   webhook — 웹훅 비밀(기본: 고객사 × 채널마다 난수 — main.js가 환경 변수에서 · README N14) · 시험 손잡이(T-99 · T-100) · 발신기가 부를 자기 주소 · 시간 한도(시험)
  */
@@ -57,6 +59,7 @@ export function createApp({
   stream = {},
   ai = MOCK,
   webhook = {},
+  widgetOpenLimit,
 }) {
   const secrets = webhook.secrets ?? createSecrets(TENANTS)
   const app = express()
@@ -200,8 +203,8 @@ export function createApp({
     db,
     now,
     limiters: {
-      open: createLimiter({ max: OPEN_LIMIT, now }),
-      recover: createLimiter({ max: RECOVER_LIMIT, now }),
+      open: createLimiter({ max: widgetOpenLimit ?? OPEN_LIMIT, now }),
+      recover: createLimiter({ max: widgetOpenLimit ?? RECOVER_LIMIT, now }),
       message: createLimiter({ max: VISITOR_MESSAGE_LIMIT, now }),
     },
   })

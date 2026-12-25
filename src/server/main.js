@@ -69,6 +69,9 @@ const server = createApp({
   stream: tuning.stream,
   ai,
   webhook: { secrets, fault: tuning.webhookFault },
+  ...(tuning.widgetOpenLimit
+    ? { widgetOpenLimit: tuning.widgetOpenLimit }
+    : {}),
 }).listen(port, host)
 
 setEventInsertFault(tuning.eventInsertFault)
