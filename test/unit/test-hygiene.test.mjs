@@ -47,6 +47,8 @@
 //    (주입: 그 값을 준 채 runner.test.mjs → 2건 빨강 · cleanEnv 뒤 초록)
 // ⑱ 요청 · 응답 주소는 경로로 견준다(test/e2e/browser.mjs pathOf · requestIs) — `r.url() ===` · `.url().endsWith(` 같은 주소 통째 견줌을 요청(r · req · request) · 응답(res · response) · API 주소에 쓰지 않음
 //    까닭(재현 기록 R-307): T-206이 인박스 스트림 주소에 `?agent=`를 더하자 `endsWith("/api/inbox/stream")`로 기다리던 위젯 T-110 · 재현 장면 delay가 30초 기다리다 끊김(CI 9ba5a50)
+// ⑲ 단위 시험은 빌드가 만드는 git 밖 파일(테마 · 토큰 CSS · 가상 쇼핑몰 — .gitignore)을 읽지 않는다 — 원본(scripts/theme.mjs render 등)에서 메모리로 만든다
+//    까닭(CI ec7a65d T-208 ENOENT): CI 게이트는 gate:fast(단위 시험) 뒤에 pnpm build를 돌린다 — 빌드해 둔 기계에서만 초록이었다
 // 뒤 순서에서 더할 것: 「시각 · 날짜에 따라 바뀌는 수를 단언하지 않음」(데모 A R-310)
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync, statSync } from "node:fs"
@@ -162,6 +164,28 @@ export function envViolations(files) {
           /\benv\s*:\s*process\.env\b(?!\.)/.test(src)),
     )
     .map(({ file }) => file)
+}
+
+/** ⑲ 빌드 산출물(git 밖) — .gitignore에 있어야 하고 단위 시험이 읽지 않음 */
+export const BUILT = [
+  "src/public/theme.css",
+  "src/public/tokens.css",
+  ".shops/",
+]
+/** ⑲ 단위 시험이 빌드 산출물을 읽음 — 읽기 줄에 그 이름이 있으면 위반 @param {F[]} files */
+export function builtReadViolations(files) {
+  const names = BUILT.map((b) => b.replace(/\/$/, "").split("/").pop() ?? b)
+  /** @type {string[]} */
+  const bad = []
+  for (const { file, src } of files)
+    src.split("\n").forEach((l, i) => {
+      if (
+        /readFile(?:Sync)?\(|createReadStream\(/.test(l) &&
+        names.some((n) => l.includes(`"${n}`) || l.includes(`/${n}`))
+      )
+        bad.push(`${file}:${i + 1}: 빌드 산출물을 읽음(원본에서 메모리로 만듦)`)
+    })
+  return bad
 }
 
 /** ⑱ 요청 · 응답 · API 주소를 통째로 견주지 않음 — 줄마다 @param {F[]} files @returns {string[]} 「파일:줄」 */
@@ -466,6 +490,30 @@ describe("시험 위생", () => {
     assert.ok(all.some((f) => f.file.endsWith("helpers/env.mjs")))
     assert.deepEqual(envViolations(all), [])
   })
+  it("⑲ 단위 시험은 빌드 산출물(git 밖)을 읽지 않음", () => {
+    const ignore = readFileSync(join(ROOT, ".gitignore"), "utf8").split("\n")
+    for (const b of BUILT)
+      assert.ok(ignore.includes(b), `.gitignore에 ${b}가 없음 — 목록이 낡음`)
+    assert.deepEqual(builtReadViolations(read(["test/unit"])), [])
+    assert.deepEqual(
+      builtReadViolations([
+        {
+          file: "old.mjs",
+          src: 'readFileSync(join(PUBLIC, "tokens.css"), "utf8")',
+        },
+        {
+          file: "shop.mjs",
+          src: 'await readFile(join(ROOT, ".shops/a/index.html"))',
+        },
+        {
+          file: "src.mjs",
+          src: 'readFileSync(join(PUBLIC, "ui/parts.css"), "utf8")',
+        },
+      ]).map((v) => v.split(":")[0]),
+      ["old.mjs", "shop.mjs"],
+    )
+  })
+
   it("⑱ 요청 · 응답 주소는 경로로 견줌(pathOf · requestIs)", () => {
     assert.deepEqual(rawUrlViolations(all), [])
     const F = "test/e2e/x.test.mjs"

@@ -6,6 +6,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, it } from "node:test"
+import { render } from "../../scripts/theme.mjs"
 
 const PUBLIC = join(import.meta.dirname, "../../src/public")
 const CSS_FILES = [
@@ -109,29 +110,30 @@ const read = () =>
   Object.fromEntries(
     CSS_FILES.map((f) => [f, readFileSync(join(PUBLIC, f), "utf8")]),
   )
-const compact = () =>
-  densityTokens(readFileSync(join(PUBLIC, "tokens.css"), "utf8"), "compact")
+// tokens.css는 빌드가 만드는 git 밖 파일(결정 D-012) — CI 게이트는 빌드 전에 단위 시험을 돌리므로 같은 원본에서 메모리로 만듦(시험 위생 ⑲)
+const compact = async () =>
+  densityTokens((await render()).tokensFile, "compact")
 
 describe("T-208 터치 기기 입력 칸 글자", () => {
-  it("T-208 compact 토큰 — 입력 글자는 16px 미만이라 짝이 필요하고 짝이 쓰는 --kui-s는 16px 이상", () => {
-    const t = compact()
+  it("T-208 compact 토큰 — 입력 글자는 16px 미만이라 짝이 필요하고 짝이 쓰는 --kui-s는 16px 이상", async () => {
+    const t = await compact()
     assert.ok(t["--kui-i-fs"] < 16, `--kui-i-fs ${t["--kui-i-fs"]}`)
     assert.ok(t["--kui-s"] >= 16, `--kui-s ${t["--kui-s"]}`)
   })
 
-  it("T-208 입력 · 여러 줄 · 고르기 칸 규칙마다 터치 기기 짝이 16px 이상", () => {
+  it("T-208 입력 · 여러 줄 · 고르기 칸 규칙마다 터치 기기 짝이 16px 이상", async () => {
     const files = read()
     // 검사가 낡지 않았는지 — 지금 입력 칸 규칙을 실제로 봄
     const seen = Object.values(files)
       .flatMap((css) => rules(css))
       .filter((r) => !r.media && r.selectors.some((s) => FIELD.test(s)))
     assert.ok(seen.length >= 2, "입력 칸 규칙을 찾지 못함 — 검사가 낡음")
-    assert.deepEqual(problems(files, compact()), [])
+    assert.deepEqual(problems(files, await compact()), [])
   })
 
-  it("T-208 위반 주입 — 터치 기기 짝을 지우면 · 짝이 14px면 · 새 입력 칸 규칙에 짝이 없으면 빨강", () => {
+  it("T-208 위반 주입 — 터치 기기 짝을 지우면 · 짝이 14px면 · 새 입력 칸 규칙에 짝이 없으면 빨강", async () => {
     const files = read()
-    const t = compact()
+    const t = await compact()
     const strip = (/** @type {string} */ css) =>
       css.replace(/@media \(pointer: coarse\) \{[\s\S]*?\n\}\n/g, "")
     const noPair = Object.fromEntries(
