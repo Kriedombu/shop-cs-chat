@@ -1,0 +1,17 @@
+diff --git a/src/server/stream.js b/src/server/stream.js
+index 57fd8b1..5acb32b 100644
+--- a/src/server/stream.js
++++ b/src/server/stream.js
+@@ -294,7 +294,7 @@ async function runStream(req, res, g, v) {
+       // ④ 모아 둔 것 중 넘긴 순번보다 큰 것만 → ⑤ 실시간
+-      for (const e of /** @type {EventRow[]} */ (held))
+-        if (e.seq > last) {
+-          last = e.seq
+-          send(e.seq, e.type, v.data(e))
+-        }
++      // 옛 꼴(재현 R-103 dup-replay): 모아 둔 것을 넘긴 순번으로 거르지 않고 모두 보냄
++      for (const e of /** @type {EventRow[]} */ (held)) {
++        last = Math.max(last, e.seq)
++        send(e.seq, e.type, v.data(e))
++      }
+       held = null

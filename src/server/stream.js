@@ -42,6 +42,7 @@ export const INBOX_RETRY_MS = 2000
  * @property {number} [buffer] SSE_BUFFER — 모아 두는 수
  * @property {number} [retentionMs] EVENT_RETENTION_MS — 보존 기간
  * @property {string} [snapshotHold] SCS_FAULT_SNAPSHOT_HOLD — 스냅샷 읽기 트랜잭션 안(본문을 읽은 뒤 · 기준 ID를 읽기 전)에서 이 파일이 생길 때까지 붙잡음(T-66)
+ * @property {string} [readHold] SCS_FAULT_READ_HOLD — 구독한 뒤 · 읽기 트랜잭션을 열기 전에 이 파일이 생길 때까지 붙잡고 파일을 지움(그사이 쓴 글이 모아 둔 것과 읽은 것 양쪽에 듦 — ④ 거름을 보는 T-112)
  * @property {number} [replaySlowMs] SCS_FAULT_REPLAY_SLOW — 저장분 보내기 사이마다 늦춤(T-68)
  * @property {boolean} [pruneBetween] SCS_FAULT_PRUNE_BETWEEN — ID 확인과 저장분 읽기 사이에 정리를 한 번(보존 기간을 0으로 보고 — T-74)
  * @property {boolean} [snapshotCut] SCS_FAULT_SNAPSHOT_CUT — 스냅샷 이벤트를 반쯤 쓴 뒤 끊음(T-79)
@@ -241,6 +242,10 @@ async function runStream(req, res, g, v) {
   /** @type {string | null} */
   let lastId = req.get("last-event-id") ?? null
   try {
+    if (t.readHold) {
+      await holdUntil(t.readHold)
+      rmSync(t.readHold, { force: true })
+    }
     for (;;) {
       const r = await read(lastId)
       if (closed) return
@@ -410,6 +415,8 @@ export function tuningFromEnv(env) {
   if (buffer) stream.buffer = buffer
   const snapshotHold = hold("SCS_FAULT_SNAPSHOT_HOLD")
   if (snapshotHold) stream.snapshotHold = snapshotHold
+  const readHold = hold("SCS_FAULT_READ_HOLD")
+  if (readHold) stream.readHold = readHold
   const replaySlowMs = num("SCS_FAULT_REPLAY_SLOW")
   if (replaySlowMs) stream.replaySlowMs = replaySlowMs
   if (on("SCS_FAULT_PRUNE_BETWEEN")) stream.pruneBetween = true

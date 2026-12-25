@@ -1,0 +1,9 @@
+diff --git a/src/public/app/inbox.js b/src/public/app/inbox.js
+index 1c3ed93..7696285 100644
+--- a/src/public/app/inbox.js
++++ b/src/public/app/inbox.js
+@@ -834,3 +834,3 @@ function onEvent(type, e) {
+   const id = parseEventId(e.lastEventId)
+-  if (!isNewer(state.lastId, id)) return
++  // 옛 꼴(재현 R-103 dup-inbox-seq): 같은 ID · 마지막 순번 이하 · 다른 세대 이벤트를 거르지 않음
+   state.lastId = id

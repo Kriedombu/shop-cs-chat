@@ -37,6 +37,7 @@
     "verify:repeat": "bash scripts/verify-run.sh repeat",
     "suggest:live": "bash scripts/suggest-live.sh",
     "sql:cases": "bash scripts/sql-cases.sh",
+    "repro:duplicate": "bash scripts/repro/run.sh duplicate",
     "repro:cursor": "bash scripts/repro/run.sh cursor",
     "repro:webhook": "bash scripts/repro/run.sh webhook",
     "repro:all": "bash scripts/repro/run.sh all",

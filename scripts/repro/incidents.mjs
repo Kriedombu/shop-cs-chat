@@ -1,10 +1,66 @@
 // 재현 기록의 원문 사고 여섯(순서 B9 · 결정 D-044 · 계획 판정 표 P1 – P17 · S1 – S4 · docs/repro-log.md R-101 – R-106)
 // 사고마다 막는 장치를 하나씩 걷어낸 옛 꼴 갈래(scripts/repro/patches/<갈래>.patch)와 그 갈래에서 빨강이어야 할 시험,
 // 갈래를 얹은 옛 꼴에서 돌릴 장면(scripts/repro/scenes/<사고>.mjs)
-// 패치를 다시 만들 때: 레포 밖 worktree를 지금 코드로 맞춘 뒤 그 장치를 걷어내고 `git diff -U2 > scripts/repro/patches/<갈래>.patch`
+// 패치를 다시 만들 때: 레포 밖 worktree를 지금 코드로 맞춘 뒤 그 장치를 걷어내고 `git diff -U1 > scripts/repro/patches/<갈래>.patch`(맥락 1줄 — 갈래끼리 차례로 얹어도 붙게 · 결정 D-044)
 
 /** @type {Record<string, import("./reproduce.mjs").Incident>} */
 export const INCIDENTS = {
+  duplicate: {
+    id: "R-103",
+    title: "중복 표시",
+    oldForm:
+      "화면이 같은 이벤트 · 같은 메시지를 거르지 않고 · 서버가 다시 붙는 사이에 모아 둔 것을 순번으로 거르지 않고 · 같은 clientId를 새 메시지로 — 같은 글이 화면에 둘",
+    variants: [
+      {
+        key: "dup-inbox-seq",
+        device:
+          "인박스가 마지막 순번 이하 · 다른 세대 이벤트를 버림(inbox.js onEvent isNewer — E48)",
+        oldForm: "받은 이벤트를 순번으로 거르지 않고 모두 그림",
+        kind: "common",
+        tests: [
+          { file: "test/e2e/inbox-live.test.mjs", grep: "T-62 T-64|T-112" },
+        ],
+      },
+      {
+        key: "dup-inbox-id",
+        device:
+          "인박스가 이미 든 메시지 ID를 한 번 더 거름(inbox.js — 내가 보낸 답의 응답으로 그린 뒤 같은 메시지의 이벤트가 옴)",
+        oldForm: "보낸 응답으로 그린 답장을 이벤트가 오면 또 그림",
+        kind: "common",
+        tests: [{ file: "test/e2e/inbox-live.test.mjs", grep: "T-112" }],
+      },
+      {
+        key: "dup-widget",
+        device:
+          "위젯이 마지막 순번 이하 이벤트를 버림(widget.js isNewer) · 본 메시지 ID를 거름(state.seen)",
+        oldForm: "위젯이 이벤트를 순번 · 메시지 ID로 거르지 않음",
+        kind: "common",
+        tests: [{ file: "test/e2e/widget.test.mjs", grep: "T-62 T-64|T-112" }],
+      },
+      {
+        key: "dup-replay",
+        device:
+          "서버가 읽기 · 보내기가 끝난 뒤 모아 둔 것 중 넘긴 순번보다 큰 것만 보냄(stream.js ④ e.seq > last)",
+        oldForm:
+          "모아 둔 것을 모두 보냄 — 구독한 뒤 · 읽기 전에 쓴 글이 스냅샷 · 저장분과 실시간으로 두 번",
+        kind: "common",
+        tests: [{ file: "test/server/stream.test.mjs", grep: "T-112" }],
+      },
+      {
+        key: "dup-client",
+        device:
+          "같은 clientId면 처음 메시지를 그대로 돌려줌(inbox.js · widget.js — 고유 색인 message_client)",
+        oldForm:
+          "응답을 못 받아 다시 보낸 같은 글을 새 메시지로 · 색인이 고유가 아님",
+        kind: "common",
+        tests: [
+          { file: "test/server/inbox.test.mjs", grep: "T-22 답장" },
+          { file: "test/server/widget.test.mjs", grep: "T-22 위젯 글" },
+          { file: "test/e2e/inbox-live.test.mjs", grep: "T-112" },
+        ],
+      },
+    ],
+  },
   cursor: {
     id: "R-104",
     title: "답장 칸에 커서가 있으면 새 글이 안 보임",

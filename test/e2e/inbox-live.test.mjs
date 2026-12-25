@@ -438,6 +438,73 @@ describe("Chrome — 인박스 실시간 반영(순서 B5)", () => {
     }
   })
 
+  it("T-112 R-103 중복 표시 — 내 답장(보낸 응답 + 같은 메시지의 이벤트) · 손님이 같은 글을 다시 보냄(같은 clientId) · 끊긴 동안 온 글(Last-Event-ID로 이어 받음) → 말풍선마다 한 번", async () => {
+    const { page, errors, net } = await newPage()
+    /** @type {import("puppeteer").HTTPRequest[]} */
+    const held = []
+    /** 손님 표지 글이 보이면 그 앞 이벤트는 모두 지나감(스트림은 차례대로) @param {string} mark */
+    const settle = async (mark) => {
+      await visitorSay(v, mark)
+      await appear(mark)
+    }
+    /** 그 글이 보일 때까지(하나 이상 — 둘이 되는 옛 꼴이 기다림 시간 초과가 아니라 수 단언으로 빨강이게) @param {string} body */
+    const appear = (body) =>
+      until(async () => (await bubbles(page, body)) >= 1, { what: body })
+    const v = await visitorNew("T112 첫 글")
+    try {
+      await login(page)
+      await phase(page, null)
+      await until(async () => (await rowIds(page))[0] === v.conversationId, {
+        what: "새 문의가 맨 위",
+      })
+      await page.click(`a.s-item[data-id="${v.conversationId}"]`)
+      await appear("T112 첫 글")
+
+      // ① 내 답장 — 보낸 응답으로 그린 뒤 같은 메시지의 이벤트가 옴
+      await page.type(".a-reply textarea", "T112 내 답장")
+      await page.click(".a-reply .s-btn[data-v='primary']")
+      await appear("T112 내 답장")
+      await settle("T112 표지 하나")
+      assert.equal(await bubbles(page, "T112 내 답장"), 1, "내 답장")
+
+      // ② 손님이 응답을 못 받아 같은 글을 다시 보냄(같은 clientId) → 서버가 하나로
+      const again = { body: "T112 다시 보낸 글", clientId: crypto.randomUUID() }
+      const codes = []
+      for (let i = 0; i < 2; i++)
+        codes.push(
+          (
+            await post(
+              `/api/w/conversations/${v.conversationId}/messages`,
+              again,
+              { authorization: `Bearer ${v.token}` },
+            )
+          ).status,
+        )
+      assert.deepEqual(codes, [201, 200])
+      await appear("T112 다시 보낸 글")
+      await settle("T112 표지 둘")
+      assert.equal(await bubbles(page, "T112 다시 보낸 글"), 1, "다시 보낸 글")
+
+      // ③ 끊긴 동안 온 글 — 다시 붙는 요청을 붙잡은 채 글 → 풀면 저장분으로 이어 받음(실시간과 겹치지 않음)
+      net.hook = (r) => (is(r, STREAM) ? (held.push(r), true) : false)
+      writeFileSync(DROP, "")
+      await phase(page, "reconnecting")
+      await visitorSay(v, "T112 끊긴 동안 글")
+      net.hook = null
+      for (const r of held.splice(0)) await r.continue().catch(() => {})
+      await phase(page, null)
+      await appear("T112 끊긴 동안 글")
+      await settle("T112 표지 셋")
+      assert.equal(await bubbles(page, "T112 끊긴 동안 글"), 1, "끊긴 동안 글")
+      assert.equal(await bubbles(page, "T112 첫 글"), 1, "이어 받은 뒤 앞 글")
+      assert.deepEqual(errors, [])
+    } finally {
+      net.hook = null
+      for (const r of held.splice(0)) await r.continue().catch(() => {})
+      await page.close()
+    }
+  })
+
   it("SC-2 스크롤 자리 그대로 — 목록을 내려 본 동안 새 문의가 위에 붙어도 보던 줄이 같은 자리(브라우저 스크롤 고정을 끄고 — Safari처럼)", async () => {
     const { page, errors } = await newPage()
     try {

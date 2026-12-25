@@ -1,0 +1,27 @@
+diff --git a/src/server/inbox.js b/src/server/inbox.js
+index 8d9ca59..0d3fda9 100644
+--- a/src/server/inbox.js
++++ b/src/server/inbox.js
+@@ -251,3 +251,3 @@ export async function reply(db, s, id, input, at) {
+     )
+-    if (same) return { message: messageOut(same), created: false }
++    // 옛 꼴(재현 R-103 dup-client): 같은 clientId도 새 메시지로
+     const mid = newId("m")
+diff --git a/src/server/schema.js b/src/server/schema.js
+index c6fb215..48894ca 100644
+--- a/src/server/schema.js
++++ b/src/server/schema.js
+@@ -124,3 +124,3 @@ CREATE TABLE visitor_token (
+ CREATE INDEX visitor_conversation ON conversation (visitor_id, last_message_at);
+-CREATE UNIQUE INDEX message_client ON message (conversation_id, client_id);
++CREATE INDEX message_client ON message (conversation_id, client_id);
+ CREATE INDEX message_order ON message (conversation_id, created_at, id);
+diff --git a/src/server/widget.js b/src/server/widget.js
+index e413b8f..403239a 100644
+--- a/src/server/widget.js
++++ b/src/server/widget.js
+@@ -194,3 +194,3 @@ export async function visitorReply(db, v, input, at) {
+     )
+-    if (same) return { message: visitorMessage(same), created: false }
++    // 옛 꼴(재현 R-103 dup-client): 같은 clientId도 새 메시지로
+     const mid = newId("m")

@@ -1,0 +1,14 @@
+diff --git a/src/public/widget/widget.js b/src/public/widget/widget.js
+index fd25da3..69bfccc 100644
+--- a/src/public/widget/widget.js
++++ b/src/public/widget/widget.js
+@@ -445,3 +445,3 @@ function onBlock(block) {
+   // 같은 ID · 마지막 순번 이하 · 세대가 다른 이벤트는 그리지 않음(E48 · api.md 「화면 규칙」)
+-  if (!isNewer(parseEventId(state.lastId), parseEventId(id))) return
++  // 옛 꼴(재현 R-103 dup-widget): 같은 ID · 마지막 순번 이하 · 다른 세대 이벤트를 거르지 않음
+   state.lastId = id
+@@ -604,3 +604,3 @@ function place(rows) {
+ function addMessage(m, live) {
+-  if (state.seen.has(m.id)) return
++  // 옛 꼴(재현 R-103 dup-widget): 같은 메시지 ID를 거르지 않음
+   state.seen.add(m.id)

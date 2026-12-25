@@ -953,6 +953,81 @@ describe("다시 붙기 · 이어 받기(순서 B5 — T-62 · T-64 · T-78 · T
     await page.close()
   })
 
+  it("T-112 R-103 중복 표시 — 내 글(보낸 응답 + 같은 메시지의 이벤트) · 같은 글을 다시 보냄(같은 clientId) · 끊긴 뒤 온 답(Last-Event-ID로 이어 받음) → 말풍선마다 한 번", async () => {
+    const { page, errors } = await newPage()
+    try {
+      const f = await openShop(page)
+      await openWidget(f)
+      // ① 내 글 — 첫 글은 대화를 만든 뒤 스트림이 열려 스냅샷으로 통째로 바뀌므로 겹칠 수 없음 → 스트림이 붙은 뒤 보낸 둘째 글을 봄
+      //   보낸 응답과 같은 메시지의 이벤트가 어느 차례로 오든 같은 길(addMessage)이라 메시지 ID 거름 하나가 막음
+      await send(f, "T112 위젯 첫 글")
+      await seen(f, "T112 위젯 첫 글")
+      const { conversationId, token } = await authOf(f)
+      /** 상담원 표지 답이 보이면 그 앞 이벤트는 모두 지나감(스트림은 차례대로) @param {string} mark */
+      const settle = async (mark) => {
+        await agentReply(conversationId, mark)
+        await seen(f, mark)
+      }
+      await settle("T112 위젯 표지 영")
+      await send(f, "T112 위젯 내 글")
+      await seen(f, "T112 위젯 내 글")
+      await settle("T112 위젯 표지 하나")
+      assert.equal(await bubbleCount(f, "T112 위젯 첫 글"), 1, "첫 글")
+      assert.equal(await bubbleCount(f, "T112 위젯 내 글"), 1, "내 글")
+
+      // ② 응답을 못 받아 같은 글을 다시 보냄(같은 clientId) → 서버가 하나로
+      const again = {
+        body: "T112 위젯 다시 보낸 글",
+        clientId: crypto.randomUUID(),
+      }
+      const codes = []
+      for (let i = 0; i < 2; i++)
+        codes.push(
+          (
+            await fetch(
+              `${SERVER}/api/w/conversations/${conversationId}/messages`,
+              {
+                method: "POST",
+                headers: {
+                  origin: SERVER,
+                  "content-type": "application/json",
+                  authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify(again),
+              },
+            )
+          ).status,
+        )
+      assert.deepEqual(codes, [201, 200])
+      await seen(f, "T112 위젯 다시 보낸 글")
+      await settle("T112 위젯 표지 둘")
+      assert.equal(
+        await bubbleCount(f, "T112 위젯 다시 보낸 글"),
+        1,
+        "다시 보낸 글",
+      )
+
+      // ③ 끊긴 뒤 온 답 — 저장분으로 이어 받음(실시간과 겹치지 않음)
+      writeFileSync(DROP, "")
+      await agentReply(conversationId, "T112 위젯 끊긴 뒤 답")
+      await seen(f, "T112 위젯 끊긴 뒤 답")
+      await settle("T112 위젯 표지 셋")
+      assert.equal(
+        await bubbleCount(f, "T112 위젯 끊긴 뒤 답"),
+        1,
+        "끊긴 뒤 답",
+      )
+      assert.equal(
+        await bubbleCount(f, "T112 위젯 첫 글"),
+        1,
+        "이어 받은 뒤 앞 글",
+      )
+      assert.deepEqual(errors, [])
+    } finally {
+      await page.close()
+    }
+  })
+
   it("T-62 T-64 같은 이벤트를 두 번 받아도 한 번 · 세대가 다른 이벤트는 그리지 않음", async () => {
     const { page, errors } = await newPage()
     const f = await openShop(page)

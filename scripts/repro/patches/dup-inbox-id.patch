@@ -1,0 +1,15 @@
+diff --git a/src/public/app/inbox.js b/src/public/app/inbox.js
+index 1c3ed93..914c551 100644
+--- a/src/public/app/inbox.js
++++ b/src/public/app/inbox.js
+@@ -260,3 +260,4 @@ function replied(id, job, r) {
+   const m = r.data.message
+-  if (!c.messages.some((x) => x.id === m.id)) c.messages.push(m)
++  // 옛 꼴(재현 R-103 dup-inbox-id): 보낸 응답도 메시지 ID로 거르지 않음(이벤트가 먼저 왔으면 겹침)
++  c.messages.push(m)
+   // 대기에 답하면 처리 중(서버 규칙 — inbox.js reply) · 그사이 상태 이벤트가 왔으면 그 값 그대로
+@@ -863,3 +864,3 @@ function onEvent(type, e) {
+     const m = d.message
+-    if (c.messages.some((x) => x.id === m.id)) return
++    // 옛 꼴(재현 R-103 dup-inbox-id): 메시지 ID로 한 번 더 거르지 않음(보낸 응답으로 그린 답장에 이벤트가 겹침)
+     // 새 대화의 첫 손님 글은 conversation.created 요약의 안 읽은 수에 이미 들어 있음(대화는 첫 글로 생김)
