@@ -1,0 +1,17 @@
+# 이미지에 넣지 않는 것 — Dockerfile이 COPY하는 것(package.json · 잠금 파일 · src · scripts/theme.mjs) 밖은 어차피 안 들어가지만 빌드 문맥을 작게
+.git
+.github
+.githooks
+node_modules
+data
+.test-tmp
+.shops
+.shots
+coverage
+docs
+test
+.env*
+# 디자인 견본 — 공개 배포에서 열리지 않음(장부 C-025 · LAYOUT_PREVIEW 꺼짐에 한 겹 더)
+src/design
+src/public/theme.css
+src/public/tokens.css
