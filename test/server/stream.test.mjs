@@ -390,15 +390,16 @@ describe("스트림 — 엇갈림(늦음 · 끼워 넣기 주입)", () => {
     s.close()
   })
 
-  it("T-112 R-103 구독한 뒤 · 읽기 전에 쓴 글(붙잡기) → 스냅샷 · 저장분과 모아 둔 것 양쪽에 들어도 한 번", async () => {
-    const hold = holdFile()
-    const app = await startApp({ stream: { readHold: hold } })
+  it("T-112 R-103 구독한 뒤 · 읽기 전에 쓴 글(파일이 있는 동안 붙잡기) → 스냅샷 · 저장분과 모아 둔 것 양쪽에 들어도 한 번", async () => {
+    const gate = holdFile()
+    const app = await startApp({ stream: { readGate: gate } })
     const c = await app.login("agent-a")
     const id = seedConversation(app, "a")
     // ① 처음 붙음 — 구독은 됐고 읽기 전에 붙잡힘 → 그사이 글은 모아 둔 것에도 스냅샷에도
+    writeFileSync(gate, "")
     const s1 = await agentStream(app, c)
     await reply(app, c, id, "T112 스냅샷 사이")
-    writeFileSync(hold, "")
+    rmSync(gate)
     await firstEvents(s1)
     await reply(app, c, id, "T112 표지 하나")
     await until(() => bodies(s1, "T112 표지").length)
@@ -409,9 +410,10 @@ describe("스트림 — 엇갈림(늦음 · 끼워 넣기 주입)", () => {
     s1.close()
     // ② Last-Event-ID로 다시 붙음 — 끊긴 동안 글 하나 · 붙잡힌 사이 글 하나(저장분과 모아 둔 것 양쪽)
     await reply(app, c, id, "T112 끊긴 동안")
+    writeFileSync(gate, "")
     const s2 = await agentStream(app, c, lastId)
     await reply(app, c, id, "T112 저장분 사이")
-    writeFileSync(hold, "")
+    rmSync(gate)
     await until(() => bodies(s2, "T112 저장분").length)
     await reply(app, c, id, "T112 표지 둘")
     await until(() => bodies(s2, "T112 표지").length)
@@ -645,14 +647,16 @@ describe("스트림 — 닫기 · 이벤트 기록 실패", () => {
       EVENT_PRUNE_MS: "500",
       SCS_FAULT_STREAM_DROP: "hold:/x",
       SCS_FAULT_SNAPSHOT_HOLD: "hold:/y",
-      SCS_FAULT_READ_HOLD: "hold:/z",
+      SCS_FAULT_READ_GATE: "gate:/z",
+      SCS_FAULT_SNAPSHOT_GATE: "gate:/w",
       STREAM_RETRY_SCALE: "0.5",
     })
     assert.deepEqual(dev.stream, {
       retentionMs: 1000,
       buffer: 2,
       snapshotHold: "/y",
-      readHold: "/z",
+      readGate: "/z",
+      snapshotGate: "/w",
       replaySlowMs: 30,
       pruneBetween: true,
       dropFile: "/x",

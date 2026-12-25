@@ -42,7 +42,8 @@ export const INBOX_RETRY_MS = 2000
  * @property {number} [buffer] SSE_BUFFER — 모아 두는 수
  * @property {number} [retentionMs] EVENT_RETENTION_MS — 보존 기간
  * @property {string} [snapshotHold] SCS_FAULT_SNAPSHOT_HOLD — 스냅샷 읽기 트랜잭션 안(본문을 읽은 뒤 · 기준 ID를 읽기 전)에서 이 파일이 생길 때까지 붙잡음(T-66)
- * @property {string} [readHold] SCS_FAULT_READ_HOLD — 구독한 뒤 · 읽기 트랜잭션을 열기 전에 이 파일이 생길 때까지 붙잡고 파일을 지움(그사이 쓴 글이 모아 둔 것과 읽은 것 양쪽에 듦 — ④ 거름을 보는 T-112)
+ * @property {string} [readGate] SCS_FAULT_READ_GATE — 이 파일이 있는 동안 구독한 뒤 · 읽기 트랜잭션을 열기 전에서 붙잡음(그사이 쓴 글이 모아 둔 것과 읽은 것 양쪽에 듦 — ④ 거름을 보는 T-112)
+ * @property {string} [snapshotGate] SCS_FAULT_SNAPSHOT_GATE — 이 파일이 있는 동안 스냅샷 읽기 트랜잭션 안(본문을 읽은 뒤 · 기준 ID를 읽기 전)에서 붙잡음(구독 먼저를 보는 T-110 — 화면 시험이 고른 때에 열린 스트림만 붙잡음)
  * @property {number} [replaySlowMs] SCS_FAULT_REPLAY_SLOW — 저장분 보내기 사이마다 늦춤(T-68)
  * @property {boolean} [pruneBetween] SCS_FAULT_PRUNE_BETWEEN — ID 확인과 저장분 읽기 사이에 정리를 한 번(보존 기간을 0으로 보고 — T-74)
  * @property {boolean} [snapshotCut] SCS_FAULT_SNAPSHOT_CUT — 스냅샷 이벤트를 반쯤 쓴 뒤 끊음(T-79)
@@ -118,6 +119,11 @@ export function checkEventId(rd, lastId, generation, cutoff) {
 /** 조건(파일이 생김)이 설 때까지 다시 본다 @param {string} file */
 async function holdUntil(file) {
   while (!existsSync(file)) await wait(20)
+}
+
+/** 파일이 있는 동안 붙잡음(시험이 파일을 만들어 걸고 지워 풂 — 그동안 열린 스트림은 모두) @param {string} file */
+async function gateWhile(file) {
+  while (existsSync(file)) await wait(20)
 }
 
 /**
@@ -219,6 +225,7 @@ async function runStream(req, res, g, v) {
       if ("reason" in c) {
         const body = v.snapshot(rd)
         if (t.snapshotHold) await holdUntil(t.snapshotHold)
+        if (t.snapshotGate) await gateWhile(t.snapshotGate)
         const base = lastSeqOf(rd).m
         rd.exec("COMMIT")
         return {
@@ -242,10 +249,7 @@ async function runStream(req, res, g, v) {
   /** @type {string | null} */
   let lastId = req.get("last-event-id") ?? null
   try {
-    if (t.readHold) {
-      await holdUntil(t.readHold)
-      rmSync(t.readHold, { force: true })
-    }
+    if (t.readGate) await gateWhile(t.readGate)
     for (;;) {
       const r = await read(lastId)
       if (closed) return
@@ -402,6 +406,13 @@ export function tuningFromEnv(env) {
     return v.slice("hold:".length)
   }
   /** @param {string} k */
+  const gate = (k) => {
+    const v = env[k]
+    if (!v) return undefined
+    if (!v.startsWith("gate:")) throw new Error(`${k} 값이 틀림: ${v}`)
+    return v.slice("gate:".length)
+  }
+  /** @param {string} k */
   const on = (k) => {
     const v = env[k]
     if (!v) return false
@@ -415,8 +426,10 @@ export function tuningFromEnv(env) {
   if (buffer) stream.buffer = buffer
   const snapshotHold = hold("SCS_FAULT_SNAPSHOT_HOLD")
   if (snapshotHold) stream.snapshotHold = snapshotHold
-  const readHold = hold("SCS_FAULT_READ_HOLD")
-  if (readHold) stream.readHold = readHold
+  const readGate = gate("SCS_FAULT_READ_GATE")
+  if (readGate) stream.readGate = readGate
+  const snapshotGate = gate("SCS_FAULT_SNAPSHOT_GATE")
+  if (snapshotGate) stream.snapshotGate = snapshotGate
   const replaySlowMs = num("SCS_FAULT_REPLAY_SLOW")
   if (replaySlowMs) stream.replaySlowMs = replaySlowMs
   if (on("SCS_FAULT_PRUNE_BETWEEN")) stream.pruneBetween = true

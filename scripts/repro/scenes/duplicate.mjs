@@ -1,9 +1,9 @@
 // R-103 「중복 표시」 장면 — 인박스: 내 답장 · 손님이 같은 글을 다시 보냄(같은 clientId) · 다시 붙는 사이에 온 글 / 위젯: 내 글 · 같은 글 다시 보냄 · 다시 붙는 사이에 온 답
 //   사고: 같은 글이 화면에 두 번(화면) · 같은 clientId가 메시지 두 줄(데이터 — 직접 쓴 SQL docs/sql/duplicate-messages.sql same-body-2s) · 다시 붙은 스트림이 같은 이벤트를 두 번(로그 · 화면)
 //   지금 코드: 화면은 마지막 순번 이하를 버림(isNewer) · 메시지 ID로 한 번 더(인박스 c.messages · 위젯 state.seen) · 서버 ④ 모아 둔 것은 넘긴 순번보다 큰 것만 · 같은 clientId면 처음 것(고유 색인 message_client)
-//   다시 붙는 사이: 끊기 손잡이(SCS_FAULT_STREAM_DROP)로 끊고, 읽기 붙잡기(SCS_FAULT_READ_HOLD)로 구독한 뒤 · 읽기 전에 멈춘 채 글을 씀 → 그 글은 저장분과 모아 둔 것 양쪽에 듦
+//   다시 붙는 사이: 끊기 손잡이(SCS_FAULT_STREAM_DROP)로 끊고, 읽기 붙잡기(SCS_FAULT_READ_GATE — 파일이 있는 동안)로 구독한 뒤 · 읽기 전에 멈춘 채 글을 씀 → 그 글은 저장분과 모아 둔 것 양쪽에 듦
 //   스트림이 구독을 마친 신호: 연결 띠가 사라짐(인박스 EventSource open · 위젯 fetch 응답 머리글 — 서버는 머리글을 내보낸 같은 동기 구간에서 구독함)
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { COPY } from "../../../src/copy.js"
@@ -34,18 +34,13 @@ const SAME_BODY = /** @type {import("../../sql-cases/scenario.mjs").Query} */ (
 export async function run(rec) {
   const dir = mkdtempSync(join(tmpdir(), "scs-repro-dup-"))
   const drop = join(dir, "drop")
-  const hold = join(dir, "read")
-  // 붙잡지 않는 동안은 읽기 붙잡기 파일을 늘 채워 둠(스트림이 열릴 때마다 지우고 지나감) — 사이 장면에서만 멈춤
-  let release = true
-  const keeper = setInterval(() => {
-    if (release && !existsSync(hold)) writeFileSync(hold, "")
-  }, 30)
-  writeFileSync(hold, "")
+  // 읽기 붙잡기 — 이 파일이 있는 동안 열린 스트림은 구독한 뒤 · 읽기 전에서 멈춤(사이 장면에서만 만듦)
+  const gate = join(dir, "read")
   const port = SCENE_SHOP_PORTS.a
   const sc = await startScene({
     env: {
       SCS_FAULT_STREAM_DROP: `hold:${drop}`,
-      SCS_FAULT_READ_HOLD: `hold:${hold}`,
+      SCS_FAULT_READ_GATE: `gate:${gate}`,
       STREAM_RETRY_SCALE: "0.05",
       SHOP_ORIGINS_A: shopOrigin("a", port),
     },
@@ -55,17 +50,16 @@ export async function run(rec) {
   /** @type {Awaited<ReturnType<typeof startShops>> | null} */
   let shops = null
   /**
-   * 다시 붙는 사이에 씀 — 붙잡기를 켜고 끊음 → 띠가 떴다 사라지면(구독 끝 · 읽기 전) 씀 → 풂
+   * 다시 붙는 사이에 씀 — 붙잡기를 걸고 끊음 → 띠가 떴다 사라지면(구독 끝 · 읽기 전) 씀 → 풂(그동안 다시 붙은 다른 쪽 스트림도 함께 풀림)
    * @param {() => Promise<boolean>} reconnecting @param {() => Promise<unknown>} write
    */
   const between = async (reconnecting, write) => {
-    release = false
-    rmSync(hold, { force: true })
+    writeFileSync(gate, "")
     writeFileSync(drop, "")
     await until(reconnecting, { what: "다시 연결하는 중" })
     await until(async () => !(await reconnecting()), { what: "다시 붙음" })
     await write()
-    release = true
+    rmSync(gate)
   }
   /** 같은 clientId로 두 번 @param {string} path @param {Record<string, string>} headers @param {string} body */
   const twice = async (path, headers, body) => {
@@ -240,7 +234,6 @@ export async function run(rec) {
         rows(wAgain) !== 1,
     }
   } finally {
-    clearInterval(keeper)
     await browser?.close()
     await shops?.stop()
     await sc.stop()
