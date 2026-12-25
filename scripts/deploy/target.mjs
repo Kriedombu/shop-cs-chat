@@ -44,5 +44,5 @@ export const PROD_ENV = /** @type {const} */ ({
 /** 운영에 있으면 안 되는 이름 — AI는 늘 모의 · 시험 손잡이 · 디자인 견본(README N38 · 결정 D-008 · C-025) */
 export const FORBIDDEN_ENV = ["AI_MODE", "ANTHROPIC_API_KEY", "LAYOUT_PREVIEW"]
 
-/** 로컬 컨테이너 확인 포트(deploy:env — 시험 범위 4320-4349 밖 · 견본 찍기 4319 옆) */
-export const LOCAL_PORT = 4318
+/** 로컬 컨테이너 확인 포트(deploy:env — 서버 4310 · 쇼핑몰 4311-4312 · 재현 장면 4315-4318 · 견본 찍기 4319 · 시험 4320-4349와 겹치지 않음) */
+export const LOCAL_PORT = 4314

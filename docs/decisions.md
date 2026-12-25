@@ -539,6 +539,6 @@
 - K3 `TRUST_PROXY`는 잰다: 요청 줄 `detail.xffCount`(앞단이 붙인 `X-Forwarded-For` 항목 수 — 주소는 남기지 않음). Express는 오른쪽에서 `trust proxy` 수만큼 믿으므로 손님이 이 머리글을 보내지 않은 요청의 항목 수가 맞는 값. `check:deploy after`가 요청 ID로 `render logs`에서 그 줄을 찾아 Dockerfile 값과 견줌. 첫 값은 1(추정 — 공식 문서 없음 · 커뮤니티 글 「Render 프록시는 들어온 머리글을 거르지 않고 덧붙임」)
   - 까닭: 기본 0이면 앞단 주소 하나를 모든 손님이 함께 써 빈도 한도(로그인 · 위젯 열기 · 되찾기)가 모두에게 걸리고, 너무 크면 손님이 머리글을 꾸며 한도를 피한다(결함 원인 점검 C-037 꼴 56)
 - K4 `/healthz`에 `commit`(Render 기본 환경 변수 `RENDER_GIT_COMMIT` — 공식 문서 「모든 런타임 · 실행 중에도」 · 로컬 null) — 배포 뒤 HEAD가 도는지 확인
-- K5 실행기 `scripts/deploy/run.sh <env|prod|check> [꼴]`(runner.sh 꼴 — `main` 감쌈 · 시작 전 짧은 확인 · 작업 트리 지문 · 치명 낱말 중단 · 판정 맨 위 · 알림 한 번) · `check:deploy` 꼴 `before` · `after` · `restart` · `redeploy` · `sleep` · 로컬 컨테이너 확인 포트 4318(시험 범위 밖)
+- K5 실행기 `scripts/deploy/run.sh <env|prod|check> [꼴]`(runner.sh 꼴 — `main` 감쌈 · 시작 전 짧은 확인 · 작업 트리 지문 · 치명 낱말 중단 · 판정 맨 위 · 알림 한 번) · `check:deploy` 꼴 `before` · `after` · `restart` · `redeploy` · `sleep` · 로컬 컨테이너 확인 포트 4314(서버 · 쇼핑몰 · 재현 장면 4315-4318 · 견본 · 시험 자리와 겹치지 않음)
 - K6 README는 원문 2장 23번 순서 · 원문 10번 전부(T-122 단위 시험이 절 · 낱말을 봄) · 「표」는 고르지 않음(D-004) → 해당 없음 한 줄 · 시연 영상은 보류(사용자 2026-12-23)
 - K7 결함 원인 점검(C-037 — A 원인 꼴 69개 ↔ B): 빠짐 11 · 실제 결함 의심 셋(꼴 38 실행기 환경 물려받음 · 꼴 30 다른 탭 계정 바뀜 · 꼴 63 경우 수가 늘어도 시험 한도 고정)을 이 순서에서 고침 — 표는 `docs/repro-log.md` 「결함 원인 점검」
