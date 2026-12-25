@@ -5,6 +5,9 @@ import { join } from "node:path"
 import { describe, it } from "node:test"
 import { safeNext as pageNext } from "../../src/public/app/lib.js"
 import { safeNext as serverNext } from "../../src/server/pages.js"
+import { shopHtml } from "../../scripts/shop-build.mjs"
+import { COPY } from "../../src/copy.js"
+import { SEED } from "../../src/server/seed.js"
 import { startApp } from "../helpers/app.mjs"
 
 describe("화면 라우트", () => {
@@ -131,5 +134,26 @@ describe("화면 라우트", () => {
       }
     assert.ok(calls > 0, "sendFile을 찾지 못함 — 검사가 낡음")
     assert.deepEqual(bad, [])
+  })
+
+  it("T-207 자바스크립트 꺼짐 — 로그인 · 인박스 · 위젯 문서 · 쇼핑몰 쪽이 문구 파일의 안내를 noscript로 실음 · 채우지 않은 자리 없음", async () => {
+    const app = await startApp()
+    const cookie = await app.login("agent-a")
+    /** @type {[string, string][]} */
+    const docs = [
+      ["로그인", await (await app.get("/login")).text()],
+      ["인박스", await (await app.get("/inbox", { cookie })).text()],
+      ["위젯 문서", await (await app.get(`/w/${SEED.widgets.a}`)).text()],
+      ["쇼핑몰 A", shopHtml("a", "http://127.0.0.1:4310", SEED.widgets.a)],
+    ]
+    for (const [name, html] of docs) {
+      const note =
+        /<noscript>\s*<p class="s-noscript">([^<]*)<\/p>\s*<\/noscript>/.exec(
+          html,
+        )
+      assert.ok(note, `${name}: noscript 안내 없음`)
+      assert.equal(note[1], COPY.server.noScript, name)
+      assert.doesNotMatch(html, /\{\{\w+\}\}/, `${name}: 채우지 않은 자리`)
+    }
   })
 })

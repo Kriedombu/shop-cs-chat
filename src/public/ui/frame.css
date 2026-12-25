@@ -18,6 +18,13 @@ body {
   line-height: var(--kui-b-lh);
 }
 
+/* 자바스크립트가 꺼졌을 때 쪽 맨 위 안내(T-207 · 화면 공통 기준 「자바스크립트 꺼짐」) */
+.s-noscript {
+  margin: 0;
+  padding: var(--kui-space-4);
+  color: var(--foreground);
+}
+
 #wire,
 #wire-index {
   flex: 1;

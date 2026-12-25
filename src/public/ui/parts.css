@@ -1111,6 +1111,15 @@ strong.s-text {
   line-height: var(--kui-i-lh);
 }
 
+/* 터치 기기(아이폰 사파리)는 입력 칸 글자가 16px 미만이면 초점 때 쪽을 확대 — compact의 입력 글자(--kui-i-fs 14)를 본문 큰 글자(--kui-s 16)로(T-208 · 화면 공통 기준 「입력 칸 글자」) */
+@media (pointer: coarse) {
+  [data-density="compact"] .s-control input,
+  [data-density="compact"] .s-control textarea {
+    font-size: var(--kui-s);
+    line-height: var(--kui-s-lh);
+  }
+}
+
 .s-control input::placeholder,
 .s-control textarea::placeholder {
   color: var(--field-placeholder);

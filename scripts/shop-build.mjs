@@ -92,6 +92,7 @@ export function shopHtml(key, server, widgetId) {
     <script type="application/json" id="shop-data">${json(shopData(key))}</script>
   </head>
   <body>
+    <noscript><p class="s-noscript">${esc(COPY.server.noScript)}</p></noscript>
     <div id="app" aria-busy="true"></div>
     <script src="${esc(server)}/embed.js" data-widget="${esc(widgetId)}" async></script>
   </body>

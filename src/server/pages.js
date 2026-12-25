@@ -57,6 +57,9 @@ export const widgetCsp = (origins) =>
 /** HTML 속성 값 — 허용 출처 · 고객사 이름을 문서에 실을 때 @param {string} v */
 const attr = (v) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
+/** 자바스크립트 꺼짐 안내 — 문서 틀의 `{{noscript}}`(T-207) */
+const NOSCRIPT = attr(COPY.server.noScript)
+
 /** 화면 · API 응답에 거는 보안 머리글(장부 · 계획 3-D) — 스크립트 · 글꼴 · 요청은 자기 출처만 · 다른 쪽이 틀로 넣지 못함 */
 export const SECURITY_HEADERS = {
   "Content-Security-Policy": [...CSP_BASE, "frame-ancestors 'none'"].join("; "),
@@ -78,21 +81,19 @@ export const safeNext = (path) =>
  *   retryScale — 위젯 · 인박스 다시 붙기 간격 배수(시험 손잡이 STREAM_RETRY_SCALE — 운영은 늘 1)
  */
 export function mountPages(app, { db, now, retryScale = 1 }) {
-  const page =
-    (/** @type {string} */ file) =>
-    (
-      /** @type {import("express").Request} */ _req,
-      /** @type {import("express").Response} */ res,
-    ) => {
-      res.set("Cache-Control", "no-store")
-      res.sendFile(file, { root: APP })
-    }
-
   app.get("/", (_req, res) => res.redirect(302, "/inbox"))
-  app.get("/login", page("login.html"))
+  // 로그인 문서는 자바스크립트 꺼짐 안내만 채움(T-207)
+  const loginHtml = fill(readFileSync(`${APP}/login.html`, "utf8"), {
+    noscript: NOSCRIPT,
+  })
+  app.get("/login", (_req, res) => {
+    res.set("Cache-Control", "no-store")
+    res.type("html").send(loginHtml)
+  })
   // 인박스 문서는 다시 붙기 간격 배수를 실음(위젯 문서와 같은 손잡이 — 운영은 1)
   const inboxHtml = fill(readFileSync(`${APP}/inbox.html`, "utf8"), {
     retry: attr(String(retryScale)),
+    noscript: NOSCRIPT,
   })
   app.get(["/inbox", "/inbox/c/:id", "/inbox/mock-channel"], (req, res) => {
     const s = loadSession(db(), req.headers.cookie, now())
@@ -131,6 +132,7 @@ export function mountPages(app, { db, now, retryScale = 1 }) {
         origins: attr(origins.join(" ")),
         tenant: attr(tenant.name),
         retry: attr(String(retryScale)),
+        noscript: NOSCRIPT,
       }),
     )
   })

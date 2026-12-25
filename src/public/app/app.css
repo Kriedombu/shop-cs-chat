@@ -250,6 +250,14 @@ dialog.a-dialog::backdrop {
   outline: none;
 }
 
+/* 터치 기기는 select도 16px 이상(T-208 · parts.css 입력 칸과 같음) */
+@media (pointer: coarse) {
+  [data-density="compact"] .s-control > select.a-select {
+    font-size: var(--kui-s);
+    line-height: var(--kui-s-lh);
+  }
+}
+
 /* SC-7은 같은 셸의 쪽 틀(page) — 768 이상은 쪽 높이가 고정이라 본문째 스크롤 */
 @media (min-width: 768px) {
   .a-root .w-frame[data-frame="page"] .w-body {
