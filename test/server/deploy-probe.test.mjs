@@ -7,9 +7,12 @@ import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, describe, it } from "node:test"
-import { probe } from "../../scripts/deploy/probe.mjs"
+import { forgedXffProblems } from "../../scripts/deploy/check.mjs"
+import { logOutputLines, xffOf } from "../../scripts/deploy/judge.mjs"
+import { call, probe } from "../../scripts/deploy/probe.mjs"
 import { createApp } from "../../src/server/app.js"
 import { createBoot } from "../../src/server/boot.js"
+import { createLog } from "../../src/server/log.js"
 import { seed } from "../../src/server/seed.js"
 
 const TMP = mkdtempSync(join(tmpdir(), "scs-probe-"))
@@ -41,12 +44,14 @@ async function listen(fn) {
 let n = 0
 /**
  * 앱 하나 — 서버 출처는 실제로 듣는 주소 · 쇼핑몰 출처는 작은 서버 둘
- * @param {{ preview?: boolean, appOrigin?: (base: string) => string, wrap?: (app: import("node:http").RequestListener) => import("node:http").RequestListener }} [o]
+ * @param {{ preview?: boolean, appOrigin?: (base: string) => string, wrap?: (app: import("node:http").RequestListener) => import("node:http").RequestListener, trustProxy?: number, lines?: string[] }} [o] lines: 앱 로그 줄을 모음(log.js 그대로 — K3 Render 로그 대신)
  */
 async function start(o = {}) {
   const shopA = await listen((_q, s) => s.end("<!doctype html><p>A</p>"))
   const shopB = await listen((_q, s) => s.end("<!doctype html><p>B</p>"))
-  const log = { info: () => {}, error: () => {} }
+  const log = o.lines
+    ? createLog((line) => o.lines?.push(line))
+    : { info: () => {}, error: () => {} }
   const boot = createBoot({
     dbPath: join(TMP, `db-${++n}.sqlite`),
     log,
@@ -63,6 +68,7 @@ async function start(o = {}) {
         log,
         appOrigin: o.appOrigin?.(server.url) ?? server.url,
         preview: o.preview ?? false,
+        trustProxy: o.trustProxy ?? 0,
       })
     )
   )
@@ -116,5 +122,37 @@ describe("T-120 T-121 T-56 배포 뒤 확인 HTTP 몫(로컬에서 판정 장치
       rep.problems.some((x) => x.startsWith("D1 로그인 a")),
       rep.problems.join("\n"),
     )
+  })
+})
+
+describe("T-120 배포 뒤 확인 — K3 앞단 수 · 빈도 한도(로컬에서 판정 장치 확인)", () => {
+  it("K3 — 요청 ID의 로그 줄에서 X-Forwarded-For 항목 수를 읽음(앞단이 붙인 것만 셈 · 주소는 남지 않음)", async () => {
+    /** @type {string[]} */
+    const lines = []
+    const base = await start({ lines })
+    await call(base, "/api/session", {
+      headers: { "x-request-id": "rid-none-0001" },
+    })
+    await call(base, "/api/session", {
+      headers: {
+        "x-request-id": "rid-one-00001",
+        "x-forwarded-for": "198.51.100.7",
+      },
+    })
+    const app = logOutputLines(lines.join(""))
+    assert.equal(xffOf(app, "rid-none-0001"), 0)
+    assert.equal(xffOf(app, "rid-one-00001"), 1)
+    assert.ok(!lines.join("").includes("198.51.100.7"), "주소는 로그에 없음")
+  })
+
+  it("꾸민 X-Forwarded-For로 로그인 빈도 한도를 피하지 못함 — 지금 설정은 21번째 안에 429", async () => {
+    const x = await forgedXffProblems(await start())
+    assert.deepEqual(x.problems, [])
+    assert.ok(x.tries <= 21, `${x.tries}번째`)
+  })
+
+  it("위반 주입 — 앞단 수를 크게 믿으면(TRUST_PROXY 5) 꾸민 주소마다 새 창이라 25번 모두 통과 → 빨강", async () => {
+    const x = await forgedXffProblems(await start({ trustProxy: 5 }))
+    assert.match(x.problems.join(), /꾸민 X-Forwarded-For 25번 모두 200/)
   })
 })
