@@ -137,7 +137,9 @@ export function browserViolations(files) {
   return files
     .filter(
       ({ file, src }) =>
+        // 엔진 셋 점검(Playwright)은 그쪽 한 곳 scripts/browser-check/kit.mjs(결정 D-047)
         (!file.endsWith("e2e/browser.mjs") &&
+          !file.endsWith("browser-check/kit.mjs") &&
           /\.newPage\s*\(|puppeteer\.launch\s*\(/.test(src)) ||
         // 띄우는 곳은 파이프로 붙음 — 띄운 node가 죽으면 Chrome도 끝남(고아 Chrome 없음 · 2026-12-26 잼)
         (file.endsWith("e2e/browser.mjs") &&

@@ -45,6 +45,8 @@ export default [
       "scripts/lib/contrast-check.mjs",
       "scripts/repro/scenes/*.mjs",
       "scripts/repro/kit.mjs",
+      "scripts/deploy/flows.mjs",
+      "scripts/browser-check/*.mjs",
     ],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },

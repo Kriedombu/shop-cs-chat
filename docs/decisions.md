@@ -549,3 +549,11 @@
 - 까닭: CI(271ef52)에서 T-142가 「말풍선 메뉴 항목이 나타나지 않음」으로 한 번 빨강. 답장 응답보다 새 글 이벤트가 먼저 와 시험이 Shift+Tab으로 ▾에 간 뒤 늦은 응답이 답장 칸으로 초점을 가져가 Enter가 칸으로 감 — 키보드 사용자에게도 나는 결함(재현 기록 R-306)
 - 막는 검사: `test/unit/late-response.test.mjs` ③ — 같은 함수 안 await 뒤 `.focus()`는 focusIfStill이나 바로 앞 줄 「사용자」 주석(사용자가 방금 한 일에 따르는 초점 — 복사 대신 · 바꾸기 확인 답)만. T-142는 답장 요청을 붙잡은 채 ▾로 옮긴 뒤 풀어 늘 늦은 순서를 만든다(옛 꼴 360 · 1280 빨강)
 - 다르면 다시 할 범위: 「늦은 응답도 초점을 가져간다」로 정하면 lib.js 함수 하나와 T-142 단언 한 줄
+
+## D-047 브라우저 점검 목록은 Playwright 엔진 셋 · 배포 전(로컬)과 배포 뒤(공개 주소) 둘 다 (2026-12-26 · B10 계획 34행 · 시작 재료 Q-8 · 권고안으로 감)
+
+- 결정: 브라우저 점검 목록(계획 `browser-checklist.md`)의 자동 몫을 `scripts/browser-check/`(Playwright 1.66.1 — 데모 A와 같은 판)로 Chromium · Firefox · WebKit 셋에서 돌린다. 같은 점검을 `pnpm check:deploy local`(로컬 서버 4314 · 쇼핑몰 4311 · 4312 — 원문 「W7 배포 전에 엔진 셋으로 한 번」)과 `pnpm check:deploy after`(공개 주소 — B10 계획 34행)가 부른다. 게이트 · 배포 뒤 Chrome 흐름(T-46 제3자 쿠키 막음 · 허용 목록 밖 쪽)은 Puppeteer 그대로
+- 계획과 다른 곳: B10 계획 34행은 「Firefox는 Puppeteer · WebKit은 Playwright」. 점검 하나를 두 API로 나눠 쓰지 않으려고 Firefox도 Playwright로 감 — Playwright 엔진 셋은 이 기계에 이미 받아 둠(데모 A) · Puppeteer Firefox는 받지 않았음. Chromium도 Playwright로 한 번 더 돌림(점검 표가 엔진 셋을 같은 점검으로 견줌)
+- 점검 꼴: 원문 번호(1 – 16)와 L(로그인) · D(배포 뒤)마다 화면(로그인 · 인박스 목록 · 대화 · 쇼핑몰 둘 · 위젯)별 줄 · 판정은 통과 · 결함 · 확인 못 함 · 관찰 · 한계(데모 A limits.mjs 꼴 — 알려진 한계는 줄 모양이 그대로일 때만) · 결과 `.test-tmp/browser-check-<local|prod>/summary.md` · 만든 대화는 끝에 완료로 닫음 · 위젯 새 대화는 엔진마다 넷(IP 빈도 한도 D-043)
+- 돌리지 않는 것: 원문의 사람 몫(5 한글 조합 · 16 실기기 · 17 화면 읽기 · 13 눈 판정)과 게이트 몫(8) — 표 아래에 적고 협업 요청으로
+- 다르면 다시 할 범위: 「Firefox는 Puppeteer」로 정하면 kit.mjs의 엔진 띄우기 · 쪽 API를 엔진마다 갈라야 함(점검 본문 대부분)

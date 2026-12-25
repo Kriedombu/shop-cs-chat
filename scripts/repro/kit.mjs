@@ -279,10 +279,18 @@ export { cleanup } from "../../test/helpers/cleanup.mjs"
 
 /**
  * 쇼핑몰 쪽(새 쪽)의 위젯을 엶 — 누르기 자리 맞춤은 위젯 시험의 일 · 장면은 단추를 DOM으로 누름
- * @param {import("puppeteer").Browser} browser @param {string} shopUrl
+ * @param {import("puppeteer").Browser | import("puppeteer").BrowserContext} browser 브라우저나 맥락(고객사마다 쿠키를 나눌 때 — 배포 뒤 확인)
+ * @param {string} shopUrl @param {string} [widgetId] 그 쇼핑몰 고객사의 위젯(저장소 열쇠 — 기본 A)
+ * @param {(page: import("puppeteer").Page) => void} [onPage] 쪽을 연 직후 · 방문 전(콘솔 오류 · 요청을 처음부터 모을 때)
  */
-export async function shopWidget(browser, shopUrl) {
+export async function shopWidget(
+  browser,
+  shopUrl,
+  widgetId = seedData.widgets.a,
+  onPage = () => {},
+) {
   const page = await openPage(browser)
+  onPage(page)
   await visit(page, `${shopUrl}/`)
   const f = await until(
     async () => {
@@ -325,7 +333,7 @@ export async function shopWidget(browser, shopUrl) {
           () =>
             f.evaluate(
               (k) => JSON.parse(localStorage.getItem(k) ?? "null"),
-              `scs:${seedData.widgets.a}`,
+              `scs:${widgetId}`,
             ),
           { what: "위젯 토큰" },
         )

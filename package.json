@@ -37,6 +37,9 @@
     "verify:repeat": "bash scripts/verify-run.sh repeat",
     "suggest:live": "bash scripts/suggest-live.sh",
     "sql:cases": "bash scripts/sql-cases.sh",
+    "deploy:env": "bash scripts/deploy/run.sh env",
+    "deploy:prod": "bash scripts/deploy/run.sh prod",
+    "check:deploy": "bash scripts/deploy/run.sh check",
     "repro:delay": "bash scripts/repro/run.sh delay",
     "repro:disconnect": "bash scripts/repro/run.sh disconnect",
     "repro:duplicate": "bash scripts/repro/run.sh duplicate",
@@ -60,6 +63,7 @@
     "axe-core": "4.14.1",
     "eslint": "10.17.0",
     "globals": "17.15.1",
+    "playwright": "1.66.1",
     "prettier": "3.10.3",
     "puppeteer": "26.2.0",
     "typescript": "6.0.3"
