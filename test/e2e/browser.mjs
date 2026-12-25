@@ -55,6 +55,16 @@ async function contextOf(b) {
   return ctx
 }
 
+/**
+ * 요청 · 응답 주소의 경로만(출처 · 쿼리를 뺌) — 앱이 주소에 쿼리를 더해도 견줌이 깨지지 않게(시험 위생 ⑱ · 재현 기록 R-307: T-206이 스트림에 `?agent=`를 더하자 `endsWith`로 견주던 시험 · 장면이 30초 기다림)
+ * @param {string} url
+ */
+export const pathOf = (url) => new URL(url).pathname
+
+/** 이 메서드 · 경로의 요청인지 @param {import("puppeteer").HTTPRequest} r @param {string} path @param {string} [method] */
+export const requestIs = (r, path, method = "GET") =>
+  r.method() === method && pathOf(r.url()) === path
+
 /** @param {import("puppeteer").Browser | import("puppeteer").BrowserContext} browser */
 export async function openPage(browser) {
   const page = await (await contextOf(browser)).newPage()

@@ -45,6 +45,8 @@
 // ⑰ 자식 프로세스에 줄 환경은 test/helpers/env.mjs cleanEnv로만 — 시험 · 도우미에 `...process.env` 펼치기 · `env: process.env`를 쓰지 않음(값 하나 읽기 process.env.PATH는 됨)
 //    까닭(결함 원인 점검 C-037 꼴 38 · 데모 A R-363): verify:repeat가 쥔 자물쇠 표시(BROWSER_LOCK_HELD=1)를 시험이 띄운 실행기가 물려받아 자물쇠를 기다리지 않음
 //    (주입: 그 값을 준 채 runner.test.mjs → 2건 빨강 · cleanEnv 뒤 초록)
+// ⑱ 요청 · 응답 주소는 경로로 견준다(test/e2e/browser.mjs pathOf · requestIs) — `r.url() ===` · `.url().endsWith(` 같은 주소 통째 견줌을 요청(r · req · request) · 응답(res · response) · API 주소에 쓰지 않음
+//    까닭(재현 기록 R-307): T-206이 인박스 스트림 주소에 `?agent=`를 더하자 `endsWith("/api/inbox/stream")`로 기다리던 위젯 T-110 · 재현 장면 delay가 30초 기다리다 끊김(CI 9ba5a50)
 // 뒤 순서에서 더할 것: 「시각 · 날짜에 따라 바뀌는 수를 단언하지 않음」(데모 A R-310)
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync, statSync } from "node:fs"
@@ -158,6 +160,25 @@ export function envViolations(files) {
           /\benv\s*:\s*process\.env\b(?!\.)/.test(src)),
     )
     .map(({ file }) => file)
+}
+
+/** ⑱ 요청 · 응답 · API 주소를 통째로 견주지 않음 — 줄마다 @param {F[]} files @returns {string[]} 「파일:줄」 */
+export function rawUrlViolations(files) {
+  /** @type {string[]} */
+  const out = []
+  for (const { file, src } of files) {
+    if (!/^(test\/e2e|scripts\/repro)\//.test(file)) continue
+    if (file.endsWith("e2e/browser.mjs")) continue
+    src.split("\n").forEach((line, i) => {
+      const m = line.match(
+        /\b(\w+)\.url\(\)\s*(?:===|!==|\.(?:endsWith|startsWith|includes)\()/,
+      )
+      if (!m) return
+      if (/^(r|req|request|res|response)$/.test(m[1]) || line.includes("/api/"))
+        out.push(`${file}:${i + 1}`)
+    })
+  }
+  return out
 }
 
 /** ⑯ 같은 프로세스 앱의 keep-alive · 시험 파일 반복문 안 DB 쓰기 @param {F[]} files */
@@ -442,6 +463,33 @@ describe("시험 위생", () => {
   it("⑰ 자식 프로세스 환경은 cleanEnv로만", () => {
     assert.ok(all.some((f) => f.file.endsWith("helpers/env.mjs")))
     assert.deepEqual(envViolations(all), [])
+  })
+  it("⑱ 요청 · 응답 주소는 경로로 견줌(pathOf · requestIs)", () => {
+    assert.deepEqual(rawUrlViolations(all), [])
+    const F = "test/e2e/x.test.mjs"
+    // 막을 꼴 — 옛 위젯 T-110 · 장면 delay · disconnect
+    for (const bad of [
+      '  r.url().endsWith("/api/inbox/stream"),',
+      "      if (r.url() === stream && mode) {",
+      "  if (!req.url().startsWith(`${SERVER}/w/`)) return",
+      '  page.url().includes("/api/session")',
+    ])
+      assert.equal(rawUrlViolations([{ file: F, src: bad }]).length, 1, bad)
+    // 허용 꼴 — 경로로 견줌 · 프레임 주소 · 쪽 주소의 경로
+    for (const ok of [
+      '  pathOf(r.url()) === "/api/inbox/stream",',
+      "  shop.frames().find((x) => x.url() === src)",
+      '  new URL(page.url()).pathname === "/login"',
+      '  (await browser.pages()).filter((p) => p.url().includes("evil.test"))',
+    ])
+      assert.deepEqual(rawUrlViolations([{ file: F, src: ok }]), [], ok)
+    // 시험 밖(앱 · 서버 시험)은 보지 않음
+    assert.deepEqual(
+      rawUrlViolations([
+        { file: "test/server/x.test.mjs", src: "r.url() === x" },
+      ]),
+      [],
+    )
   })
   it("⑯ 같은 프로세스 앱은 놀던 연결을 오래 쥠 · 시험은 반복문 안에서 줄마다 DB에 쓰지 않음", () => {
     assert.ok(all.some((f) => f.file.endsWith("helpers/app.mjs")))

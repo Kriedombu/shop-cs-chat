@@ -7,7 +7,7 @@ import { until } from "../helpers/until.mjs"
 import { startServer } from "../helpers/server.mjs"
 import { visitorNew } from "../helpers/visitor.mjs"
 import { caseBudget } from "./budget.mjs"
-import { fontsReady, launch, openPage, visit } from "./browser.mjs"
+import { fontsReady, launch, openPage, requestIs, visit } from "./browser.mjs"
 import { screenProblems } from "./render.mjs"
 
 const PORT = 4340
@@ -572,9 +572,7 @@ describe("Chrome — 상담 인박스 화면", () => {
       if (hook?.(r)) return
       r.continue()
     })
-    /** @param {import("puppeteer").HTTPRequest} r @param {string} path @param {string} [method] */
-    const is = (r, path, method = "GET") =>
-      r.method() === method && new URL(r.url()).pathname === path
+    const is = requestIs
     const json = (
       /** @type {import("puppeteer").HTTPRequest} */ r,
       /** @type {number} */ status,

@@ -16,7 +16,7 @@ import { startSleepProxy } from "../helpers/sleep-proxy.mjs"
 import { openSse } from "../helpers/sse.mjs"
 import { until } from "../helpers/until.mjs"
 import { caseBudget } from "./budget.mjs"
-import { fontsReady, launch, openPage, visit } from "./browser.mjs"
+import { fontsReady, launch, openPage, pathOf, visit } from "./browser.mjs"
 import { screenProblems } from "./render.mjs"
 
 const PORT = 4332
@@ -698,7 +698,9 @@ describe("상태 · 모양(T-140 – T-145 · SC-8 – SC-10)", () => {
     const { page: c } = await newPage()
     await c.setRequestInterception(true)
     c.on("request", async (req) => {
-      if (!req.url().startsWith(`${SERVER}/w/`)) return req.continue()
+      const u = new URL(req.url())
+      if (u.origin !== SERVER || !u.pathname.startsWith("/w/"))
+        return req.continue()
       const r = await fetch(req.url())
       req.respond({
         status: r.status,
@@ -937,7 +939,7 @@ describe("다시 붙기 · 이어 받기(순서 B5 — T-62 · T-64 · T-78 · T
     /** @type {{ last: string | null, auth: boolean }[]} */
     const asks = []
     page.on("request", (r) => {
-      if (r.url() === `${SERVER}/api/w/stream`)
+      if (pathOf(r.url()) === "/api/w/stream")
         asks.push({
           last: r.headers()["last-event-id"] ?? null,
           auth: (r.headers().authorization ?? "").startsWith("Bearer "),
@@ -976,7 +978,7 @@ describe("다시 붙기 · 이어 받기(순서 B5 — T-62 · T-64 · T-78 · T
     // 새 맥락(저장소가 빈) — 같은 맥락이면 앞 시험의 대화를 이어 써서, 끊을 때 그 대화의 다른 쪽 스트림까지 다시 붙어 이어 준 줄을 셀 수 없음
     const ctx = await browser.createBrowserContext()
     const { page, errors } = await newPage({ context: ctx })
-    const STREAM_URL = `${SERVER}/api/w/stream`
+    const STREAM_PATH = "/api/w/stream"
     /** @type {import("puppeteer").HTTPRequest[]} */
     const held = []
     /** 스트림 요청을 붙잡음 · 이벤트 ID를 서버의 마지막보다 큰 값으로 바꿔 보냄(T-71) · 그대로 @type {"hold" | "ahead" | null} */
@@ -988,11 +990,11 @@ describe("다시 붙기 · 이어 받기(순서 B5 — T-62 · T-64 · T-78 · T
     /** @param {import("puppeteer").HTTPRequest} r */
     const route = (r) => {
       if (r.isInterceptResolutionHandled()) return
-      if (r.url() === STREAM_URL && mode === "hold") {
+      if (pathOf(r.url()) === STREAM_PATH && mode === "hold") {
         held.push(r)
         return
       }
-      if (r.url() === STREAM_URL && mode === "ahead") {
+      if (pathOf(r.url()) === STREAM_PATH && mode === "ahead") {
         ahead++
         void r.continue({
           headers: {
@@ -1186,7 +1188,7 @@ describe("다시 붙기 · 이어 받기(순서 B5 — T-62 · T-64 · T-78 · T
     /** @param {import("puppeteer").HTTPRequest} r */
     const fake = (r) => {
       if (r.isInterceptResolutionHandled()) return
-      if (r.url() !== `${SERVER}/api/w/stream`) return void r.continue()
+      if (pathOf(r.url()) !== "/api/w/stream") return void r.continue()
       void r.respond({ status: 200, contentType: "text/event-stream", body })
     }
     await page.setRequestInterception(true)
@@ -1226,7 +1228,7 @@ describe("다시 붙기 · 이어 받기(순서 B5 — T-62 · T-64 · T-78 · T
             /** @param {import("puppeteer").HTTPRequest} r */
             const cut = (r) => {
               if (r.isInterceptResolutionHandled()) return
-              if (fail && r.url() === `${SERVER}/api/w/stream`)
+              if (fail && pathOf(r.url()) === "/api/w/stream")
                 return void r.abort("failed")
               void r.continue()
             }
@@ -1346,9 +1348,6 @@ async function intercept(page, pick) {
   }
 }
 
-/** @param {import("puppeteer").HTTPRequest} r */
-const pathOf = (r) => new URL(r.url()).pathname
-
 describe("토큰 정하기는 하나씩 · 늦게 온 401(T-59 · 결정 D-043)", () => {
   it("T-59 첫 글 둘을 이어 보냄(첫 글의 새 대화를 붙잡아 둠) → 대화 하나 · 두 글 모두 그 대화에", async () => {
     const ctx = await browser.createBrowserContext()
@@ -1359,7 +1358,10 @@ describe("토큰 정하기는 하나씩 · 늦게 온 401(T-59 · 결정 D-043)"
       let creates = 0
       let holding = true
       const net = await intercept(page, (r) => {
-        if (r.method() !== "POST" || !pathOf(r).endsWith("/conversations"))
+        if (
+          r.method() !== "POST" ||
+          !pathOf(r.url()).endsWith("/conversations")
+        )
           return null
         creates++
         return holding ? "hold" : null
@@ -1405,7 +1407,7 @@ describe("토큰 정하기는 하나씩 · 늦게 온 401(T-59 · 결정 D-043)"
       let recovers = 0
       let holding = true
       const net = await intercept(page, (r) => {
-        if (!pathOf(r).endsWith("/recover")) return null
+        if (!pathOf(r.url()).endsWith("/recover")) return null
         recovers++
         return holding ? "hold" : null
       })
@@ -1446,7 +1448,7 @@ describe("토큰 정하기는 하나씩 · 늦게 온 401(T-59 · 결정 D-043)"
       let holdRecover = true
       let holdSend = true
       const net = await intercept(page, (r) => {
-        const p = pathOf(r)
+        const p = pathOf(r.url())
         // 다시 붙는 스트림 한 번은 「서버가 이 토큰을 모름」(다른 탭이 되찾아 옛 토큰이 없어진 꼴)
         if (p === "/api/w/stream" && streamLost) {
           streamLost = false
@@ -1751,8 +1753,8 @@ describe("서버가 잠듦(T-115 — 시험 앞단 · 서버를 바꾸므로 마
 
       // ① 구독 먼저 — 인박스가 처음 붙는 스트림의 스냅샷 읽기를 붙잡은 채(서버는 머리글을 내보낸 같은 동기 구간에서 구독 · 읽기에 들어감) 손님 글 → 풀면 목록에 바로
       writeFileSync(SNAPSHOT_GATE, "")
-      const opened = ip.waitForResponse((r) =>
-        r.url().endsWith("/api/inbox/stream"),
+      const opened = ip.waitForResponse(
+        (r) => pathOf(r.url()) === "/api/inbox/stream",
       )
       await visit(ip, `${SERVER}/login`)
       await until(() => ip.$('button[data-account="agent-a"]'), {

@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { COPY } from "../../../src/copy.js"
-import { launch } from "../../../test/e2e/browser.mjs"
+import { launch, pathOf } from "../../../test/e2e/browser.mjs"
 import { shopOrigin, startShops } from "../../../test/helpers/shop.mjs"
 import {
   cleanup,
@@ -61,19 +61,19 @@ export async function run(rec) {
     const generation = String(
       sc.lines.find((l) => l.event === "boot.generation")?.generation,
     )
-    const stream = `${sc.url}/api/w/stream`
+    const stream = "/api/w/stream"
     await w.page.setRequestInterception(true)
     w.page.on("request", (r) => {
       if (r.isInterceptResolutionHandled()) return
-      if (r.url() === stream && mode) {
+      if (pathOf(r.url()) === stream && mode) {
         asked++
         lastIds.push(r.headers()["last-event-id"] ?? null)
       }
-      if (r.url() === stream && mode === "hold") {
+      if (pathOf(r.url()) === stream && mode === "hold") {
         held.push(r)
         return
       }
-      if (r.url() === stream && mode === "ahead") {
+      if (pathOf(r.url()) === stream && mode === "ahead") {
         void r.continue({
           headers: {
             ...r.headers(),

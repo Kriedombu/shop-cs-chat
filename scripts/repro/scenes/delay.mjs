@@ -9,7 +9,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { COPY } from "../../../src/copy.js"
 import { PING_MS } from "../../../src/server/stream.js"
-import { launch, openPage } from "../../../test/e2e/browser.mjs"
+import { launch, openPage, pathOf } from "../../../test/e2e/browser.mjs"
 import { shopOrigin, startShops } from "../../../test/helpers/shop.mjs"
 import {
   bubbles,
@@ -73,8 +73,8 @@ export async function run(rec) {
     // ① 구독 먼저 — 인박스가 처음 붙는 스트림의 스냅샷 읽기를 붙잡은 채(머리글은 읽기에 들어간 같은 동기 구간에서 나감) 손님 글
     const page = await openPage(browser)
     writeFileSync(gate, "")
-    const opened = page.waitForResponse((r) =>
-      r.url().endsWith("/api/inbox/stream"),
+    const opened = page.waitForResponse(
+      (r) => pathOf(r.url()) === "/api/inbox/stream",
     )
     await visit(page, `${sc.url}/login`)
     await until(() => present(page, 'button[data-account="agent-a"]'), {

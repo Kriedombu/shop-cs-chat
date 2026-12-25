@@ -15,7 +15,7 @@ import { startSleepProxy } from "../helpers/sleep-proxy.mjs"
 import { until } from "../helpers/until.mjs"
 import { visitorNew as newVisitor } from "../helpers/visitor.mjs"
 import { caseBudget } from "./budget.mjs"
-import { fontsReady, launch, openPage, visit } from "./browser.mjs"
+import { fontsReady, launch, openPage, requestIs, visit } from "./browser.mjs"
 import { screenProblems } from "./render.mjs"
 
 const PORT = 4336
@@ -85,9 +85,7 @@ async function newPage(o = {}) {
   return { page, errors, net }
 }
 
-/** @param {import("puppeteer").HTTPRequest} r @param {string} path @param {string} [method] */
-const is = (r, path, method = "GET") =>
-  r.method() === method && new URL(r.url()).pathname === path
+const is = requestIs
 
 /** @param {import("puppeteer").Page} page @param {string} sel */
 const shown = (page, sel) =>
