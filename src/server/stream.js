@@ -14,7 +14,7 @@ import {
   RETENTION_MS,
   subscribe,
 } from "./events.js"
-import { requireSession, requireVisitor } from "./gate.js"
+import { fail, requireSession, requireVisitor } from "./gate.js"
 import { agentSnapshot } from "./inbox.js"
 import { tenantLabels } from "./labels.js"
 import { visitorMessages } from "./widget.js"
@@ -340,6 +340,11 @@ export function mountStreams(api, o) {
     const s = /** @type {import("./gate.js").Session} */ (
       /** @type {import("./gate.js").Req} */ (req).session
     )
+    // 화면이 본 상담원과 세션이 다름 — 다른 탭에서 다른 계정으로 다시 로그인해 쿠키가 바뀜(E17 · T-206)
+    // 열면 옛 계정 화면에 다른 고객사 이벤트가 Last-Event-ID로 이어 붙는다 → 열지 않고 409 · 화면은 쪽을 새로 읽음
+    const want = req.query.agent
+    if (typeof want === "string" && want !== s.agentId)
+      return fail(res, 409, "session_changed")
     void runStream(req, res, g, {
       session: s.tokenHash,
       tenantId: s.tenantId,

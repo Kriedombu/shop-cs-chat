@@ -454,6 +454,8 @@ export const COPY = {
     invalid_suggestion: "고른 답변 후보를 찾지 못해 보내지 않았습니다.",
     duplicate: "같은 이름의 라벨이 있습니다.",
     limit: "라벨 한도를 넘어 바꾸지 않았습니다.",
+    // 다른 탭에서 다른 계정으로 다시 로그인(exceptions.md E17 · T-206) — 화면은 쪽을 새로 읽어 이 글을 보이지 않음
+    session_changed: "다른 곳에서 다시 로그인해 화면을 새로 읽습니다.",
     // 웹훅 받기 · 모의 발신기(B8 · exceptions.md E50 – E58 · E67)
     signature_invalid: "서명이 맞지 않아 받지 않았습니다.",
     timestamp_out_of_range: "보낸 시각이 허용 범위를 벗어나 받지 않았습니다.",

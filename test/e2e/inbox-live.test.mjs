@@ -959,6 +959,43 @@ describe("Chrome — 인박스 실시간 반영(순서 B5)", () => {
     })
 })
 
+describe("다른 탭의 계정 바뀜(E17 · 결함 원인 점검 C-037 꼴 30)", () => {
+  it("T-206 같은 브라우저의 다른 탭에서 다른 고객사 계정으로 다시 로그인 → 열어 둔 인박스가 지금 계정으로 새로 읽음(옛 화면에 다른 고객사 이벤트를 잇지 않음)", async () => {
+    const A = await newPage()
+    const B = await newPage()
+    try {
+      await A.page.bringToFront()
+      await login(A.page)
+      const before = await getJson(A.page, "/api/session")
+      // 같은 맥락(쿠키를 함께 씀)의 다른 탭에서 고객사 B 계정으로
+      await B.page.bringToFront()
+      await visit(B.page, `${s.url}/login`)
+      await shown(B.page, 'button[data-account="agent-b"]')
+      await fontsReady(B.page)
+      await B.page.click('button[data-account="agent-b"]')
+      await shown(B.page, "a.s-item")
+      await fontsReady(B.page)
+      const now = await getJson(B.page, "/api/session")
+      assert.notEqual(now.tenant.name, before.tenant.name)
+      // 열어 둔 탭: 옛 세션 스트림이 닫힘 → 새 쿠키로 다시 붙음 → 409 → 지금 계정으로 새로 읽음
+      await A.page.bringToFront()
+      await until(
+        async () => {
+          // 새로 읽는 동안(실행 맥락이 바뀜) 던지는 오류는 「아직」(kit present와 같은 꼴)
+          const t = await text(A.page).catch(() => "")
+          return t.includes(now.tenant.name) && !t.includes(before.tenant.name)
+        },
+        { what: "열어 둔 탭이 지금 계정의 인박스로", timeoutMs: 20_000 },
+      )
+      assert.deepEqual(A.errors, [])
+      assert.deepEqual(B.errors, [])
+    } finally {
+      await A.page.close()
+      await B.page.close()
+    }
+  })
+})
+
 describe("서버가 다시 뜸(T-70 · T-77 — 서버를 바꾸므로 마지막)", () => {
   it("T-70 T-77 T-141 준비 중 띠 → 다시 뜬 서버는 세션을 모름 → 로그인 → 돌아오면 원래 대화 표시 · 쓰던 글 남음 · 보내기 막힘 · 다른 대화로 안 감 · 옛 세대 글 없음", async () => {
     const { page, errors } = await newPage()

@@ -13,7 +13,7 @@ import {
   tuningFromEnv,
 } from "../../src/server/stream.js"
 import seedData from "../../src/server/seed-data.json" with { type: "json" }
-import { conversationOf, count, startApp } from "../helpers/app.mjs"
+import { conversationOf, cookieFrom, count, startApp } from "../helpers/app.mjs"
 import { openSse } from "../helpers/sse.mjs"
 import { until } from "../helpers/until.mjs"
 
@@ -527,6 +527,56 @@ describe("스트림 — 닫기 · 이벤트 기록 실패", () => {
     await until(() => tabs.every((s) => s.ended()), { what: "두 탭 닫힘" })
     assert.equal(keep.ended(), false)
     keep.close()
+  })
+
+  it("T-206 다른 탭에서 다른 계정으로 다시 로그인 → 옛 세션의 열린 스트림을 모두 닫음 · 옛 상담원을 실은 스트림 409 · 같은 계정이면 이어짐", async () => {
+    const app = await startApp()
+    const c = await app.login("agent-a")
+    const me = await (await app.get("/api/session", { cookie: c })).json()
+    const aId = String(me.agent.id)
+    assert.ok(aId)
+    const q = `?agent=${encodeURIComponent(aId)}`
+    const tabs = [
+      await openSse(`${app.base}/api/inbox/stream${q}`, { cookie: c }),
+      await openSse(`${app.base}/api/inbox/stream${q}`, { cookie: c }),
+    ]
+    for (const t of tabs) await firstEvents(t)
+    // 같은 브라우저(같은 쿠키)로 다른 고객사 계정에 다시 로그인
+    const r = await app.post(
+      "/api/session",
+      { account: "agent-b" },
+      { cookie: c },
+    )
+    assert.equal(r.status, 200)
+    const cb = cookieFrom(r)
+    await until(() => tabs.every((t) => t.ended()), {
+      what: "옛 세션 두 탭 닫힘",
+    })
+    // 열어 둔 탭이 새 쿠키로 다시 붙음 — 옛 상담원을 실었으니 열지 않음
+    const again = await openSse(`${app.base}/api/inbox/stream${q}`, {
+      cookie: cb,
+    })
+    assert.equal(again.res.status, 409)
+    assert.equal((await again.res.json()).error, "session_changed")
+    // 같은 계정으로 다시 로그인하면 이어짐(옛 스트림은 닫히고 새 쿠키 · 같은 상담원은 200)
+    const c2 = await app.login("agent-a")
+    const keep = await openSse(`${app.base}/api/inbox/stream${q}`, {
+      cookie: c2,
+    })
+    await firstEvents(keep)
+    const r2 = await app.post(
+      "/api/session",
+      { account: "agent-a" },
+      { cookie: c2 },
+    )
+    const c3 = cookieFrom(r2)
+    await until(() => keep.ended(), { what: "같은 계정 옛 스트림 닫힘" })
+    const next = await openSse(`${app.base}/api/inbox/stream${q}`, {
+      cookie: c3,
+    })
+    assert.equal(next.res.status, 200)
+    await firstEvents(next)
+    next.close()
   })
 
   it("끊기 손잡이 → 열린 스트림이 끊기고 같은 세대에서 Last-Event-ID로 이어 받음", async () => {

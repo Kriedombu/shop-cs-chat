@@ -111,6 +111,8 @@ const EVENT_ID_SHOWN = 8
 const RETRY_SCALE = retryScaleOf(document.documentElement)
 
 const state = {
+  /** 그릴 때 본 상담원(GET /api/session agent.id) — 스트림에 실어 세션이 바뀐 것을 서버가 가림(E17 · T-206) @type {string | null} */
+  agentId: /** @type {string | null} */ (null),
   /** @type {(typeof TABS)[number]} */ tab: "waiting",
   /** @type {Channel | null} */ channel: null,
   /** 거르는 라벨 ID(주소 ?label= — 이 고객사에 없으면 「찾을 수 없습니다」) @type {string | null} */
@@ -713,7 +715,9 @@ function watch() {
 /** 새로 엶 — 새 EventSource는 Last-Event-ID가 없어 스냅샷부터(처음 · 감시 · 닫힌 실패 · bfcache · 다시 시도) */
 function openStream() {
   closeStream()
-  const es = new EventSource("/api/inbox/stream")
+  const es = new EventSource(
+    `/api/inbox/stream?agent=${encodeURIComponent(state.agentId ?? "")}`,
+  )
   state.es = es
   state.expectSnap = true
   // 끊김 · 거듭 실패 · 준비 중은 붙을 때까지 그대로(「다시 맞추는 중」은 붙은 뒤 — 화면 명세 연결 띠) — 그 밖은 처음이면 「연결하는 중」 · 아니면 「다시 맞추는 중」
@@ -769,6 +773,11 @@ async function closedFailure() {
   if (state.es) return
   if (r.status === 401) {
     toLogin()
+    return
+  }
+  // 다른 탭에서 다른 계정으로 다시 로그인(스트림 409) — 옛 계정 화면을 두지 않고 지금 계정으로 새로 읽음(E17 · T-206)
+  if (r.status === 200 && r.data?.agent?.id !== state.agentId) {
+    location.reload()
     return
   }
   if (r.status === 503) {
@@ -3209,6 +3218,7 @@ async function main(root) {
     location.assign("/login")
     return
   }
+  state.agentId = s.data.agent.id
   // 주소의 거르기로 시작 · 모르는 값이면 주소를 고침(SC-2)
   readFilter()
   const canonical = location.pathname + filterQuery()

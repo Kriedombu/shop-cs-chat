@@ -23,7 +23,8 @@ export const LOGIN_LIMIT = 20
 
 /** @param {import("./gate.js").Session} s */
 const sessionBody = (s) => ({
-  agent: { name: s.agentName },
+  // id — 화면이 본 상담원을 스트림에 실어 보냄(다른 탭에서 다른 계정으로 다시 로그인 — E17 · T-206)
+  agent: { id: s.agentId, name: s.agentName },
   tenant: { name: s.tenantName },
 })
 
@@ -71,6 +72,9 @@ export function mountAuth(api, { appOrigin, db, now, limiter }) {
           new Date(t + SESSION_MAX_AGE * 1000).toISOString(),
         )
       })
+      // 지운 옛 세션의 열린 스트림을 모두 닫음(다른 탭 포함 — 로그아웃과 같음 · E17 · T-206)
+      // 까닭(결함 원인 점검 C-037 꼴 30 · 데모 A R-337): 닫지 않으면 다른 탭의 스트림이 지운 세션으로 옛 고객사 이벤트를 계속 받음
+      if (old) endSessionStreams(sha256(old))
       res.set("Set-Cookie", sessionCookie(token))
       res.set("Cache-Control", "no-store")
       res.json({
