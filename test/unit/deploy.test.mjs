@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, it } from "node:test"
 import {
+  dockerEnv,
+  dockerEnvProblems,
   FORBIDDEN_ENV,
   PROD_ENV,
   RENDER,
@@ -12,22 +14,6 @@ import {
 
 const ROOT = join(import.meta.dirname, "../..")
 const read = (/** @type {string} */ f) => readFileSync(join(ROOT, f), "utf8")
-
-/** Dockerfile의 ENV 줄(이어 쓴 줄 포함)에서 이름=값 @param {string} src */
-export function dockerEnv(src) {
-  /** @type {Record<string, string>} */
-  const out = {}
-  const joined = src.replace(/\\\n/g, " ")
-  for (const line of joined.split("\n")) {
-    const m = line.match(/^\s*ENV\s+(.+)$/)
-    if (!m) continue
-    for (const kv of m[1].trim().split(/\s+/)) {
-      const i = kv.indexOf("=")
-      if (i > 0) out[kv.slice(0, i)] = kv.slice(i + 1)
-    }
-  }
-  return out
-}
 
 describe("배포 설정 한 곳", () => {
   const docker = read("Dockerfile")
@@ -41,6 +27,25 @@ describe("배포 설정 한 곳", () => {
     assert.equal(
       Object.keys(env).some((k) => k.startsWith("WEBHOOK_SECRET_")),
       false,
+    )
+  })
+
+  it("dockerEnvProblems(deploy:env가 쓰는 확인) — 지금 Dockerfile 0 · 값 다름 · 금지 이름 · 비밀 이름은 그 줄", () => {
+    assert.deepEqual(dockerEnvProblems(docker), [])
+    assert.equal(
+      dockerEnvProblems(docker.replace("TRUST_PROXY=1", "TRUST_PROXY=2"))
+        .length,
+      1,
+    )
+    assert.ok(
+      dockerEnvProblems(`${docker}\nENV AI_MODE=live`).some((x) =>
+        x.includes("금지 이름 AI_MODE"),
+      ),
+    )
+    assert.ok(
+      dockerEnvProblems(`${docker}\nENV WEBHOOK_SECRET_A_STORE=x`).some((x) =>
+        x.includes("웹훅 비밀"),
+      ),
     )
   })
 

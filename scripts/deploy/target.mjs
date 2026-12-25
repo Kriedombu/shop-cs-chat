@@ -46,3 +46,34 @@ export const FORBIDDEN_ENV = ["AI_MODE", "ANTHROPIC_API_KEY", "LAYOUT_PREVIEW"]
 
 /** 로컬 컨테이너 확인 포트(deploy:env — 서버 4310 · 쇼핑몰 4311-4312 · 재현 장면 4315-4318 · 견본 찍기 4319 · 시험 4320-4349와 겹치지 않음) */
 export const LOCAL_PORT = 4314
+
+/** Dockerfile의 ENV 줄(이어 쓴 줄 포함)에서 이름=값 — deploy:env와 단위 시험이 같은 것을 봄 @param {string} src */
+export function dockerEnv(src) {
+  /** @type {Record<string, string>} */
+  const out = {}
+  const joined = src.replace(/\\\n/g, " ")
+  for (const line of joined.split("\n")) {
+    const m = line.match(/^\s*ENV\s+(.+)$/)
+    if (!m) continue
+    for (const kv of m[1].trim().split(/\s+/)) {
+      const i = kv.indexOf("=")
+      if (i > 0) out[kv.slice(0, i)] = kv.slice(i + 1)
+    }
+  }
+  return out
+}
+
+/** Dockerfile ENV가 운영 설정과 같은지 · 금지 이름이 없는지 @param {string} src @returns {string[]} */
+export function dockerEnvProblems(src) {
+  const env = dockerEnv(src)
+  /** @type {string[]} */
+  const out = []
+  for (const [k, v] of Object.entries(PROD_ENV))
+    if (env[k] !== v) out.push(`Dockerfile ENV ${k}=${env[k]} ≠ ${v}`)
+  for (const k of Object.keys(env))
+    if (!(k in PROD_ENV)) out.push(`Dockerfile ENV에 운영 설정 밖 이름 ${k}`)
+  for (const k of [...FORBIDDEN_ENV])
+    if (src.includes(k)) out.push(`Dockerfile에 금지 이름 ${k}`)
+  if (/WEBHOOK_SECRET/.test(src)) out.push("Dockerfile에 웹훅 비밀 이름")
+  return out
+}
