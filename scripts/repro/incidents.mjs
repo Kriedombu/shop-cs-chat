@@ -5,6 +5,48 @@
 
 /** @type {Record<string, import("./reproduce.mjs").Incident>} */
 export const INCIDENTS = {
+  cursor: {
+    id: "R-104",
+    title: "답장 칸에 커서가 있으면 새 글이 안 보임",
+    oldForm:
+      "새 글마다 답장 칸을 다시 그림 · 그것을 피하려고 답장 칸에 초점이 있으면 그리기를 미룸 · 말풍선이 열린 동안에도 머리를 다시 그림",
+    variants: [
+      {
+        key: "cursor-redraw",
+        device:
+          "답장 칸은 대화를 열 때 한 번(inbox.js drawConversation → replyBox) · 새 글은 목록 · 메시지 줄만 그림",
+        oldForm:
+          "새 글이 올 때마다 답장 칸을 새로 그림(쓰던 글은 되살리지만 노드 · 커서 · 초점은 새것)",
+        kind: "common",
+        tests: [{ file: "test/e2e/inbox-live.test.mjs", grep: "T-113" }],
+      },
+      {
+        key: "cursor-defer",
+        device:
+          "새 글은 답장 칸의 초점과 상관없이 바로 그림 · 줄 옮김은 moveBefore(초점이 남음)",
+        oldForm:
+          "답장 칸에 초점이 있으면 커서를 지키려고 새 글 그리기를 미룸(초점이 빠질 때 그림)",
+        kind: "common",
+        tests: [{ file: "test/e2e/inbox-live.test.mjs", grep: "T-113" }],
+      },
+      {
+        key: "head-redraw",
+        device:
+          "말풍선이 열린 동안 머리 다시 그리기를 닫힌 뒤로 미룸(inbox.js drawHead · README N44)",
+        oldForm:
+          "말풍선이 열린 동안에도 상태 · 라벨 이벤트가 오면 머리를 통째로 다시 그림 — 쓰는 중인 메뉴가 닫히고 초점이 옮겨 감",
+        kind: "real",
+        fixedIn: "d242650",
+        tests: [
+          { file: "test/e2e/inbox.test.mjs", grep: "T-142 키보드" },
+          {
+            file: "test/e2e/inbox-labels.test.mjs",
+            grep: "T-87 말풍선이 열린 동안|T-142 키보드",
+          },
+        ],
+      },
+    ],
+  },
   webhook: {
     id: "R-105",
     title: "웹훅 중복",

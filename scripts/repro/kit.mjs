@@ -10,6 +10,7 @@ import { signatureHeader } from "../../src/server/webhook.js"
 import { fontsReady, launch, openPage, visit } from "../../test/e2e/browser.mjs"
 import { startServer } from "../../test/helpers/server.mjs"
 import { until } from "../../test/helpers/until.mjs"
+import { visitorNew as newVisitor } from "../../test/helpers/visitor.mjs"
 
 export const SCENE_PORT = 4318
 export const SCENE_SHOP_PORTS = { a: 4316, b: 4317 }
@@ -151,6 +152,94 @@ export async function agentPage(sc) {
   await page.click('button[data-account="agent-a"]')
   await until(() => present(page, "a.s-item"), { what: "목록 줄" })
   return { browser, page }
+}
+
+// ───── 쪽 밖의 사람(손님 · 다른 탭의 상담원) ─────
+
+/** @param {Scene} sc @param {string} path @param {unknown} body @param {Record<string, string>} [headers] */
+export const post = (sc, path, body, headers = {}) =>
+  fetch(`${sc.url}${path}`, {
+    method: "POST",
+    headers: { origin: sc.url, "content-type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  })
+
+/** 손님이 위젯으로 새 문의 @param {Scene} sc @param {string} body */
+export const visitorNew = (sc, body) => newVisitor(sc.url, body)
+
+/** 손님 글 @param {Scene} sc @param {{ conversationId: string, token: string }} v @param {string} body */
+export async function visitorSay(sc, v, body) {
+  const r = await post(
+    sc,
+    `/api/w/conversations/${v.conversationId}/messages`,
+    { body, clientId: crypto.randomUUID() },
+    { authorization: `Bearer ${v.token}` },
+  )
+  if (r.status !== 201) throw new Error(`손님 글 ${r.status}`)
+}
+
+/** 다른 탭의 상담원 세션 @type {WeakMap<Scene, string>} */
+const others = new WeakMap()
+/** @param {Scene} sc */
+async function otherCookie(sc) {
+  const had = others.get(sc)
+  if (had) return had
+  const r = await post(sc, "/api/session", { account: "agent-a" })
+  if (r.status !== 200) throw new Error(`다른 탭 로그인 ${r.status}`)
+  const c = (r.headers.get("set-cookie") ?? "").split(";")[0] ?? ""
+  others.set(sc, c)
+  return c
+}
+
+/** 다른 탭에서 상태 바꿈 @param {Scene} sc @param {string} id @param {string} status */
+export async function otherStatus(sc, id, status) {
+  const r = await post(
+    sc,
+    `/api/inbox/conversations/${id}/status`,
+    { status },
+    { cookie: await otherCookie(sc) },
+  )
+  if (r.status !== 200) throw new Error(`다른 탭 상태 ${r.status}`)
+}
+
+/** 다른 탭에서 답장 @param {Scene} sc @param {string} id @param {string} body */
+export async function otherReply(sc, id, body) {
+  const r = await post(
+    sc,
+    `/api/inbox/conversations/${id}/messages`,
+    { body, clientId: crypto.randomUUID() },
+    { cookie: await otherCookie(sc) },
+  )
+  if (r.status !== 201) throw new Error(`다른 탭 답장 ${r.status}`)
+}
+
+// ───── 화면 세기 ─────
+
+/** 인박스 목록 줄 ID(위부터) @param {import("puppeteer").Page} page */
+export const rowIds = (page) =>
+  page.$$eval("#a-list a.s-item", (a) =>
+    a.map((x) => /** @type {HTMLElement} */ (x).dataset.id ?? ""),
+  )
+
+/** 인박스 메시지 줄에서 이 글인 말풍선 수 @param {import("puppeteer").Page} page @param {string} body */
+export const bubbles = (page, body) =>
+  page.$$eval(
+    ".a-msgs .s-bub",
+    (b, t) => b.filter((x) => x.textContent === t).length,
+    body,
+  )
+
+/**
+ * 한도 안에 조건이 서는지(서지 않으면 false — 옛 꼴에서는 서지 않는 것이 사고)
+ * @param {() => Promise<unknown> | unknown} cond @param {number} timeoutMs @param {string} what
+ */
+export async function within(cond, timeoutMs, what) {
+  try {
+    await until(cond, { what, timeoutMs })
+    return true
+  } catch {
+    return false
+  }
 }
 
 export { seedData, until, visit }

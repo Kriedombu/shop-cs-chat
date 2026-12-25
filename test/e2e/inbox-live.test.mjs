@@ -371,6 +371,73 @@ describe("Chrome — 인박스 실시간 반영(순서 B5)", () => {
     }
   })
 
+  it("T-113 R-104 답장 칸에 커서 · 쓰던 글 · 고른 범위가 있는 채 손님 새 글 → 그 줄이 목록 맨 위 · 미리 보기 · 대화에 새 글 · 답장 칸은 같은 노드 · 커서 · 글 · 범위 · 초점 그대로", async () => {
+    const { page, errors } = await newPage()
+    try {
+      await login(page)
+      await phase(page, null)
+      // 연 대화(A)보다 새 문의(B)가 위에 — A에 손님 글이 오면 A가 맨 위로 옮겨져야 함
+      const a = await visitorNew("T113 연 대화 첫 글")
+      const b = await visitorNew("T113 위에 붙은 문의")
+      await until(async () => (await rowIds(page))[0] === b.conversationId, {
+        what: "B가 맨 위",
+      })
+      await page.click(`a.s-item[data-id="${a.conversationId}"]`)
+      await seen(page, "T113 연 대화 첫 글")
+      await page.type(".a-reply textarea", "주문 번호를 확인해 보겠습니다")
+      await page.evaluate(() => {
+        const ta = /** @type {HTMLTextAreaElement} */ (
+          document.querySelector(".a-reply textarea")
+        )
+        ta.dataset.t113 = "같은 노드"
+        ta.setSelectionRange(3, 5)
+      })
+      await visitorSay(a, "T113 쓰는 동안 온 손님 글")
+      // 목록 · 대화가 바로 바뀜(답장 칸에 초점이 있어도 미루지 않음)
+      await seen(page, "T113 쓰는 동안 온 손님 글")
+      await until(async () => (await rowIds(page))[0] === a.conversationId, {
+        what: "A가 맨 위로",
+      })
+      assert.match(
+        await page.$eval(
+          `a.s-item[data-id="${a.conversationId}"]`,
+          (r) => r.textContent ?? "",
+        ),
+        /T113 쓰는 동안 온 손님 글/,
+      )
+      const box = await page.evaluate(() => {
+        const ta = /** @type {HTMLTextAreaElement} */ (
+          document.querySelector(".a-reply textarea")
+        )
+        return {
+          same: ta.dataset.t113,
+          value: ta.value,
+          range: [ta.selectionStart, ta.selectionEnd],
+          focused: document.activeElement === ta,
+        }
+      })
+      assert.deepEqual(box, {
+        same: "같은 노드",
+        value: "주문 번호를 확인해 보겠습니다",
+        range: [3, 5],
+        focused: true,
+      })
+      // 이어 쓰면 고른 범위 자리에 들어감(커서가 살아 있음)
+      await page.keyboard.type("X")
+      assert.equal(
+        await page.$eval(
+          ".a-reply textarea",
+          (t) => /** @type {HTMLTextAreaElement} */ (t).value,
+        ),
+        "주문 X를 확인해 보겠습니다",
+      )
+      assert.equal(await bubbles(page, "T113 쓰는 동안 온 손님 글"), 1)
+      assert.deepEqual(errors, [])
+    } finally {
+      await page.close()
+    }
+  })
+
   it("SC-2 스크롤 자리 그대로 — 목록을 내려 본 동안 새 문의가 위에 붙어도 보던 줄이 같은 자리(브라우저 스크롤 고정을 끄고 — Safari처럼)", async () => {
     const { page, errors } = await newPage()
     try {

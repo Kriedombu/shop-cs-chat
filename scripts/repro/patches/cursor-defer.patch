@@ -1,0 +1,20 @@
+diff --git a/src/public/app/inbox.js b/src/public/app/inbox.js
+index 1c3ed93..d556335 100644
+--- a/src/public/app/inbox.js
++++ b/src/public/app/inbox.js
+@@ -872,2 +872,15 @@ function onEvent(type, e) {
+     if (m.author === "customer" && !counted) c.unread++
++    // 옛 꼴(재현 R-104 cursor-defer): 답장 칸에 초점이 있으면 커서를 지키려고 그리기를 미룸(초점이 빠지면 그림)
++    const typing = /** @type {HTMLElement | null} */ (document.activeElement)
++    if (typing?.closest(".a-reply")) {
++      typing.addEventListener(
++        "blur",
++        () => {
++          drawRows()
++          if (isOpen(c)) drawMessages(c, false)
++        },
++        { once: true },
++      )
++      return
++    }
+     drawRows()

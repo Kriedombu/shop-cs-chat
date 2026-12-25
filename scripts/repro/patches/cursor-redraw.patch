@@ -1,0 +1,15 @@
+diff --git a/src/public/app/inbox.js b/src/public/app/inbox.js
+index 1c3ed93..e9346d8 100644
+--- a/src/public/app/inbox.js
++++ b/src/public/app/inbox.js
+@@ -873,4 +873,9 @@ function onEvent(type, e) {
+     drawRows()
+-    if (state.openId === c.id && state.drawnId === c.id && !state.lost)
++    if (state.openId === c.id && state.drawnId === c.id && !state.lost) {
+       drawMessages(c, false)
++      // 옛 꼴(재현 R-104 cursor-redraw): 새 글마다 답장 칸을 다시 그림(쓰던 글은 drafts에서 되살리지만 노드 · 커서 · 초점은 새것)
++      const box = replyBox(c.id)
++      $.reply.replaceWith(box)
++      $.reply = box
++    }
+   } else if (type === "conversation.status") {

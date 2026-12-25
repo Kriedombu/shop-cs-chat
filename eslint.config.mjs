@@ -43,6 +43,7 @@ export default [
       "scripts/sian-compare.mjs",
       "scripts/lib/layout-check.mjs",
       "scripts/lib/contrast-check.mjs",
+      "scripts/repro/scenes/*.mjs",
     ],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
