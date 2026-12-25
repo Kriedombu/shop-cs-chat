@@ -3,7 +3,7 @@
 // ① 서버를 띄우는 곳은 먼저 포트가 비었는지(assertPortFree) — 앞 실행이 남긴 서버를 보고 지나가지 않게(데모 A 2026-12-19)
 //    앱 서버(spawn main.js)와 가상 쇼핑몰(serveShop — 순서 B4) 둘 다
 // ② 시험 포트는 4320-4349 안 · 파일 사이 겹치지 않음 — 서버 시험은 동시에 돈다(--test-concurrency)
-// ③ 고정 시간 기다림 금지 — 기다림은 test/helpers/until.mjs(조건이 설 때까지 다시 봄) 하나(원문 2장 18번) · 잠듦 앞단 sleep-proxy.mjs의 시계(무요청 타이머)는 기다림이 아니라 뺌(결정 D-044)
+// ③ 고정 시간 기다림 금지 — 기다림은 test/helpers/until.mjs(조건이 설 때까지 다시 봄) 하나(원문 2장 18번) · 잠듦 앞단 sleep-proxy.mjs의 시계(무요청 타이머) · cleanup.mjs의 정리 한도는 기다림이 아니라 뺌(결정 D-044 · ⑮)
 // ④ Chrome 띄우기 · 새 쪽 열기는 test/e2e/browser.mjs 한 곳
 // ⑤ axe와 건너뛸 규칙(KNOWN)은 test/e2e/axe.mjs 한 곳(화면이 생기면 — 데모 A 「베낀 목록」)
 // ⑥ 로그인 단추는 계정 값으로 고른다 — 글(form[aria-label=…])로 고르지 않음(데모 A 2026-12-19)
@@ -36,6 +36,7 @@
 //    맥락에 이어진 되찾기 쿠키로 뒤 시험의 방문자를 되찾아 그 토큰을 폐기했다(늦음 주입 — 남은 쪽의 다시 붙기를 붙잡았다 풂 — 옛 꼴 빨강 · 새 꼴 초록).
 //    R-018(T-111이 앞 시험 대화를 이어 씀)도 같은 꼴
 // ⑮ 재현 장면(scripts/repro/scenes)은 kit cleanup으로만 정리한다 — `await …close()` · `await …stop()`을 장면에 바로 쓰지 않는다.
+//    e2e 시험마다 맥락 닫기(test/e2e/browser.mjs afterEach)도 같은 cleanup(test/helpers/cleanup.mjs)으로 — CDP 한도(180초)만 믿지 않음(C-037 꼴 36)
 //    cleanup은 단계마다 한도를 두고 실패를 요약 한 줄로 남긴 채 다음으로(던지지 않음)
 //    까닭(H-10 2차 R-106): 과부하에 정리의 ctx.close()가 CDP 시간 초과로 던져 이미 본 판정(사고가 남)이 버려졌다 — finally에서 던진 오류는 return을 덮는다
 // ⑯ 같은 프로세스 앱(test/helpers/app.mjs)은 놀던 연결을 시험 길이보다 오래 쥐고(keepAliveTimeout ≥ 10초), 시험 파일은 반복문 안에서 DB에 줄마다 쓰지 않는다(.run — 도우미가 한 트랜잭션으로)
@@ -121,6 +122,8 @@ export function fixedWaitViolations(files) {
       ({ file, src }) =>
         // until.mjs는 다시 보는 간격 · sleep-proxy.mjs는 잠듦 앞단이 흉내 내는 시계(무요청 타이머 · 깨어나는 붙잡기 — 읽기 전 기다림이 아님 · 결정 D-044 P3)
         !file.endsWith("helpers/until.mjs") &&
+        // cleanup.mjs의 타이머는 정리 단계의 한도(넘으면 다음 단계로 — 읽기 전 기다림이 아님 · ⑮)
+        !file.endsWith("helpers/cleanup.mjs") &&
         !file.endsWith("helpers/sleep-proxy.mjs") &&
         WAIT.test(src),
     )
@@ -179,15 +182,21 @@ export function keepAliveViolations(files) {
     .map(({ file }) => file)
 }
 
-/** ⑮ 재현 장면은 kit cleanup으로만 정리 — 장면에 `await …close()` · `await …stop()`이 없고 cleanup을 부름 @param {F[]} files */
+/** ⑮ 재현 장면은 kit cleanup으로만 정리 — 장면에 `await …close()` · `await …stop()`이 없고 cleanup을 부름. e2e 시험마다 맥락 닫기(browser.mjs afterEach)도 cleanup으로(C-037 꼴 36) @param {F[]} files */
 export function sceneCleanupViolations(files) {
   return files
-    .filter(
-      ({ file, src }) =>
+    .filter(({ file, src }) => {
+      if (file.endsWith("e2e/browser.mjs"))
+        return (
+          !/\bafterEach\s*\([^]*?\bawait\s+cleanup\s*\(/.test(src) ||
+          /\bawait\s+[\w$.?()[\]]*\.close\s*\(/.test(src)
+        )
+      return (
         /scripts\/repro\/scenes\/[^/]+\.mjs$/.test(file) &&
         (/\bawait\s+[\w$.?()[\]]*\.(close|stop)\s*\(/.test(src) ||
-          !/\bawait\s+cleanup\s*\(\s*rec\b/.test(src)),
-    )
+          !/\bawait\s+cleanup\s*\(\s*rec\b/.test(src))
+      )
+    })
     .map(({ file }) => file)
 }
 
@@ -438,9 +447,20 @@ describe("시험 위생", () => {
     assert.ok(all.some((f) => f.file.endsWith("helpers/app.mjs")))
     assert.deepEqual(keepAliveViolations(all), [])
   })
-  it("⑮ 재현 장면은 kit cleanup으로만 정리", () => {
+  it("⑮ 재현 장면 · e2e 맥락 닫기는 cleanup으로만 정리", () => {
     assert.ok(all.some((f) => /scripts\/repro\/scenes\//.test(f.file)))
+    const browser = all.find((f) => f.file.endsWith("e2e/browser.mjs"))
+    assert.ok(browser)
     assert.deepEqual(sceneCleanupViolations(all), [])
+    // 위반 주입 — 옛 꼴(맥락마다 맨 await close)로 되돌리면 빨강
+    const old = browser.src.replace(
+      /await cleanup\([^]*?\n {2}\)\n/,
+      "for (const ctx of s?.values() ?? []) await ctx.close().catch(() => {})\n",
+    )
+    assert.ok(old !== browser.src, "주입할 자리가 있음")
+    assert.deepEqual(sceneCleanupViolations([{ ...browser, src: old }]), [
+      browser.file,
+    ])
   })
   it("⑭ 시험마다 새 브라우저 맥락 · 직접 만든 맥락은 닫음", () => {
     assert.ok(all.some((f) => f.file.endsWith("e2e/browser.mjs")))

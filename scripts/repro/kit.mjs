@@ -272,33 +272,8 @@ export async function within(cond, timeoutMs, what) {
   }
 }
 
-/**
- * 장면 정리(시험 위생 ⑮) — 단계마다 한도를 두고, 실패하거나 한도를 넘으면 요약에 한 줄 남기고 다음 단계로(던지지 않음)
- *   까닭(H-10 2차 R-106): 정리의 `await ctx.close()`가 과부하에 CDP 시간 초과로 던져, 이미 본 판정(사고가 남)이 버려졌다 —
- *   finally에서 던진 오류는 try의 return을 덮는다. 남은 Chrome은 scenario.mjs가 끝나며 함께 끝남(파이프로 붙음 — 시험 위생 ④)
- * @param {{ note: (s: string) => void }} rec @param {[string, () => unknown][]} steps @param {number} [limitMs]
- */
-export async function cleanup(rec, steps, limitMs = 20_000) {
-  for (const [what, step] of steps) {
-    /** @type {ReturnType<typeof setTimeout> | undefined} */
-    let timer
-    const over = new Promise((_, reject) => {
-      timer = setTimeout(
-        () => reject(new Error(`${limitMs / 1000}초 안에 끝나지 않음`)),
-        limitMs,
-      )
-    })
-    try {
-      await Promise.race([Promise.resolve().then(step), over])
-    } catch (e) {
-      rec.note(
-        `정리: ${what} — ${e instanceof Error ? e.message.split("\n")[0] : String(e)}(판정에는 넣지 않음)`,
-      )
-    } finally {
-      clearTimeout(timer)
-    }
-  }
-}
+// 장면 정리(시험 위생 ⑮) — 단계마다 한도 · 실패는 요약 한 줄 · 던지지 않음. e2e 맥락 닫기와 같은 도우미(R-106 · R-304 · C-037 꼴 36)
+export { cleanup } from "../../test/helpers/cleanup.mjs"
 
 // ───── 쇼핑몰 쪽 위젯 · 인박스 연결 띠 ─────
 

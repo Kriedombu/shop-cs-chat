@@ -2,6 +2,7 @@
 // 렌더 검사(kriedombu-ui checkRender) · axe는 화면이 생기는 순서에서 이 옆 한 곳(axe.mjs · render.mjs)에 붙인다
 import { afterEach, beforeEach } from "node:test"
 import puppeteer from "puppeteer"
+import { cleanup } from "../helpers/cleanup.mjs"
 
 /**
  * @param {{ blockThirdPartyCookies?: boolean }} [o] 제3자 쿠키 막기(T-46 — Chrome 시험 플래그: 분할하지 않은 제3자 쿠키를 막음 · README N16에서 잰 값)
@@ -30,10 +31,17 @@ let scope = null
 beforeEach(() => {
   scope = new Map()
 })
+// 맥락 닫기는 한도 안에서(시험 위생 ⑮ · C-037 꼴 36) — 과부하에 CDP가 멈춰도 다음 시험으로 가고 stderr에 한 줄
 afterEach(async () => {
   const s = scope
   scope = null
-  for (const ctx of s?.values() ?? []) await ctx.close().catch(() => {})
+  await cleanup(
+    { note: (line) => process.stderr.write(`${line}\n`) },
+    [...(s?.values() ?? [])].map((ctx, i) => [
+      `시험 맥락 ${i + 1} 닫기`,
+      () => ctx.close(),
+    ]),
+  )
 })
 
 /** 새 쪽이 들 맥락 — 브라우저면 지금 시험의 맥락(없으면 만듦) · 맥락을 넘기면 그것 @param {import("puppeteer").Browser | import("puppeteer").BrowserContext} b */
