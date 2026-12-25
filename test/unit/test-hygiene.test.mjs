@@ -123,8 +123,14 @@ export function browserViolations(files) {
   return files
     .filter(
       ({ file, src }) =>
-        !file.endsWith("e2e/browser.mjs") &&
-        /\.newPage\s*\(|puppeteer\.launch\s*\(/.test(src),
+        (!file.endsWith("e2e/browser.mjs") &&
+          /\.newPage\s*\(|puppeteer\.launch\s*\(/.test(src)) ||
+        // 띄우는 곳은 파이프로 붙음 — 띄운 node가 죽으면 Chrome도 끝남(고아 Chrome 없음 · 2026-12-26 잼)
+        (file.endsWith("e2e/browser.mjs") &&
+          /puppeteer\.launch\s*\(/.test(src) &&
+          !/puppeteer\.launch\s*\(\{[^]*?\bpipe:\s*true\b[^]*?\}\s*\)/.test(
+            src,
+          )),
     )
     .map(({ file }) => file)
 }
@@ -365,7 +371,7 @@ describe("시험 위생", () => {
   it("③ 고정 시간 기다림 없음(until 하나)", () => {
     assert.deepEqual(fixedWaitViolations(tests), [])
   })
-  it("④ Chrome 띄우기 · 새 쪽은 e2e/browser.mjs 한 곳", () => {
+  it("④ Chrome 띄우기 · 새 쪽은 e2e/browser.mjs 한 곳 · 파이프로 붙음", () => {
     assert.deepEqual(browserViolations(all), [])
   })
   it("⑭ 시험마다 새 브라우저 맥락 · 직접 만든 맥락은 닫음", () => {
@@ -609,8 +615,16 @@ describe("시험 위생", () => {
         { file: "a.test.mjs", src: "const p = await browser.newPage()" },
         { file: "b.test.mjs", src: "await puppeteer.launch()" },
         { file: "test/e2e/browser.mjs", src: "browser.newPage()" },
+        {
+          file: "x/test/e2e/browser.mjs",
+          src: "return puppeteer.launch({ timeout: 30_000 })",
+        },
+        {
+          file: "ok/test/e2e/browser.mjs",
+          src: "return puppeteer.launch({ timeout: 30_000, pipe: true })",
+        },
       ]),
-      ["a.test.mjs", "b.test.mjs"],
+      ["a.test.mjs", "b.test.mjs", "x/test/e2e/browser.mjs"],
     )
     assert.deepEqual(
       contextViolations([

@@ -9,6 +9,11 @@ import puppeteer from "puppeteer"
 export async function launch(o = {}) {
   return puppeteer.launch({
     timeout: 30_000,
+    // 파이프로 붙음(시험 위생 ④) — 띄운 node가 SIGKILL 등으로 죽으면 파이프가 닫혀 Chrome도 끝남.
+    //   기본(웹소켓)은 Chrome을 따로 프로세스 묶음으로 띄워(@puppeteer/browsers detached) 실행기가 묶음째 끊어도 닿지 않고,
+    //   node의 종료 처리기가 돌지 못하면 고아로 남는다(2026-12-26 잼: node SIGKILL 뒤 기본 · detached:false는 남음 · pipe는 끝남 —
+    //   끊긴 장면의 Chrome 넷이 약 1.95GB를 쥔 채 H-10 2차 내내 남아 과부하를 보탰다)
+    pipe: true,
     args: o.blockThirdPartyCookies
       ? ["--test-third-party-cookie-phaseout"]
       : [],
