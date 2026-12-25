@@ -8,6 +8,7 @@ import { after, before, describe, it } from "node:test"
 import { COPY } from "../../src/copy.js"
 import { startServer } from "../helpers/server.mjs"
 import { until } from "../helpers/until.mjs"
+import { visitorNew } from "../helpers/visitor.mjs"
 import { fontsReady, launch, openPage, visit } from "./browser.mjs"
 import { screenProblems } from "./render.mjs"
 
@@ -803,7 +804,10 @@ describe("Chrome — 늦게 온 응답이 더 새 값을 덮지 않음(T-88 · �
     const { page, errors, net } = await newPage()
     try {
       await login(page)
-      const c = await findConversation(page, (x) => x.status === "waiting")
+      // 제 대화(대기) — 시드 대화는 앞 시험이 바꿔 둠
+      const c = {
+        id: (await visitorNew(s.url, "T88 상태 늦은 응답")).conversationId,
+      }
       await openConv(page, c.id)
       /** @type {import("puppeteer").HTTPRequest[]} */
       const held = []
@@ -854,14 +858,15 @@ describe("Chrome — 늦게 온 응답이 더 새 값을 덮지 않음(T-88 · �
     const { page, errors, net } = await newPage()
     try {
       await login(page)
-      const all = await allConversations(page)
-      const ids = await page.$$eval("a.s-item", (as) =>
-        as.map((x) => /** @type {HTMLElement} */ (x).dataset.id ?? ""),
-      )
-      const [a, b] = ids
-        .map((id) => all.find((x) => x.id === id))
-        .filter((x) => x && x.labels.length === 0)
-      assert.ok(a && b, "라벨 없는 대기 줄 둘")
+      // 제 대화 둘(대기 · 라벨 없음 · 목록 맨 위) — 시드 대화는 앞 시험이 바꿔 둠
+      const a = {
+        id: (await visitorNew(s.url, "T88 알림 칸 A")).conversationId,
+      }
+      const b = {
+        id: (await visitorNew(s.url, "T88 알림 칸 B")).conversationId,
+      }
+      await shown(page, `a.s-item[data-id="${a.id}"]`)
+      await shown(page, `a.s-item[data-id="${b.id}"]`)
       await page.click(`a.s-item[data-id="${a.id}"]`)
       await shown(page, OPENER)
       /** @type {import("puppeteer").HTTPRequest[]} */
@@ -903,10 +908,10 @@ describe("Chrome — 늦게 온 응답이 더 새 값을 덮지 않음(T-88 · �
     const { page, errors, net } = await newPage()
     try {
       await login(page)
-      const c = await findConversation(
-        page,
-        (x) => x.status === "waiting" && x.labels.length === 0,
-      )
+      // 제 대화(대기 · 라벨 없음) — 시드 대화는 앞 시험이 바꿔 둠
+      const c = {
+        id: (await visitorNew(s.url, "T88 라벨 늦은 응답")).conversationId,
+      }
       const labels = await tenantLabels(page)
       const l1 = labels.find((l) => l.name === "파손 접수")
       const l2 = labels.find((l) => l.name !== "파손 접수")

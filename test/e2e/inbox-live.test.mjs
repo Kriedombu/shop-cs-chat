@@ -10,9 +10,9 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, before, describe, it } from "node:test"
 import { COPY } from "../../src/copy.js"
-import seedData from "../../src/server/seed-data.json" with { type: "json" }
 import { startServer } from "../helpers/server.mjs"
 import { until } from "../helpers/until.mjs"
+import { visitorNew as newVisitor } from "../helpers/visitor.mjs"
 import { fontsReady, launch, openPage, visit } from "./browser.mjs"
 import { screenProblems } from "./render.mjs"
 
@@ -179,16 +179,7 @@ const post = (path, body, headers = {}) =>
   })
 
 /** 손님이 위젯으로 새 문의 @param {string} body */
-async function visitorNew(body) {
-  const r = await post(`/api/w/${seedData.widgets.a}/conversations`, {
-    body,
-    clientId: crypto.randomUUID(),
-  })
-  assert.equal(r.status, 201, `새 문의 ${r.status}`)
-  return /** @type {{ conversationId: string, token: string }} */ (
-    await r.json()
-  )
-}
+const visitorNew = (/** @type {string} */ body) => newVisitor(s.url, body)
 
 /** 손님 글 @param {{ conversationId: string, token: string }} v @param {string} body */
 async function visitorSay(v, body) {

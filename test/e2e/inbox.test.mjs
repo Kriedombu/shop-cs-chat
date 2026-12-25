@@ -5,6 +5,7 @@ import { after, before, describe, it } from "node:test"
 import { COPY } from "../../src/copy.js"
 import { until } from "../helpers/until.mjs"
 import { startServer } from "../helpers/server.mjs"
+import { visitorNew } from "../helpers/visitor.mjs"
 import { fontsReady, launch, openPage, visit } from "./browser.mjs"
 import { screenProblems } from "./render.mjs"
 
@@ -828,10 +829,11 @@ describe("Chrome — 상담 인박스 화면", () => {
       )
     try {
       await login(page)
-      const [a, b] = await page.$$eval("a.s-item", (as) =>
-        as.slice(0, 2).map((x) => /** @type {HTMLElement} */ (x).dataset.id),
-      )
-      assert.ok(a && b, "대기 줄 둘")
+      // 제 대화 둘(대기 · 목록 맨 위) — 시드 대화는 앞 시험이 바꿔 둠
+      const a = (await visitorNew(s.url, "T89 손님 A")).conversationId
+      const b = (await visitorNew(s.url, "T89 손님 B")).conversationId
+      await shown(page, `a.s-item[data-id="${a}"]`)
+      await shown(page, `a.s-item[data-id="${b}"]`)
       target = a
       await page.click(`a.s-item[data-id="${a}"]`)
       await shown(page, ".a-reply textarea")
