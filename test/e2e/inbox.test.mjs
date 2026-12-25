@@ -782,4 +782,116 @@ describe("Chrome — 상담 인박스 화면", () => {
       await page.close()
     }
   })
+
+  it("T-89 답장을 보내는 동안(붙잡아 둠) 이어 씀 → 보낸 글만 떼고 이어 쓴 글은 남음 · 다른 대화에 갔다 오면 「보내는 중」을 이어 받고 같은 글을 두 번 보내지 않음", async () => {
+    const { page, errors } = await newPage()
+    /** @type {import("puppeteer").HTTPRequest[]} */
+    const held = []
+    /** @type {string[]} */
+    const posts = []
+    let target = ""
+    await page.setRequestInterception(true)
+    page.on("request", (r) => {
+      if (r.isInterceptResolutionHandled()) return
+      if (
+        target &&
+        r.method() === "POST" &&
+        new URL(r.url()).pathname ===
+          `/api/inbox/conversations/${target}/messages`
+      ) {
+        posts.push(JSON.parse(r.postData() ?? "{}").body)
+        held.push(r)
+        return
+      }
+      void r.continue()
+    })
+    const release = () => {
+      for (const r of held.splice(0)) void r.continue()
+    }
+    const SEND = ".a-reply .s-btn[data-v='primary']"
+    const value = () =>
+      page.$eval(
+        ".a-reply textarea",
+        (t) => /** @type {HTMLTextAreaElement} */ (t).value,
+      )
+    /** 보내기가 끝남(보내는 중이 풀림) · 그 글이 메시지 줄에 @param {string} body */
+    const sentAs = (body) =>
+      until(
+        async () =>
+          (await page.$(`${SEND}[aria-busy]`)) === null &&
+          (
+            await page.$$eval(".s-msg .s-bub", (b) =>
+              b.map((x) => x.textContent ?? ""),
+            )
+          ).includes(body),
+        { what: `보낸 글 「${body}」` },
+      )
+    try {
+      await login(page)
+      const [a, b] = await page.$$eval("a.s-item", (as) =>
+        as.slice(0, 2).map((x) => /** @type {HTMLElement} */ (x).dataset.id),
+      )
+      assert.ok(a && b, "대기 줄 둘")
+      target = a
+      await page.click(`a.s-item[data-id="${a}"]`)
+      await shown(page, ".a-reply textarea")
+
+      // ① 보내는 동안 이어 씀 → 성공 뒤 보낸 글만 떼고 이어 쓴 글은 남음
+      await page.type(".a-reply textarea", "T89 첫 답")
+      await page.click(SEND)
+      await until(async () => held.length === 1, { what: "첫 답(붙잡음)" })
+      await page.type(".a-reply textarea", " 이어 씀")
+      release()
+      await sentAs("T89 첫 답")
+      assert.equal(await value(), "이어 씀")
+
+      // ② 보내는 동안 다른 대화로 갔다 돌아옴 → 새 답장 칸이 「보내는 중」을 이어 받음 · 다시 보내지 못함
+      await page.focus(".a-reply textarea")
+      await page.keyboard.down("Control")
+      await page.keyboard.press("KeyA")
+      await page.keyboard.up("Control")
+      await page.keyboard.press("Backspace")
+      await page.type(".a-reply textarea", "T89 둘째 답")
+      await page.click(SEND)
+      await until(async () => held.length === 1, { what: "둘째 답(붙잡음)" })
+      await page.click(`a.s-item[data-id="${b}"]`)
+      await until(
+        async () =>
+          new URL(page.url()).pathname === `/inbox/c/${b}` &&
+          (await value()) === "",
+        { what: "다른 대화의 답장 칸" },
+      )
+      await page.goBack()
+      await until(
+        async () =>
+          new URL(page.url()).pathname === `/inbox/c/${a}` &&
+          (await page.$(`${SEND}[aria-busy='true']:disabled`)) !== null,
+        { what: "돌아온 답장 칸이 보내는 중" },
+      )
+      assert.equal(await value(), "T89 둘째 답")
+      await page.focus(".a-reply textarea")
+      await page.keyboard.down("Control")
+      await page.keyboard.press("Enter")
+      await page.keyboard.up("Control")
+      release()
+      await sentAs("T89 둘째 답")
+      assert.equal(await value(), "")
+      // 보낸 요청은 하나씩 — 돌아온 칸에서 같은 글을 다시 보내지 않음
+      assert.deepEqual(posts, ["T89 첫 답", "T89 둘째 답"])
+      const server = await page.evaluate(
+        async (id) => (await fetch(`/api/inbox/conversations/${id}`)).json(),
+        a,
+      )
+      assert.equal(
+        server.messages.filter(
+          (/** @type {{ body: string }} */ m) => m.body === "T89 둘째 답",
+        ).length,
+        1,
+      )
+      assert.deepEqual(errors, [])
+    } finally {
+      release()
+      await page.close()
+    }
+  })
 })

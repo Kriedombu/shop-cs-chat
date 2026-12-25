@@ -209,6 +209,71 @@ function loadDrafts() {
 
 const drafts = loadDrafts()
 
+/**
+ * 차례 번호 — 대화의 같은 값(상태 · 라벨)을 바꾸는 요청을 보낼 때와 그 값의 이벤트가 올 때 올림. 응답은 번호가 그대로일 때만 그 값을 씀:
+ * 그사이 다시 눌렀거나 이벤트(내 것 · 동료 것)가 왔으면 늦게 온 응답이 더 새 값을 덮지 않음. 스냅샷은 모두 지움(screens.md 공통 기준 「늦게 온 응답」 · T-88 · 결정 D-043)
+ * @type {Map<string, number>}
+ */
+const turns = new Map()
+/** @param {string} key @returns {number} */
+function nextTurn(key) {
+  const n = (turns.get(key) ?? 0) + 1
+  turns.set(key, n)
+  return n
+}
+/** @param {string} key @param {number | undefined} n */
+const isTurn = (key, n) => turns.get(key) === n
+
+/**
+ * 보내는 중인 답장 — 대화마다 하나. 답장 칸을 다시 만들어도(다른 대화에 갔다 옴) 그 보내기를 이어 받아 「보내는 중」 · 결과를 그림:
+ * 같은 글을 다른 clientId로 두 번 보내지 않고, 늦게 온 성공이 그사이 이어 쓴 글을 지우지 않음(screens.md 공통 기준 「늦게 온 응답」 · T-89 · 결정 D-043)
+ * @typedef {{ body: string, clientId: string, ref: SuggestionRef | undefined, statusTurn: number | undefined, done: Promise<import("./lib.js").Reply> }} Sending
+ * @type {Map<string, Sending>}
+ */
+const replying = new Map()
+
+/**
+ * 보낸 뒤 칸에 남길 글 — 보낸 글로 시작하면 그 뒤에 이어 쓴 글만 · 보낸 글을 고쳤으면 그대로(보내는 동안 쓴 글을 지우지 않음 · T-89)
+ * @param {string} value @param {string} sent
+ */
+function afterSent(value, sent) {
+  const v = value.trimStart()
+  return v.startsWith(sent) ? v.slice(sent.length).trimStart() : value
+}
+
+/**
+ * 보낸 답장을 상태에 — 한 번(어느 답장 칸이 받든). 쓰던 글은 보낸 글을 뗀 나머지로 · 고른 후보 참조는 보낸 것과 같을 때만 지움(그사이 새로 고른 후보는 남음)
+ * @param {string} id @param {Sending} job @param {import("./lib.js").Reply} r
+ */
+function replied(id, job, r) {
+  if (replying.get(id) === job) replying.delete(id)
+  if (r.status !== 200 && r.status !== 201) return
+  const d = drafts.get(id)
+  if (d) {
+    const sameRef =
+      d.ref?.runId === job.ref?.runId && d.ref?.index === job.ref?.index
+    setDraft(id, afterSent(d.body, job.body), sameRef ? null : d.ref)
+  }
+  const c = state.convs.get(id)
+  if (!c) return
+  /** @type {Message} */
+  const m = r.data.message
+  if (!c.messages.some((x) => x.id === m.id)) c.messages.push(m)
+  // 대기에 답하면 처리 중(서버 규칙 — inbox.js reply) · 그사이 상태 이벤트가 왔으면 그 값 그대로
+  if (c.status === "waiting" && isTurn(`status:${id}`, job.statusTurn))
+    c.status = "in_progress"
+  if (m.createdAt >= c.lastMessageAt) {
+    c.lastMessageAt = m.createdAt
+    c.preview = previewOf(m.body)
+  }
+  c.unread = 0
+  drawRows()
+  if (state.drawnId === id && !state.lost) {
+    drawMessages(c, true)
+    drawHead(c)
+  }
+}
+
 function saveDrafts() {
   try {
     sessionStorage.setItem(
@@ -737,6 +802,7 @@ function onSnapshot(e) {
     ]),
   )
   state.labels = Array.isArray(data.labels) ? data.labels : []
+  turns.clear()
   state.ready = true
   state.expectSnap = false
   state.failures = 0
@@ -805,6 +871,7 @@ function onEvent(type, e) {
     if (state.openId === c.id && state.drawnId === c.id && !state.lost)
       drawMessages(c, false)
   } else if (type === "conversation.status") {
+    nextTurn(`status:${c.id}`)
     if (c.status === d.status) return
     c.status = d.status
     drawRows()
@@ -815,6 +882,7 @@ function onEvent(type, e) {
     c.unread = 0
     drawRows()
   } else if (type === "conversation.labels") {
+    nextTurn(`labels:${c.id}`)
     /** @type {Label[]} */
     const next = d.labels
     if (JSON.stringify(next) === JSON.stringify(c.labels)) return
@@ -1570,6 +1638,7 @@ async function changeStatus(id, to, busy, back) {
     busy.setAttribute("aria-busy", "true")
     label.textContent = T.changing
   }
+  const turn = nextTurn(`status:${id}`)
   const r = await api(
     `/api/inbox/conversations/${encodeURIComponent(id)}/status`,
     {
@@ -1582,17 +1651,20 @@ async function changeStatus(id, to, busy, back) {
       busy.disabled = false
       busy.removeAttribute("aria-busy")
       label.textContent = before ?? ""
+    }
+    // 알림 칸은 지금 연 대화의 것 — 그사이 다른 대화로 갔으면 건드리지 않음
+    if (busy && state.drawnId === id && !state.lost)
       put(
         $.convNotice,
         part({ k: "banner", tone: "danger", t: T.statusFailed }),
       )
-    }
     return false
   }
-  put($.convNotice, null)
+  if (state.drawnId === id && !state.lost) put($.convNotice, null)
   const c = state.convs.get(id)
   if (c) {
-    c.status = to
+    // 그사이 다시 바꿨거나 상태 이벤트가 왔으면 그 값이 더 새것 — 이 응답으로 되돌리지 않음
+    if (isTurn(`status:${id}`, turn)) c.status = to
     drawRows()
     if (state.drawnId === id && !state.lost) {
       drawHead(c)
@@ -1820,11 +1892,25 @@ function labelPicker(id) {
     put(err, null)
   }
 
-  /** 서버 답을 상태에 · 실패는 띠 @param {{ status: number, data: any }} r @param {() => void} again */
+  /**
+   * 라벨 바꾸기 보냄 — 차례 번호와 함께(말풍선을 닫았다 열어 앞 요청이 아직 오는 중이어도 늦게 온 쪽이 덮지 않게 · T-88)
+   * @param {{ add?: string[], remove?: string[] }} body
+   */
+  const post = async (body) => {
+    const turn = nextTurn(`labels:${id}`)
+    const r = await api(
+      `/api/inbox/conversations/${encodeURIComponent(id)}/labels`,
+      { method: "POST", body },
+    )
+    return { ...r, turn }
+  }
+
+  /** 서버 답을 상태에 · 실패는 띠 @param {{ status: number, data: any, turn: number }} r @param {() => void} again */
   const settle = (r, again) => {
     const c = conv()
     if (r.status === 200 && c) {
-      c.labels = r.data.labels
+      // 그사이 다른 라벨 바꾸기를 보냈거나 라벨 이벤트가 왔으면 그 목록이 더 새것
+      if (isTurn(`labels:${id}`, r.turn)) c.labels = r.data.labels
       put(err, null)
       drawRows()
       drawLabelNav()
@@ -1841,10 +1927,7 @@ function labelPicker(id) {
     busyWant = want
     clearErr()
     fill()
-    const r = await api(
-      `/api/inbox/conversations/${encodeURIComponent(id)}/labels`,
-      { method: "POST", body: want ? { add: [lid] } : { remove: [lid] } },
-    )
+    const r = await post(want ? { add: [lid] } : { remove: [lid] })
     busy = null
     settle(r, () => void toggle(lid, want))
   }
@@ -1879,10 +1962,7 @@ function labelPicker(id) {
     busyWant = true
     fill()
     rows.get(made.id)?.box.focus()
-    const r2 = await api(
-      `/api/inbox/conversations/${encodeURIComponent(id)}/labels`,
-      { method: "POST", body: { add: [made.id] } },
-    )
+    const r2 = await post({ add: [made.id] })
     busy = null
     settle(r2, () => void toggle(made.id, true))
   }
@@ -2320,7 +2400,7 @@ function replyBox(id) {
   foot.dataset.v = "between"
   foot.append(sug.opener, send)
   /** @type {string | null} */
-  let clientId = null
+  let clientId = replying.get(id)?.clientId ?? null
   let busy = false
   let blocked = false
   const sync = () => {
@@ -2348,52 +2428,51 @@ function replyBox(id) {
   async function submit() {
     const body = ta.value.trim()
     if (!body || busy || blocked) return
-    busy = true
     clientId ??= newClientId()
+    // 고른 후보가 있으면 참조를 실음 — 「고쳐 보냄」 · 「그대로 보냄」은 서버가 정함(A7)
+    const ref = drafts.get(id)?.ref
+    /** @type {Sending} */
+    const job = {
+      body,
+      clientId,
+      ref,
+      statusTurn: turns.get(`status:${id}`),
+      done: api(`/api/inbox/conversations/${encodeURIComponent(id)}/messages`, {
+        method: "POST",
+        body: ref ? { body, clientId, suggestion: ref } : { body, clientId },
+      }),
+    }
+    replying.set(id, job)
+    // 상태에 쓰기는 먼저 한 번(이 칸이 그사이 물러나도) — 칸 그리기는 follow가
+    void job.done.then((r) => replied(id, job, r))
+    await follow(job, true)
+  }
+
+  /**
+   * 보내는 중을 이 칸에 그리고 결과를 받음 — 이 칸이 물러났으면(다른 대화로 감) 그리지 않음 · 다시 연 칸이 이어 받음
+   * @param {Sending} job @param {boolean} mine 이 칸에서 보냄(보낸 뒤 초점을 입력 칸으로)
+   */
+  async function follow(job, mine) {
+    busy = true
+    clientId = job.clientId
     const label = /** @type {HTMLElement} */ (send.querySelector(".s-bt"))
     send.setAttribute("aria-busy", "true")
     label.textContent = T.sending
     sync()
     put(err, null)
-    // 고른 후보가 있으면 참조를 실음 — 「고쳐 보냄」 · 「그대로 보냄」은 서버가 정함(A7)
-    const ref = drafts.get(id)?.ref
-    const r = await api(
-      `/api/inbox/conversations/${encodeURIComponent(id)}/messages`,
-      {
-        method: "POST",
-        body: ref ? { body, clientId, suggestion: ref } : { body, clientId },
-      },
-    )
+    const r = await job.done
+    if (!box.isConnected) return
     busy = false
     send.removeAttribute("aria-busy")
     label.textContent = T.send
     if (r.status === 200 || r.status === 201) {
-      ta.value = ""
-      setDraft(id, "")
+      // 보내는 동안 이어 쓴 글은 남김 — 보낸 글만 뗌
+      ta.value = afterSent(ta.value, job.body)
       clientId = null
       sync()
       // 보낸 뒤 판은 닫힘(A12)
       sug.close(false)
-      ta.focus()
-      // 보낸 글은 응답으로 바로 붙임 — 같은 메시지의 이벤트는 ID로 걸러짐
-      const c = state.convs.get(id)
-      if (c) {
-        /** @type {Message} */
-        const m = r.data.message
-        if (!c.messages.some((x) => x.id === m.id)) c.messages.push(m)
-        // 대기에 답하면 처리 중(서버 규칙 — inbox.js reply)
-        if (c.status === "waiting") c.status = "in_progress"
-        if (m.createdAt >= c.lastMessageAt) {
-          c.lastMessageAt = m.createdAt
-          c.preview = previewOf(m.body)
-        }
-        c.unread = 0
-        drawRows()
-        if (state.drawnId === id && !state.lost) {
-          drawMessages(c, true)
-          drawHead(c)
-        }
-      }
+      if (mine) ta.focus()
       return
     }
     sync()
@@ -2409,6 +2488,10 @@ function replyBox(id) {
       ),
     )
   }
+
+  // 이 대화의 답장을 보내는 중이면(다른 대화에 갔다 옴) 그 보내기를 이어 받음
+  const going = replying.get(id)
+  if (going) void follow(going, false)
 
   box.append(sug.slot, field, err, foot)
   return box
@@ -2947,6 +3030,8 @@ async function sendMock() {
   const scenario = mock.scenario
   const channel = mock.channel
   const inquiryId = scenario === "new" ? undefined : mockItem()?.inquiryId
+  // 보내는 동안 바뀔 수 있는 고름(채널 · 문의) — 새 문의 결과는 그대로일 때만 그 문의를 고름(T-105)
+  const picked = mock.inquiryId
   mock.sending = true
   drawMockForm()
   const r = await api("/api/inbox/mock-channel/send", {
@@ -2957,7 +3042,12 @@ async function sendMock() {
   if (state.page !== "mock") return
   if (r.status === 200) {
     put($.mockResult, mockResult(scenario, r.data))
-    if (scenario === "new") mock.inquiryId = r.data.inquiryId
+    if (
+      scenario === "new" &&
+      mock.channel === channel &&
+      mock.inquiryId === picked
+    )
+      mock.inquiryId = r.data.inquiryId
   } else if (r.status === 429 && r.data?.error === "rate_limited") {
     // 거절 — Retry-After 동안 보내기 단추를 막음(서버 본문 retryAfter · 초)
     put($.mockResult, null)

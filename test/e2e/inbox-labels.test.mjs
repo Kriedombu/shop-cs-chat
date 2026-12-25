@@ -788,6 +788,172 @@ describe("Chrome — 라벨 달기 · 거르기(SC-3.2 · SC-2.1)", () => {
     })
 })
 
+describe("Chrome — 늦게 온 응답이 더 새 값을 덮지 않음(T-88 · 결정 D-043)", () => {
+  /** 이 대화의 이 쓰기 요청인지 @param {import("puppeteer").HTTPRequest} r @param {string} id @param {"status" | "labels"} what */
+  const isWrite = (r, id, what) =>
+    r.method() === "POST" &&
+    new URL(r.url()).pathname === `/api/inbox/conversations/${id}/${what}`
+  /** 그 칸의 상태 알약 글(라벨 알약 · 단추 글은 뺌) @param {import("puppeteer").Page} page @param {string} scope */
+  const statusPills = (page, scope) =>
+    page.$$eval(`${scope} .s-badge:not([data-label])`, (bs) =>
+      bs.map((b) => b.textContent ?? ""),
+    )
+
+  it("T-88 상태: 내 「완료」 응답(붙잡아 둠)보다 이벤트(내 것 · 동료의 「처리 중」)가 먼저 옴 → 늦게 온 응답이 「완료」로 되돌리지 않음", async () => {
+    const { page, errors, net } = await newPage()
+    try {
+      await login(page)
+      const c = await findConversation(page, (x) => x.status === "waiting")
+      await openConv(page, c.id)
+      /** @type {import("puppeteer").HTTPRequest[]} */
+      const held = []
+      net.hook = (r) =>
+        isWrite(r, c.id, "status") ? (held.push(r), true) : false
+      await page.click(".a-head .a-anchor .s-btn:nth-child(1)")
+      await until(async () => held.length === 1, { what: "완료 요청(붙잡음)" })
+      net.hook = null
+      // 서버는 내 「완료」를 먼저 받고(그 응답 본문을 늦게 줌) 동료가 「처리 중」으로 바꿈 — 이벤트 둘이 응답보다 먼저 옴
+      const url = `/api/inbox/conversations/${c.id}/status`
+      const mine = await post(page, url, { status: "done" })
+      assert.equal(mine.status, 200)
+      assert.equal(
+        (await post(page, url, { status: "in_progress" })).status,
+        200,
+      )
+      await until(
+        async () =>
+          (await textOf(page, ".a-head")).includes(T.status.in_progress),
+        { what: "동료의 처리 중" },
+      )
+      await respondJson(
+        /** @type {import("puppeteer").HTTPRequest} */ (held[0]),
+        200,
+        mine.data,
+      )
+      // 응답을 받아 그림(알림) — 그 뒤에도 머리 · 목록 줄은 서버 값 그대로
+      await until(
+        async () =>
+          (await page.evaluate(() => document.body.innerText)).includes(
+            T.statusChanged(T.status.done),
+          ),
+        { what: "바꿈 알림(늦게 온 응답)" },
+      )
+      assert.deepEqual(await statusPills(page, ".a-head"), [
+        T.status.in_progress,
+      ])
+      assert.deepEqual(await statusPills(page, `a.s-item[data-id="${c.id}"]`), [
+        T.status.in_progress,
+      ])
+      assert.deepEqual(errors, [])
+    } finally {
+      await page.close()
+    }
+  })
+
+  it("T-88 상태: 바꾸는 중(붙잡아 둠) 다른 대화로 감 → 늦게 온 실패가 그 대화에 「상태를 바꾸지 못했습니다」를 띄우지 않음", async () => {
+    const { page, errors, net } = await newPage()
+    try {
+      await login(page)
+      const all = await allConversations(page)
+      const ids = await page.$$eval("a.s-item", (as) =>
+        as.map((x) => /** @type {HTMLElement} */ (x).dataset.id ?? ""),
+      )
+      const [a, b] = ids
+        .map((id) => all.find((x) => x.id === id))
+        .filter((x) => x && x.labels.length === 0)
+      assert.ok(a && b, "라벨 없는 대기 줄 둘")
+      await page.click(`a.s-item[data-id="${a.id}"]`)
+      await shown(page, OPENER)
+      /** @type {import("puppeteer").HTTPRequest[]} */
+      const held = []
+      net.hook = (r) =>
+        isWrite(r, a.id, "status") ? (held.push(r), true) : false
+      await page.click(".a-head .a-anchor .s-btn:nth-child(1)")
+      await until(async () => held.length === 1, { what: "상태 요청(붙잡음)" })
+      // 손잡이는 A의 상태 요청만 붙잡음 — 그대로 둔 채 다른 대화로
+      await page.click(`a.s-item[data-id="${b.id}"]`)
+      await until(
+        async () =>
+          new URL(page.url()).pathname === `/inbox/c/${b.id}` &&
+          (await page.$(OPENER)) !== null,
+        { what: "다른 대화" },
+      )
+      await respondJson(
+        /** @type {import("puppeteer").HTTPRequest} */ (held[0]),
+        500,
+        { error: "internal" },
+      )
+      // 늦게 온 실패를 받은 뒤의 일 — 이 대화의 라벨 달기(알림 칸을 건드리지 않음)가 끝날 때까지
+      await openPicker(page)
+      await clickRow(page, "파손 접수")
+      await untilChecked(page, "파손 접수", true)
+      assert.equal(
+        (await page.evaluate(() => document.body.innerText)).includes(
+          T.statusFailed,
+        ),
+        false,
+      )
+      assert.deepEqual(errors, [])
+    } finally {
+      await page.close()
+    }
+  })
+
+  it("T-88 라벨: 내 달기 응답(붙잡아 둠)보다 이벤트(내 것 · 동료의 달기)가 먼저 옴 → 늦게 온 응답의 목록이 더 새 라벨을 지우지 않음", async () => {
+    const { page, errors, net } = await newPage()
+    try {
+      await login(page)
+      const c = await findConversation(
+        page,
+        (x) => x.status === "waiting" && x.labels.length === 0,
+      )
+      const labels = await tenantLabels(page)
+      const l1 = labels.find((l) => l.name === "파손 접수")
+      const l2 = labels.find((l) => l.name !== "파손 접수")
+      assert.ok(l1 && l2, "라벨 둘")
+      await openConv(page, c.id)
+      await openPicker(page)
+      /** @type {import("puppeteer").HTTPRequest[]} */
+      const held = []
+      net.hook = (r) =>
+        isWrite(r, c.id, "labels") ? (held.push(r), true) : false
+      await clickRow(page, l1.name)
+      await until(async () => held.length === 1, { what: "달기 요청(붙잡음)" })
+      net.hook = null
+      // 서버는 내 달기를 먼저 받고(그 응답 본문을 늦게 줌) 동료가 다른 라벨을 닮 — 이벤트 둘이 응답보다 먼저 옴
+      const url = `/api/inbox/conversations/${c.id}/labels`
+      const mine = await post(page, url, { add: [l1.id] })
+      assert.equal(mine.status, 200)
+      assert.equal((await post(page, url, { add: [l2.id] })).status, 200)
+      await until(async () => (await rowPills(page, c.id)).length === 2, {
+        what: "동료가 단 라벨",
+      })
+      await respondJson(
+        /** @type {import("puppeteer").HTTPRequest} */ (held[0]),
+        200,
+        mine.data,
+      )
+      // 응답을 받아 그 줄의 「바꾸는 중」이 풀림 — 그 뒤에도 라벨 둘
+      await untilChecked(page, l1.name, true)
+      assert.deepEqual(
+        (await rowPills(page, c.id)).sort(),
+        [l1.name, l2.name].sort(),
+      )
+      assert.equal(
+        (await pickerRows(page)).find((r) => r.name === l2.name)?.checked,
+        true,
+      )
+      assert.deepEqual(
+        (await serverLabels(page, c.id)).sort(),
+        [l1.name, l2.name].sort(),
+      )
+      assert.deepEqual(errors, [])
+    } finally {
+      await page.close()
+    }
+  })
+})
+
 describe("Chrome — 라벨 상태 화면(T-140 T-141 T-145)", () => {
   for (const theme of /** @type {const} */ (["light", "dark"]))
     it(`T-140 T-141 T-145 SC-3.2 · SC-2.1 상태 × 360 · 768 · 1280 · ${theme === "light" ? "밝음" : "어두움"} — 목록 · 거른 목록 · 서랍 · 없는 라벨 · 머리(없음 · 다섯) · 말풍선 기본 · 찾기 · 바꾸는 중 · 거절 · 오류 · 한도 · 긴 라벨`, async () => {

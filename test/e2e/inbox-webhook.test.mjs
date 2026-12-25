@@ -811,6 +811,67 @@ describe("Chrome — 모의 채널 보내기(SC-7)", () => {
 
 // 상태 그림은 고객사 B 상담원으로 — 보내기 빈도 한도(상담원마다 1분 30번)를 앞 시험(고객사 A)과 나눠 씀 ·
 // 같은 쪽에서 폭만 바꿔 찍어 보내기 수를 줄임(테마 하나에 6번 — 새 문의 1 · 충돌 3 · 풀기 1 · 보낸 결과 1)
+describe("Chrome — 모의 채널 늦게 온 결과(T-105 · 결정 D-043)", () => {
+  it("T-105 새 문의를 보내는 동안(붙잡아 둠) 다른 시나리오 · 문의를 고름 → 늦게 온 결과가 고른 문의를 새 문의로 바꾸지 않음", async () => {
+    const { page, errors, net } = await newPage()
+    try {
+      await login(page)
+      await openMock(page)
+      await pick(page, M.channel, M.channels.store.t)
+      await pick(page, M.scenario, M.scenarios.new.t)
+      /** @type {import("puppeteer").HTTPRequest[]} */
+      const held = []
+      net.hook = (r) => (isSend(r) ? (held.push(r), true) : false)
+      await until(
+        () =>
+          page.$eval(
+            SEND,
+            (b) => !(/** @type {HTMLButtonElement} */ (b).disabled),
+          ),
+        { what: "보내기 풀림" },
+      )
+      await page.click(SEND)
+      await until(async () => held.length === 1, { what: "새 문의(붙잡음)" })
+      net.hook = null
+      // 보내는 동안 다른 시나리오 · 그 채널의 다른 문의를 고름
+      await pick(page, M.scenario, M.scenarios.advance.t)
+      const values = await page.$$eval(`${SELECT} option`, (os) =>
+        os.map((o) => /** @type {HTMLOptionElement} */ (o).value),
+      )
+      const chosen = values.at(-1)
+      assert.ok(chosen, "고를 문의")
+      await page.select(SELECT, chosen)
+      void (/** @type {import("puppeteer").HTTPRequest} */ (held[0]).continue())
+      // 결과가 서고 새 목록을 받음(pressSend와 같은 끝 조건)
+      await until(
+        () =>
+          page.evaluate(
+            (res) =>
+              !!document.querySelector(`${res} > *`) &&
+              !(
+                /** @type {HTMLButtonElement} */ (
+                  document.querySelector(".a-reload")
+                ).disabled
+              ),
+            RESULT,
+          ),
+        { what: "보낸 결과 · 새 목록" },
+      )
+      assert.equal(await resultBadge(page), W.result.applied)
+      assert.equal(
+        await page.$eval(
+          SELECT,
+          (e) => /** @type {HTMLSelectElement} */ (e).value,
+        ),
+        chosen,
+      )
+      assert.deepEqual(errors, [])
+    } finally {
+      await page.close()
+    }
+  })
+})
+
 describe("Chrome — 웹훅 · 모의 채널 상태 화면(T-140 T-141)", () => {
   for (const theme of /** @type {const} */ (["light", "dark"]))
     it(`T-140 T-141 SC-3.5 · SC-7 · SH-1 사고 띠 상태 × 360 · 768 · 1280 · ${theme === "light" ? "밝음" : "어두움"} — 보내기 기본 · 결과 · 오류 · 빈 · 충돌 띠 · 기록 펼침 · 풀림 · 목록 알약 · 요약`, async () => {

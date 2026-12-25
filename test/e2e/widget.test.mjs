@@ -252,6 +252,10 @@ const bubbles = (f) =>
     es.map((e) => /** @type {HTMLElement} */ (e).innerText.trim()),
   )
 
+/** 창 글 @param {import("puppeteer").Frame} f */
+const winText = (f) =>
+  f.$eval(".a-win", (e) => /** @type {HTMLElement} */ (e).innerText)
+
 /** 그 글이 서버 메시지로 붙을 때까지 @param {import("puppeteer").Frame} f @param {string} text */
 const seen = (f, text) =>
   until(async () => (await bubbles(f)).includes(text), {
@@ -900,9 +904,6 @@ describe("상태 · 모양(T-140 – T-145 · SC-8 – SC-10)", () => {
 })
 
 describe("다시 붙기 · 이어 받기(순서 B5 — T-62 · T-64 · T-78 · T-80 · SC-8.2)", () => {
-  /** 창 글 @param {import("puppeteer").Frame} f */
-  const winText = (f) =>
-    f.$eval(".a-win", (e) => /** @type {HTMLElement} */ (e).innerText)
   /** 이 글의 말풍선 수 @param {import("puppeteer").Frame} f @param {string} text */
   const bubbleCount = async (f, text) =>
     (await bubbles(f)).filter((b) => b === text).length
@@ -1105,6 +1106,201 @@ describe("다시 붙기 · 이어 받기(순서 B5 — T-62 · T-64 · T-78 · T
   })
 })
 
+/**
+ * 쪽의 요청을 가로채는 동안 — 고른 요청은 붙잡거나(held) 꾸민 답을 줌 · 나머지는 그대로
+ * @param {import("puppeteer").Page} page
+ * @param {(r: import("puppeteer").HTTPRequest) => "hold" | { status: number, body: unknown } | null} pick
+ */
+async function intercept(page, pick) {
+  /** @type {import("puppeteer").HTTPRequest[]} */
+  const held = []
+  /** @param {import("puppeteer").HTTPRequest} r */
+  const on = (r) => {
+    if (r.isInterceptResolutionHandled()) return
+    const how = pick(r)
+    if (how === "hold") held.push(r)
+    else if (how)
+      void r.respond({
+        status: how.status,
+        contentType: "application/json",
+        body: JSON.stringify(how.body),
+      })
+    else void r.continue()
+  }
+  await page.setRequestInterception(true)
+  page.on("request", on)
+  return {
+    held,
+    /** 붙잡은 것을 모두 그대로 보냄 */
+    release: () => {
+      for (const r of held.splice(0)) void r.continue()
+    },
+    stop: async () => {
+      for (const r of held.splice(0)) void r.continue()
+      page.off("request", on)
+      await page.setRequestInterception(false)
+    },
+  }
+}
+
+/** @param {import("puppeteer").HTTPRequest} r */
+const pathOf = (r) => new URL(r.url()).pathname
+
+describe("토큰 정하기는 하나씩 · 늦게 온 401(T-59 · 결정 D-043)", () => {
+  it("T-59 첫 글 둘을 이어 보냄(첫 글의 새 대화를 붙잡아 둠) → 대화 하나 · 두 글 모두 그 대화에", async () => {
+    const ctx = await browser.createBrowserContext()
+    try {
+      const { page, errors } = await newPage({ context: ctx })
+      const f = await openShop(page)
+      await openWidget(f)
+      let creates = 0
+      let holding = true
+      const net = await intercept(page, (r) => {
+        if (r.method() !== "POST" || !pathOf(r).endsWith("/conversations"))
+          return null
+        creates++
+        return holding ? "hold" : null
+      })
+      try {
+        await send(f, "T59 첫 글 하나")
+        await until(async () => net.held.length === 1, {
+          what: "첫 글의 새 대화(붙잡음)",
+        })
+        // 첫 응답 전에 둘째 글 — 새 대화를 또 만들면 둘째 응답이 첫 대화를 덮는다
+        await send(f, "T59 첫 글 둘")
+        holding = false
+        net.release()
+        await seen(f, "T59 첫 글 하나")
+        await seen(f, "T59 첫 글 둘")
+        // 새 대화는 하나 — 둘이면 둘째 응답이 첫 대화를 덮어 첫 글이 창에서 사라진다(위 seen이 빨강)
+        assert.equal(creates, 1)
+        assert.deepEqual(
+          (await bubbles(f)).filter((t) => t.startsWith("T59 첫 글")),
+          ["T59 첫 글 하나", "T59 첫 글 둘"],
+        )
+        assert.deepEqual(errors, [])
+      } finally {
+        await net.stop()
+      }
+    } finally {
+      await ctx.close()
+    }
+  })
+
+  it("T-59 T-48 저장소가 지워진 위젯을 열어 되찾는 동안(붙잡아 둠) 보낸 첫 글 → 되찾은 대화로", async () => {
+    const ctx = await browser.createBrowserContext()
+    try {
+      const first = await newPage({ context: ctx })
+      let f = await openShop(first.page)
+      await openWidget(f)
+      await send(f, "T59 되찾기 앞 글")
+      await seen(f, "T59 되찾기 앞 글")
+      const before = await authOf(f)
+      await f.evaluate(() => localStorage.clear())
+      await first.page.close()
+      const { page, errors } = await newPage({ context: ctx })
+      let recovers = 0
+      let holding = true
+      const net = await intercept(page, (r) => {
+        if (!pathOf(r).endsWith("/recover")) return null
+        recovers++
+        return holding ? "hold" : null
+      })
+      try {
+        f = await openShop(page)
+        await openWidget(f)
+        await until(async () => net.held.length === 1, {
+          what: "창을 열 때의 되찾기(붙잡음)",
+        })
+        // 되찾기 전에 첫 글 — 새 대화를 만들면 되찾은 대화와 갈린다
+        await send(f, "T59 되찾는 중 글")
+        holding = false
+        net.release()
+        await seen(f, "T59 되찾는 중 글")
+        await seen(f, "T59 되찾기 앞 글")
+        assert.equal(recovers, 1)
+        assert.equal((await authOf(f)).conversationId, before.conversationId)
+        assert.deepEqual([...first.errors, ...errors], [])
+      } finally {
+        await net.stop()
+      }
+    } finally {
+      await ctx.close()
+    }
+  })
+
+  it("T-59 T-49 스트림 401로 되찾는 동안 보낸 글의 401이 되찾은 뒤에 옴 → 되찾기는 하나 · 그 글은 되찾은 토큰으로 · 새 토큰이 남음", async () => {
+    const ctx = await browser.createBrowserContext()
+    try {
+      const { page, errors } = await newPage({ context: ctx })
+      let f = await openShop(page)
+      await openWidget(f)
+      await send(f, "T59 늦은 401 앞 글")
+      await seen(f, "T59 늦은 401 앞 글")
+      const before = await authOf(f)
+      let streamLost = true
+      let recovers = 0
+      let holdRecover = true
+      let holdSend = true
+      const net = await intercept(page, (r) => {
+        const p = pathOf(r)
+        // 다시 붙는 스트림 한 번은 「서버가 이 토큰을 모름」(다른 탭이 되찾아 옛 토큰이 없어진 꼴)
+        if (p === "/api/w/stream" && streamLost) {
+          streamLost = false
+          return { status: 401, body: { error: "token_unknown" } }
+        }
+        if (p.endsWith("/recover")) {
+          recovers++
+          return holdRecover ? "hold" : null
+        }
+        if (r.method() === "POST" && p.endsWith("/messages") && holdSend)
+          return "hold"
+        return null
+      })
+      try {
+        await page.reload()
+        f = await widgetFrame(page)
+        await until(async () => net.held.length === 1, {
+          what: "스트림의 되찾기(붙잡음)",
+        })
+        await openWidget(f)
+        await send(f, "T59 늦은 401 둘째 글")
+        await until(async () => net.held.length === 2, {
+          what: "옛 토큰의 보내기(붙잡음)",
+        })
+        const [recover, sendReq] = net.held.splice(0)
+        holdRecover = false
+        holdSend = false
+        void recover.continue()
+        const got = await until(
+          async () => {
+            const a = await authOf(f)
+            return a.token !== before.token ? a : null
+          },
+          { what: "되찾은 토큰" },
+        )
+        // 되찾은 뒤에 옛 토큰 보내기의 401이 옴 — 새 토큰을 잃은 토큰으로 삼아 다시 되찾으면 안 된다
+        void sendReq.respond({
+          status: 401,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "token_unknown" }),
+        })
+        await seen(f, "T59 늦은 401 둘째 글")
+        assert.equal(recovers, 1)
+        const after = await authOf(f)
+        assert.equal(after.token, got.token)
+        assert.equal(after.conversationId, before.conversationId)
+        assert.equal((await winText(f)).includes(W.lost), false)
+        assert.deepEqual(errors, [])
+      } finally {
+        await net.stop()
+      }
+    } finally {
+      await ctx.close()
+    }
+  })
+})
+
 describe("서버가 다시 뜸(T-49 · SC-8.2 준비 중 — 서버를 바꾸므로 마지막)", () => {
   it("T-49 T-141 준비 중(503) 띠 → 다시 뜬 서버가 토큰을 모름 → 되찾기 실패 → 「대화가 복구되지 않았습니다」 · 쓰던 글 남음 → 「새 대화로 보내기」 = 새 대화", async () => {
     const { page, errors } = await newPage()
@@ -1185,6 +1381,70 @@ describe("서버가 다시 뜸(T-49 · SC-8.2 준비 중 — 서버를 바꾸므
       assert.deepEqual(errors, [])
     } finally {
       rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it("T-49 스트림 · 보내기가 함께 401 → 되찾기는 하나 · 둘이 같은 결과 → 「새 대화로 보내기」의 새 토큰이 남음(결정 D-043)", async () => {
+    const { page, errors } = await newPage()
+    const f = await openShop(page)
+    await openWidget(f)
+    await send(f, "T49 겹침 첫 글")
+    await seen(f, "T49 겹침 첫 글")
+    const before = await authOf(f)
+    /** @type {import("puppeteer").HTTPRequest[]} */
+    const held = []
+    let recovers = 0
+    let refused = 0
+    /** 되찾기는 붙잡음(늦게 옴) @param {import("puppeteer").HTTPRequest} r */
+    const hold = (r) => {
+      if (r.isInterceptResolutionHandled()) return
+      if (new URL(r.url()).pathname.endsWith("/recover")) {
+        recovers++
+        held.push(r)
+        return
+      }
+      void r.continue()
+    }
+    /** 보내기의 401 @param {import("puppeteer").HTTPResponse} r */
+    const count401 = (r) => {
+      if (r.status() === 401 && new URL(r.url()).pathname.endsWith("/messages"))
+        refused++
+    }
+    await page.setRequestInterception(true)
+    page.on("request", hold)
+    page.on("response", count401)
+    try {
+      // 같은 포트 · 새 DB로 다시 띄움 → 위젯 토큰을 서버가 모름
+      await s.stop()
+      s = await startServer({ port: PORT, env: SHOP_ENV })
+      await s.waitEvent("boot.api_open")
+      // 스트림이 다시 붙으며 401 → 되찾기(붙잡음) · 그사이 보내기도 401
+      await until(async () => held.length === 1, { what: "스트림의 되찾기" })
+      await send(f, "T49 겹침 둘째 글")
+      await until(async () => refused === 1, { what: "보내기 401" })
+      // 되찾기를 풂 → 서버가 모름(404) → 「대화가 복구되지 않았습니다」 · 보내지 못한 글은 입력 칸으로
+      for (const r of held.splice(0)) void r.continue()
+      await until(async () => (await winText(f)).includes(W.lost), {
+        what: "복구 안 됨 안내",
+      })
+      // 되찾기는 하나(보내기의 401이 따로 되찾지 않음) — 따로 되찾으면 늦게 온 그 결과가 새 대화의 토큰을 지운다
+      assert.equal(recovers, 1)
+      const again = await until(
+        () => f.$(".a-slot .s-banner button:not([disabled])"),
+        { what: "새 대화로 보내기" },
+      )
+      await again.click()
+      await seen(f, "T49 겹침 둘째 글")
+      const after = await authOf(f)
+      assert.notEqual(after.conversationId, before.conversationId)
+      assert.equal((await winText(f)).includes(W.lost), false)
+      assert.deepEqual(errors, [])
+    } finally {
+      for (const r of held.splice(0)) void r.continue()
+      page.off("request", hold)
+      page.off("response", count401)
+      await page.setRequestInterception(false)
+      await page.close()
     }
   })
 })

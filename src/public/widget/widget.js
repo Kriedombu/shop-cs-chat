@@ -75,6 +75,10 @@ const state = {
   unread: 0,
   /** 연 뒤 토큰이 없으면 되찾기를 한 번만 조용히 */
   triedRecover: false,
+  /** 서버가 모른 토큰의 되찾기(같은 토큰에 하나 — 스트림 · 보내기가 함께 401을 받아도) @type {{ auth: Auth | null, done: Promise<boolean> } | null} */
+  losing: null,
+  /** 토큰이 없을 때 토큰을 정하는 일(첫 글로 새 대화 · 창을 열 때의 되찾기) — 하나씩. 그동안 토큰 없이 보내려는 글은 끝나기를 기다림(T-59 · 결정 D-043) @type {Promise<void> | null} */
+  settling: null,
   /** @type {Set<string>} */ seen: new Set(),
   /** @type {string | null} */ lastDay: null,
   /** 보내는 중 · 실패한 글(clientId → 글) @type {Map<string, Pending>} */
@@ -240,24 +244,45 @@ function serverNotReady(after) {
   )
 }
 
-/** 되찾기 — 저장소가 지워졌거나 서버가 토큰을 모를 때 한 번(쿠키는 이 요청에만 · 결정 D-004) */
+/**
+ * 되찾기 — 저장소가 지워졌거나 서버가 토큰을 모를 때 한 번(쿠키는 이 요청에만 · 결정 D-004)
+ * 받은 토큰은 부른 쪽이 「그사이 토큰이 바뀌지 않았을 때만」 저장한다(api.md 「되찾기」 · 결정 D-043)
+ * @returns {Promise<Auth | null>}
+ */
 async function recover() {
   const r = await call(`/w/${encodeURIComponent(WIDGET_ID)}/recover`, {
     bearer: false,
     headers: { "X-SCS-Recover": "1" },
   })
-  if (r.status === 200 && isAuth(r.data)) {
-    saveAuth({ token: r.data.token, conversationId: r.data.conversationId })
-    return true
-  }
+  if (r.status === 200 && isAuth(r.data))
+    return { token: r.data.token, conversationId: r.data.conversationId }
   if (r.status === 503) serverNotReady(r.retry)
-  return false
+  return null
 }
 
-/** 서버가 토큰을 모름 — 되찾기 한 번 · 실패면 「대화가 복구되지 않았습니다」(쓰던 글은 남음) */
-async function tokenLost() {
+/**
+ * 서버가 토큰을 모름 — 되찾기 한 번 · 실패면 「대화가 복구되지 않았습니다」(쓰던 글은 남음)
+ * 같은 토큰에 하나: 스트림과 보내기가 함께 401을 받아도 되찾기 요청은 하나 · 둘이 같은 결과(T-49 · 결정 D-043)
+ * 잃은 토큰은 401을 받은 요청이 실제로 쓴 것 — 되찾은 뒤 늦게 온 401이 새 토큰을 잃은 토큰으로 삼지 않음(T-59)
+ * @param {Auth} lost 401을 받은 요청이 쓴 토큰 @returns {Promise<boolean>} 되찾았음(지금 토큰으로 다시 보내도 됨)
+ */
+function tokenLost(lost) {
+  if (state.losing && state.losing.auth === lost) return state.losing.done
+  // 그사이 토큰이 이미 바뀜(새 대화로 보내기) — 이 401로 지금 토큰을 건드리지 않음
+  if (state.auth !== lost) return Promise.resolve(false)
+  const done = lostOnce(lost)
+  state.losing = { auth: lost, done }
+  return done
+}
+
+/** @param {Auth | null} lost 서버가 모른 토큰 @returns {Promise<boolean>} */
+async function lostOnce(lost) {
   stopStream()
-  if (await recover()) {
+  const got = await recover()
+  // 되찾는 사이 토큰이 바뀜(새 대화로 보내기 · 창을 열 때의 되찾기) — 늦게 온 결과로 지금 토큰을 지우거나 덮지 않음
+  if (state.auth !== lost) return false
+  if (got) {
+    saveAuth(got)
     connect()
     return true
   }
@@ -323,7 +348,9 @@ async function connect() {
   if (state.stream !== ac) return
   if (r.status === 401) {
     const d = await r.json().catch(() => null)
-    if (d?.error === "token_unknown") tokenLost()
+    // 본문을 읽는 사이 이 스트림이 물러났으면(다시 붙음 · 되찾음) 이 401은 지난 일
+    if (state.stream !== ac) return
+    if (d?.error === "token_unknown") tokenLost(auth)
     else ended(ac, false)
     return
   }
@@ -426,7 +453,7 @@ function onBlock(block) {
 
 /**
  * 글 하나 보내기 — 대화가 없으면 새 대화(토큰을 받음) · 있으면 토큰으로. 실패면 그 글 옆 「다시 보내기」(같은 clientId — 메시지 하나)
- * @param {string} body @param {string} clientId
+ * @param {string} body @param {string} clientId @returns {Promise<void>}
  */
 async function send(body, clientId) {
   const p = state.pending.get(clientId) ?? {
@@ -438,17 +465,42 @@ async function send(body, clientId) {
   p.st = "sending"
   state.pending.set(clientId, p)
   drawPending(clientId)
+  // 토큰을 정하는 중(첫 글의 새 대화 · 창을 열 때의 되찾기)이면 끝난 뒤 그 토큰으로 — 첫 글 둘이 대화 둘로 갈리지 않음(T-59)
+  while (!state.auth && state.settling) await state.settling
   const auth = state.auth
-  const r = auth
-    ? await call(
-        `/w/conversations/${encodeURIComponent(auth.conversationId)}/messages`,
-        {
-          body: { body, clientId },
-        },
-      )
-    : await call(`/w/${encodeURIComponent(WIDGET_ID)}/conversations`, {
-        body: { body, clientId },
-      })
+  if (auth) return sendTo(auth, body, clientId, p)
+  /** @type {() => void} */
+  let settled = () => {}
+  const settling = new Promise((ok) => (settled = () => ok(undefined)))
+  state.settling = settling
+  try {
+    const r = await call(`/w/${encodeURIComponent(WIDGET_ID)}/conversations`, {
+      body: { body, clientId },
+    })
+    return await sent(r, null, body, clientId, p)
+  } finally {
+    if (state.settling === settling) state.settling = null
+    settled()
+  }
+}
+
+/** 토큰으로 이 대화에 @param {Auth} auth @param {string} body @param {string} clientId @param {Pending} p @returns {Promise<void>} */
+async function sendTo(auth, body, clientId, p) {
+  const r = await call(
+    `/w/conversations/${encodeURIComponent(auth.conversationId)}/messages`,
+    {
+      body: { body, clientId },
+    },
+  )
+  return sent(r, auth, body, clientId, p)
+}
+
+/**
+ * 보낸 결과를 그림
+ * @param {{ status: number, data: any, retry: number }} r @param {Auth | null} auth 보낼 때 쓴 토큰(없으면 새 대화)
+ * @param {string} body @param {string} clientId @param {Pending} p @returns {Promise<void>}
+ */
+async function sent(r, auth, body, clientId, p) {
   const data = r.data
   if ((r.status === 200 || r.status === 201) && data?.message) {
     dropPending(clientId)
@@ -462,10 +514,10 @@ async function send(body, clientId) {
     } else addMessage(data.message, false)
     return
   }
-  if (r.status === 401 && r.data?.error === "token_unknown") {
+  if (auth && r.status === 401 && r.data?.error === "token_unknown") {
     dropPending(clientId)
     // 되찾으면 그 대화로 같은 clientId를 다시 · 못 찾으면 글을 입력 칸으로 돌려놓고 「새 대화로 보내기」
-    if (await tokenLost()) return send(body, clientId)
+    if (await tokenLost(auth)) return send(body, clientId)
     restoreDraft(body)
     return
   }
@@ -708,9 +760,14 @@ function openWin(byUser) {
   if (byUser) $.input.focus()
   if (!state.auth && !state.triedRecover && state.phase !== "lost") {
     state.triedRecover = true
-    recover().then((ok) => {
-      if (ok) connect()
+    // 토큰을 정하는 일 — 되찾는 동안 보낸 첫 글은 되찾은 대화로 간다(T-59 · 결정 D-043)
+    const settling = recover().then((got) => {
+      if (state.settling === settling) state.settling = null
+      if (!got || state.auth) return
+      saveAuth(got)
+      connect()
     })
+    state.settling = settling
   }
 }
 
