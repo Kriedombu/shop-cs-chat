@@ -5,6 +5,7 @@ import { COPY } from "../../../src/copy.js"
 import {
   agentPage,
   bubbles,
+  cleanup,
   logLine,
   otherStatus,
   present,
@@ -112,7 +113,9 @@ export async function run(rec) {
     )
     return { incident: !shown || !top || !kept || !menu }
   } finally {
-    await browser?.close()
-    await sc.stop()
+    await cleanup(rec, [
+      ["Chrome", () => browser?.close()],
+      ["서버", () => sc.stop()],
+    ])
   }
 }

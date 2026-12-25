@@ -10,6 +10,7 @@ import { COPY } from "../../../src/copy.js"
 import { launch } from "../../../test/e2e/browser.mjs"
 import { shopOrigin, startShops } from "../../../test/helpers/shop.mjs"
 import {
+  cleanup,
   logLine,
   logLines,
   otherReply,
@@ -174,10 +175,15 @@ export async function run(rec) {
     }
   } finally {
     mode = null
-    for (const r of held.splice(0)) await r.continue().catch(() => {})
-    await browser?.close()
-    await shops?.stop()
-    await sc.stop()
+    await cleanup(rec, [
+      [
+        "붙잡은 요청 풂",
+        () => Promise.all(held.splice(0).map((r) => r.continue())),
+      ],
+      ["Chrome", () => browser?.close()],
+      ["쇼핑몰", () => shops?.stop()],
+      ["서버", () => sc.stop()],
+    ])
     rmSync(dir, { recursive: true, force: true })
   }
 }

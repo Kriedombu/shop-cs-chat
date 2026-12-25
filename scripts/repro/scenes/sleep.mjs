@@ -9,6 +9,7 @@ import { shopOrigin, startShops } from "../../../test/helpers/shop.mjs"
 import {
   agentPage,
   bubbles,
+  cleanup,
   inboxBand,
   present,
   query,
@@ -35,6 +36,8 @@ export async function run(rec) {
   let shops = null
   /** 인박스 쪽 Chrome(장면 도구 agentPage가 하나씩 띄움) @type {import("puppeteer").Browser[]} */
   const inboxes = []
+  /** 위젯 쪽 맥락(잠들기 전마다 하나 — 정리에서 닫음) @type {import("puppeteer").BrowserContext[]} */
+  const contexts = []
   try {
     browser = await launch()
     shops = await startShops({ server: sc.url, shops: [{ key: "a", port }] })
@@ -47,6 +50,7 @@ export async function run(rec) {
      */
     const ready = async (tag) => {
       const ctx = await b.createBrowserContext()
+      contexts.push(ctx)
       const { browser: ib, page } = await agentPage(sc)
       inboxes.push(ib)
       const v = await visitorNew(sc, `재현 잠듦 ${tag} — 손님 첫 글`)
@@ -180,13 +184,14 @@ export async function run(rec) {
     wakes = px.stats.wakes
     await px.fallAsleep("silent")
     const quietOk = await afterWake(quiet, wakes, 35_000, "② 조용함")
-    await cut.ctx.close()
-    await quiet.ctx.close()
     return { incident: !cutOk || !quietOk }
   } finally {
-    for (const ib of inboxes) await ib.close()
-    await browser?.close()
-    await shops?.stop()
-    await sc.stop()
+    await cleanup(rec, [
+      ["위젯 맥락", () => Promise.all(contexts.map((ctx) => ctx.close()))],
+      ["인박스 Chrome", () => Promise.all(inboxes.map((ib) => ib.close()))],
+      ["Chrome", () => browser?.close()],
+      ["쇼핑몰", () => shops?.stop()],
+      ["서버", () => sc.stop()],
+    ])
   }
 }

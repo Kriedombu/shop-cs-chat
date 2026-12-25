@@ -35,6 +35,9 @@
 //    까닭(B9 CI 5e969b9 T-110 401): 기본 맥락 하나를 시험끼리 함께 쓰고 쪽을 닫지 않아, 앞 시험이 남긴 쪽의 위젯이 뒤 시험 도중 다시 붙다 401을 받고
 //    맥락에 이어진 되찾기 쿠키로 뒤 시험의 방문자를 되찾아 그 토큰을 폐기했다(늦음 주입 — 남은 쪽의 다시 붙기를 붙잡았다 풂 — 옛 꼴 빨강 · 새 꼴 초록).
 //    R-018(T-111이 앞 시험 대화를 이어 씀)도 같은 꼴
+// ⑮ 재현 장면(scripts/repro/scenes)은 kit cleanup으로만 정리한다 — `await …close()` · `await …stop()`을 장면에 바로 쓰지 않는다.
+//    cleanup은 단계마다 한도를 두고 실패를 요약 한 줄로 남긴 채 다음으로(던지지 않음)
+//    까닭(H-10 2차 R-106): 과부하에 정리의 ctx.close()가 CDP 시간 초과로 던져 이미 본 판정(사고가 남)이 버려졌다 — finally에서 던진 오류는 return을 덮는다
 // 뒤 순서에서 더할 것: 「시각 · 날짜에 따라 바뀌는 수를 단언하지 않음」(데모 A R-310)
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync, statSync } from "node:fs"
@@ -131,6 +134,18 @@ export function browserViolations(files) {
           !/puppeteer\.launch\s*\(\{[^]*?\bpipe:\s*true\b[^]*?\}\s*\)/.test(
             src,
           )),
+    )
+    .map(({ file }) => file)
+}
+
+/** ⑮ 재현 장면은 kit cleanup으로만 정리 — 장면에 `await …close()` · `await …stop()`이 없고 cleanup을 부름 @param {F[]} files */
+export function sceneCleanupViolations(files) {
+  return files
+    .filter(
+      ({ file, src }) =>
+        /scripts\/repro\/scenes\/[^/]+\.mjs$/.test(file) &&
+        (/\bawait\s+[\w$.?()[\]]*\.(close|stop)\s*\(/.test(src) ||
+          !/\bawait\s+cleanup\s*\(\s*rec\b/.test(src)),
     )
     .map(({ file }) => file)
 }
@@ -373,6 +388,10 @@ describe("시험 위생", () => {
   })
   it("④ Chrome 띄우기 · 새 쪽은 e2e/browser.mjs 한 곳 · 파이프로 붙음", () => {
     assert.deepEqual(browserViolations(all), [])
+  })
+  it("⑮ 재현 장면은 kit cleanup으로만 정리", () => {
+    assert.ok(all.some((f) => /scripts\/repro\/scenes\//.test(f.file)))
+    assert.deepEqual(sceneCleanupViolations(all), [])
   })
   it("⑭ 시험마다 새 브라우저 맥락 · 직접 만든 맥락은 닫음", () => {
     assert.ok(all.some((f) => f.file.endsWith("e2e/browser.mjs")))
@@ -625,6 +644,32 @@ describe("시험 위생", () => {
         },
       ]),
       ["a.test.mjs", "b.test.mjs", "x/test/e2e/browser.mjs"],
+    )
+    assert.deepEqual(
+      sceneCleanupViolations([
+        {
+          file: "scripts/repro/scenes/a.mjs",
+          src: "try { return { incident } } finally { await browser?.close()\nawait sc.stop() }",
+        },
+        {
+          file: "scripts/repro/scenes/b.mjs",
+          src: 'await cut.ctx.close()\nfinally { await cleanup(rec, [["서버", () => sc.stop()]]) }',
+        },
+        {
+          file: "scripts/repro/scenes/c.mjs",
+          src: "finally { rmSync(dir) }",
+        },
+        {
+          file: "scripts/repro/scenes/ok.mjs",
+          src: 'finally { await cleanup(rec, [["Chrome", () => browser?.close()], ["서버", () => sc.stop()]]) }',
+        },
+        { file: "scripts/repro/kit.mjs", src: "await ib.close()" },
+      ]),
+      [
+        "scripts/repro/scenes/a.mjs",
+        "scripts/repro/scenes/b.mjs",
+        "scripts/repro/scenes/c.mjs",
+      ],
     )
     assert.deepEqual(
       contextViolations([

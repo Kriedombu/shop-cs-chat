@@ -4,6 +4,7 @@
 import { randomBytes } from "node:crypto"
 import {
   agentPage,
+  cleanup,
   logLine,
   logLines,
   query,
@@ -101,7 +102,9 @@ export async function run(rec) {
       !replayOk
     return { incident }
   } finally {
-    await browser?.close()
-    await sc.stop()
+    await cleanup(rec, [
+      ["Chrome", () => browser?.close()],
+      ["서버", () => sc.stop()],
+    ])
   }
 }

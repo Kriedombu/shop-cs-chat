@@ -13,6 +13,7 @@ import { launch, openPage } from "../../../test/e2e/browser.mjs"
 import { shopOrigin, startShops } from "../../../test/helpers/shop.mjs"
 import {
   bubbles,
+  cleanup,
   inboxBand,
   logLines,
   otherReply,
@@ -221,9 +222,11 @@ export async function run(rec) {
     }
   } finally {
     rmSync(gate, { force: true })
-    await browser?.close()
-    await shops?.stop()
-    await sc.stop()
+    await cleanup(rec, [
+      ["Chrome", () => browser?.close()],
+      ["쇼핑몰", () => shops?.stop()],
+      ["서버", () => sc.stop()],
+    ])
     rmSync(dir, { recursive: true, force: true })
   }
 }
