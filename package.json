@@ -36,6 +36,7 @@
     "verify:e2e": "bash scripts/verify-run.sh e2e",
     "verify:repeat": "bash scripts/verify-run.sh repeat",
     "suggest:live": "bash scripts/suggest-live.sh",
+    "sql:cases": "bash scripts/sql-cases.sh",
     "hooks:install": "git config core.hooksPath .githooks"
   },
   "dependencies": {
