@@ -17,6 +17,25 @@ FATAL_LINE=""
 STOPPED_LINE="사람이 멈춤(Ctrl-C · 터미널 닫음 · 종료 신호)"
 LOST_LINE="출력 감시가 끊김 — 이 단계 결과를 믿을 수 없음"
 
+# browser_lock — 기계 전체 자물쇠(데모 A 협업 S-1 · 같은 파일 · flock). 이 자물쇠를 쓰는 실행기끼리 브라우저 · 서버 시험을 차례로 돈다
+#   까닭(H-10 2차 · 2026-12-25 23:47 – 12-26 01:09): 데모 A 게이트와 이 레포의 되풀이 · 재현이 함께 돌아(남은 Chrome 넷도 보탬 · 스왑 참)
+#   CDP가 몇 분씩 답하지 않았다 — 옛 꼴 잠듦 장면이 혼자는 114초 · 겹쳐서는 1782초에 정리 단계가 시간 초과
+#   기다린 초는 BROWSER_LOCK_WAITED에(요약에 적음) · 한 실행 안에서 다시 불러도 한 번만 쥠(중첩 실행기는 BROWSER_LOCK_HELD를 물려받음)
+BROWSER_LOCK="${BROWSER_LOCK:-$HOME/.cache/browser-tests.lock}"
+BROWSER_LOCK_WAITED=0
+browser_lock() {
+  [ -n "${BROWSER_LOCK_HELD:-}" ] && return 0
+  local t0=$SECONDS
+  mkdir -p "$(dirname "$BROWSER_LOCK")"
+  exec 8> "$BROWSER_LOCK"
+  if ! flock -n 8; then
+    echo "… 다른 실행기가 기계 자물쇠($BROWSER_LOCK)를 쥐고 있어 풀릴 때까지 기다립니다 — $(date +%H:%M:%S)"
+    flock 8
+  fi
+  BROWSER_LOCK_WAITED=$((SECONDS - t0))
+  export BROWSER_LOCK_HELD=1
+}
+
 # watch_run <출력 파일> <명령…> — 명령의 종료 코드 · 중단이면 99(FATAL_LINE에 걸린 줄)
 watch_run() {
   local part="$1"
@@ -30,7 +49,8 @@ watch_run() {
   set +e
   (
     echo "$BASHPID" > "$pidf"
-    exec setsid "$@"
+    # 8>&-: 기계 자물쇠(browser_lock)를 단계의 자식에게 물려주지 않음 — 남은 프로세스(고아 Chrome 등)가 자물쇠를 쥔 채 남아 다른 실행기를 막지 않게
+    exec setsid "$@" 8>&-
   ) 2>&1 | {
     # 터미널의 Ctrl-C는 이 고리(실행기와 같은 묶음)에만 온다 — 단계 묶음을 끊고 출력이 끝날 때까지 마저 읽음
     trap 'printf "%s\n" "$STOPPED_LINE" > "$hitf"; kill -TERM -- "-$(cat "$pidf")" 2>/dev/null' INT TERM HUP

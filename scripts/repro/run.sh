@@ -40,6 +40,9 @@ if [ $? != 0 ]; then
 fi
 
 if [ "$STOP" = 0 ]; then
+  # 기계 자물쇠(scripts/lib/runner.sh browser_lock — 데모 A와 같은 파일) — 다른 실행기의 브라우저 시험과 겹치지 않게
+  browser_lock
+  [ "$BROWSER_LOCK_WAITED" -gt 0 ] && say "⏳ 기계 자물쇠를 ${BROWSER_LOCK_WAITED}초 기다림 — 다른 실행기가 브라우저 시험을 돌림"
   echo "… 재현 도는 중 — $(date +%H:%M:%S) 시작 · 멈추려면 Ctrl-C(끊고 「중단」으로 요약 · 알림)"
   part="$OUT_DIR/repro-$NAME-step.log"
   start=$(date +%s)

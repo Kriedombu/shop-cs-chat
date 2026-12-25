@@ -95,6 +95,12 @@ if [ "$MODE" = all ] || [ "$MODE" = fast ]; then
   step test:unit pnpm test:unit
 fi
 
+# 브라우저 · 서버 시험 앞에서 기계 자물쇠(scripts/lib/runner.sh browser_lock — 데모 A와 같은 파일). 빠른 단계는 자물쇠 없이
+if [ "$MODE" != fast ] && [ "$STOP" = 0 ]; then
+  browser_lock
+  [ "$BROWSER_LOCK_WAITED" -gt 0 ] && say "⏳ 기계 자물쇠를 ${BROWSER_LOCK_WAITED}초 기다림 — 다른 실행기가 브라우저 시험을 돌림"
+fi
+
 if [ "$MODE" = repeat ]; then
   N="${1:-}"
   shift || true

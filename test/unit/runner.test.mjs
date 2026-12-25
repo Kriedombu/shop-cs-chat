@@ -223,6 +223,75 @@ describe("verify-run.sh — 위반 주입(가짜 node · pnpm)", () => {
   })
 })
 
+describe("기계 자물쇠 browser_lock(데모 A 협업 S-1 · H-10 2차 겹침)", () => {
+  /** 다른 실행기 흉내 — flock 명령이 자물쇠를 쥔 채 secs초(node spawn · 셸 백그라운드 없음) @param {string} lock @param {string} secs */
+  async function holder(lock, secs) {
+    const p = spawn("flock", [lock, "sleep", secs], { stdio: "ignore" })
+    // 실제로 쥘 때까지(고정 시간 기다림 없음)
+    await until(() => spawnSync("flock", ["-n", lock, "true"]).status !== 0, {
+      what: "다른 실행기가 자물쇠를 쥠",
+      timeoutMs: 10_000,
+    })
+    return p
+  }
+
+  it("다른 실행기가 쥐고 있으면 풀릴 때까지 기다리고 기다린 초를 남김 · 단계의 자식은 자물쇠를 물려받지 않음", async () => {
+    const lock = join(mkdtempSync(join(TMP, "lock-")), "browser-tests.lock")
+    const p = await holder(lock, "1.5")
+    const part = join(TMP, "lock-step.log")
+    const r = bash(
+      `source "${LIB}"; browser_lock; echo "기다림 $BROWSER_LOCK_WAITED · 쥠 $BROWSER_LOCK_HELD"; watch_run "${part}" bash -c '[ -e /proc/self/fd/8 ] && echo "자식이 fd 8을 받음" || echo "자식은 fd 8 없음"'; cat "${part}"`,
+      { BROWSER_LOCK: lock },
+    )
+    await exitOf(p)
+    assert.equal(r.status, 0, r.stderr)
+    assert.match(
+      r.stdout,
+      /기계 자물쇠\(.*\)를 쥐고 있어 풀릴 때까지 기다립니다/,
+    )
+    assert.match(r.stdout, /기다림 [12] · 쥠 1/)
+    assert.ok(r.stdout.includes("자식은 fd 8 없음"), r.stdout)
+  })
+
+  it("verify-run.sh — 브라우저 시험 꼴(e2e)은 자물쇠를 기다린 줄을 요약에 · 빠른 꼴(fast)은 자물쇠를 쓰지 않음", async () => {
+    const bin = fakeBin({ node: NODE_OK, pnpm: "exit 0" })
+    /** @param {string} mode */
+    const run = (mode) => {
+      const out = mkdtempSync(join(TMP, "out-"))
+      const r = bash(`bash scripts/verify-run.sh ${mode}`, {
+        PATH: `${bin}:${process.env.PATH}`,
+        VERIFY_OUT_DIR: out,
+        HOME: out,
+        BROWSER_LOCK: lock,
+      })
+      return { r, sum: readFileSync(join(out, `verify-${mode}.txt`), "utf8") }
+    }
+    const lock = join(mkdtempSync(join(TMP, "lock-")), "browser-tests.lock")
+    let p = await holder(lock, "1.5")
+    const e2e = run("e2e")
+    await exitOf(p)
+    assert.equal(e2e.r.status, 0, e2e.sum)
+    assert.match(e2e.sum, /⏳ 기계 자물쇠를 [12]초 기다림/)
+
+    p = await holder(lock, "5")
+    const t = Date.now()
+    const fast = run("fast")
+    const ms = Date.now() - t
+    p.kill()
+    await exitOf(p)
+    assert.equal(fast.r.status, 0, fast.sum)
+    assert.equal(fast.sum.includes("기계 자물쇠"), false)
+    assert.ok(ms < 5_000, `빠른 꼴이 자물쇠를 기다림(${ms}ms)`)
+  })
+
+  it("repro 실행기(scripts/repro/run.sh)도 재현 몸을 돌리기 전에 자물쇠를 쥠", () => {
+    const src = readFileSync(join(ROOT, "scripts/repro/run.sh"), "utf8")
+    const at = src.search(/^\s*browser_lock$/m)
+    assert.ok(at >= 0, "browser_lock 부름 없음")
+    assert.ok(at < src.indexOf("watch_run "), "watch_run보다 뒤에 쥠")
+  })
+})
+
 describe("verify-run.sh — 사람이 멈춤(Ctrl-C)이면 단계를 끊고 「중단」", () => {
   it("터미널 묶음에 SIGINT → 곧 끝남 · 요약 머리 「중단 — guard」 · 손주 sleep까지 끊김 · 뒤 단계 안 돎", async () => {
     const out = mkdtempSync(join(TMP, "out-"))
