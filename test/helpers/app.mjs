@@ -7,6 +7,7 @@ import { after } from "node:test"
 import { createApp } from "../../src/server/app.js"
 import { createBoot } from "../../src/server/boot.js"
 import { SESSION_COOKIE } from "../../src/server/gate.js"
+import { TENANT_CONVERSATION_MAX } from "../../src/server/widget.js"
 
 /** 시험의 서버 출처 — 상태를 바꾸는 요청은 이 Origin을 단다 */
 export const ORIGIN = "http://app.test"
@@ -45,6 +46,10 @@ export async function startApp(o = {}) {
     ...(o.webhook ? { webhook: o.webhook } : {}),
   }).listen(0, "127.0.0.1")
   await new Promise((r) => server.once("listening", r))
+  // 놀던 연결을 시험 길이보다 오래 쥠(시험 위생 ⑯) — 앱이 시험과 같은 프로세스라, 시험이 이벤트 루프를 막는 동안(동기 SQLite 등)
+  //   서버의 keep-alive 타이머(기본 5초 + 여유 1초)도 밀렸다가 루프가 풀리는 순간 다음 요청과 부딪혀 ECONNRESET이 난다
+  //   (CI 692baa4 T-57 — 1,000줄을 줄마다 커밋해 6초 · 주입: 채우기 뒤 6.2초 막으면 옛 꼴 빨강). 닫을 때는 closeAllConnections로 끊음
+  server.keepAliveTimeout = 30_000
   const addr = /** @type {import("node:net").AddressInfo} */ (server.address())
   const base = `http://127.0.0.1:${addr.port}`
   const close = () =>
@@ -102,6 +107,34 @@ export async function startApp(o = {}) {
   }
 
   return { base, boot, db: () => boot.db, get, post, login, close }
+}
+
+/**
+ * 고객사 대화를 한도(TENANT_CONVERSATION_MAX)까지 채움 — 한 트랜잭션(시험 위생 ⑯: 줄마다 커밋하면 CI 디스크에서 fsync 1,000번에 몇 초 · CI 692baa4 6초)
+ * @param {import("node:sqlite").DatabaseSync} db @param {string} tenant
+ */
+export function fillConversations(db, tenant) {
+  const have = Number(
+    /** @type {{ n: number }} */ (
+      db
+        .prepare("SELECT count(*) AS n FROM conversation WHERE tenant_id = ?")
+        .get(tenant)
+    ).n,
+  )
+  const insert = db.prepare(
+    `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, state_version, unread, created_at, last_message_at)
+     VALUES (?, ?, 'email', 'waiting', 'x', NULL, ?, NULL, 1, 0, ?, ?)`,
+  )
+  const at = new Date().toISOString()
+  db.exec("BEGIN")
+  try {
+    for (let i = have; i < TENANT_CONVERSATION_MAX; i++)
+      insert.run(`c_fill${tenant}${i}`, tenant, `mail-${tenant}-${i}`, at, at)
+    db.exec("COMMIT")
+  } catch (e) {
+    db.exec("ROLLBACK")
+    throw e
+  }
 }
 
 /** 응답의 Set-Cookie에서 세션 쿠키 글만 @param {Response} r */

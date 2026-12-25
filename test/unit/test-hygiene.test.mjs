@@ -38,6 +38,9 @@
 // ⑮ 재현 장면(scripts/repro/scenes)은 kit cleanup으로만 정리한다 — `await …close()` · `await …stop()`을 장면에 바로 쓰지 않는다.
 //    cleanup은 단계마다 한도를 두고 실패를 요약 한 줄로 남긴 채 다음으로(던지지 않음)
 //    까닭(H-10 2차 R-106): 과부하에 정리의 ctx.close()가 CDP 시간 초과로 던져 이미 본 판정(사고가 남)이 버려졌다 — finally에서 던진 오류는 return을 덮는다
+// ⑯ 같은 프로세스 앱(test/helpers/app.mjs)은 놀던 연결을 시험 길이보다 오래 쥐고(keepAliveTimeout ≥ 10초), 시험 파일은 반복문 안에서 DB에 줄마다 쓰지 않는다(.run — 도우미가 한 트랜잭션으로)
+//    까닭(CI 692baa4 T-57 ECONNRESET): 1,000줄을 줄마다 커밋해 CI 디스크에서 6초 동안 이벤트 루프를 막자, 밀렸던 서버 keep-alive 타이머(5초 + 여유 1초)가
+//    루프가 풀리는 순간 다음 요청이 다시 쓰는 연결을 닫았다(주입: 채우기 뒤 6.2초 막음 → 옛 꼴 빨강 · 새 꼴 초록)
 // 뒤 순서에서 더할 것: 「시각 · 날짜에 따라 바뀌는 수를 단언하지 않음」(데모 A R-310)
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync, statSync } from "node:fs"
@@ -61,13 +64,13 @@ const read = (dirs) =>
   dirs
     .flatMap((d) => walk(join(ROOT, d)))
     .filter((p) => p !== import.meta.filename)
-    // 주석은 지우고 본다(주석 속 낱말로 잘못 걸리지 않게)
-    .map((p) => ({
-      file: relative(ROOT, p),
-      src: stripComments(readFileSync(p, "utf8")),
-    }))
+    // 주석은 지우고 본다(주석 속 낱말로 잘못 걸리지 않게) — 원문(raw)은 까닭 주석을 예외로 읽는 검사(⑯)만
+    .map((p) => {
+      const raw = readFileSync(p, "utf8")
+      return { file: relative(ROOT, p), src: stripComments(raw), raw }
+    })
 
-/** @typedef {{ file: string, src: string }} F */
+/** @typedef {{ file: string, src: string, raw?: string }} F */
 
 /** ① @param {F[]} files */
 export function portViolations(files) {
@@ -135,6 +138,28 @@ export function browserViolations(files) {
             src,
           )),
     )
+    .map(({ file }) => file)
+}
+
+/** ⑯ 같은 프로세스 앱의 keep-alive · 시험 파일 반복문 안 DB 쓰기 @param {F[]} files */
+export function keepAliveViolations(files) {
+  return files
+    .filter(({ file, src: code, raw }) => {
+      const src = raw ?? code
+      if (file.endsWith("helpers/app.mjs")) {
+        const m = src.match(/\bserver\.keepAliveTimeout\s*=\s*([\d_]+)/)
+        return !m || Number(m[1].replaceAll("_", "")) < 10_000
+      }
+      if (!file.endsWith(".test.mjs")) return false
+      // 반복문 바로 위 줄 주석에 까닭(「한 트랜잭션」 — 시드 · BEGIN 안 · 「커밋 없음」 — 실패해야 하는 쓰기)이 있으면 예외
+      const LOOP = /\b(?:for|while)\s*\([^)]*\)\s*\{?\s*[^;{}]*?\.run\s*\(/g
+      for (const m of src.matchAll(LOOP)) {
+        const start = src.lastIndexOf("\n", m.index) + 1
+        const prev = src.slice(src.lastIndexOf("\n", start - 2) + 1, start)
+        if (!/^\s*\/\/.*(한 트랜잭션|커밋 없음)/.test(prev)) return true
+      }
+      return false
+    })
     .map(({ file }) => file)
 }
 
@@ -388,6 +413,10 @@ describe("시험 위생", () => {
   })
   it("④ Chrome 띄우기 · 새 쪽은 e2e/browser.mjs 한 곳 · 파이프로 붙음", () => {
     assert.deepEqual(browserViolations(all), [])
+  })
+  it("⑯ 같은 프로세스 앱은 놀던 연결을 오래 쥠 · 시험은 반복문 안에서 줄마다 DB에 쓰지 않음", () => {
+    assert.ok(all.some((f) => f.file.endsWith("helpers/app.mjs")))
+    assert.deepEqual(keepAliveViolations(all), [])
   })
   it("⑮ 재현 장면은 kit cleanup으로만 정리", () => {
     assert.ok(all.some((f) => /scripts\/repro\/scenes\//.test(f.file)))
@@ -644,6 +673,47 @@ describe("시험 위생", () => {
         },
       ]),
       ["a.test.mjs", "b.test.mjs", "x/test/e2e/browser.mjs"],
+    )
+    assert.deepEqual(
+      keepAliveViolations([
+        { file: "test/helpers/app.mjs", src: "await listen()" },
+        {
+          file: "x/test/helpers/app.mjs",
+          src: "server.keepAliveTimeout = 5000",
+        },
+        {
+          file: "ok/test/helpers/app.mjs",
+          src: "server.keepAliveTimeout = 30_000",
+        },
+        {
+          file: "a.test.mjs",
+          src: "for (let i = 0; i < 1000; i++)\n  insert.run(i)",
+        },
+        {
+          file: "b.test.mjs",
+          src: "for (const r of rows) {\n  db.prepare(q).run(r)\n}",
+        },
+        {
+          file: "ok.test.mjs",
+          src: "fillConversations(db, 'a')\nfor (const x of xs) assert.ok(x)",
+        },
+        {
+          file: "ok2.test.mjs",
+          src: "seed: async (db) => {\n  // 시드 안 — 한 트랜잭션\n  for (let i = 0; i < 120; i++) put.run(i)\n}",
+        },
+        {
+          file: "c.test.mjs",
+          src: "// 시드 안 — 한 트랜잭션\nfor (let i = 0; i < 9; i++) put.run(i)\n\nfor (let i = 0; i < 1000; i++) insert.run(i)",
+        },
+        { file: "test/helpers/app.mjs.bak", src: "for (;;) insert.run(1)" },
+      ]),
+      [
+        "test/helpers/app.mjs",
+        "x/test/helpers/app.mjs",
+        "a.test.mjs",
+        "b.test.mjs",
+        "c.test.mjs",
+      ],
     )
     assert.deepEqual(
       sceneCleanupViolations([

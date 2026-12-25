@@ -104,6 +104,7 @@ describe("문의 목록", () => {
            VALUES (?, 'a', 'email', 'waiting', ?, NULL, ?, NULL, 1, 0, ?, ?)`,
         )
         // 같은 시각이 여럿이어도 (시각, ID)로 이어진다
+        // 시드 안 — 뜰 때 채우기와 같은 한 트랜잭션(boot.js transaction · D-008)
         for (let i = 0; i < 120; i++) {
           const at = new Date(
             Date.parse("2026-12-20T00:00:00.000Z") + Math.floor(i / 3) * 1000,

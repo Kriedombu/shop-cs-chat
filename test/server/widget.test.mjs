@@ -10,11 +10,15 @@ import {
   OPEN_LIMIT,
   RECOVER_COOKIE,
   RECOVER_LIMIT,
-  TENANT_CONVERSATION_MAX,
   VISITOR_MESSAGE_LIMIT,
 } from "../../src/server/widget.js"
 import seedData from "../../src/server/seed-data.json" with { type: "json" }
-import { conversationOf, count, startApp } from "../helpers/app.mjs"
+import {
+  conversationOf,
+  count,
+  fillConversations,
+  startApp,
+} from "../helpers/app.mjs"
 import { until } from "../helpers/until.mjs"
 
 const WA = seedData.widgets.a
@@ -587,14 +591,7 @@ describe("빈도 · 입력", () => {
     const app = await startApp()
     const db = app.db()
     const o = await open(app, WA)
-    const have = count(db, "conversation WHERE tenant_id = 'a'")
-    const insert = db.prepare(
-      `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, state_version, unread, created_at, last_message_at)
-       VALUES (?, 'a', 'email', 'waiting', 'x', NULL, ?, NULL, 1, 0, ?, ?)`,
-    )
-    const at = new Date().toISOString()
-    for (let i = have; i < TENANT_CONVERSATION_MAX; i++)
-      insert.run(`c_fill${i}`, `mail-${i}`, at, at)
+    fillConversations(db, "a")
     const before = fingerprint(db)
     const full = await open(app, WA)
     assert.equal(full.status, 429)

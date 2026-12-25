@@ -3,11 +3,10 @@
 import assert from "node:assert/strict"
 import { createServer } from "node:net"
 import { describe, it } from "node:test"
-import { count, startApp } from "../helpers/app.mjs"
+import { count, fillConversations, startApp } from "../helpers/app.mjs"
 import { randomSecrets } from "../helpers/hook.mjs"
 import { secretKey } from "../../src/server/webhook.js"
 import { agentSnapshot } from "../../src/server/inbox.js"
-import { TENANT_CONVERSATION_MAX } from "../../src/server/widget.js"
 
 /** @typedef {import("node:sqlite").DatabaseSync} DB */
 
@@ -377,14 +376,7 @@ describe("모의 발신기 — 빈도 · 웹훅 거절 그대로", async () => {
 
   it("T-57 웹훅이 거절하면 그 상태 코드 · 오류 본문 그대로(429 tenant_full) · 복사본 그대로", async () => {
     const cookie = await app.login("agent-b")
-    const have = count(db, "conversation WHERE tenant_id = 'b'")
-    const insert = db.prepare(
-      `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, state_version, unread, created_at, last_message_at)
-       VALUES (?, 'b', 'email', 'waiting', 'x', NULL, ?, NULL, 1, 0, ?, ?)`,
-    )
-    const at = new Date().toISOString()
-    for (let i = have; i < TENANT_CONVERSATION_MAX; i++)
-      insert.run(`c_fillb${i}`, `mail-b-${i}`, at, at)
+    fillConversations(db, "b")
     const before = count(db, "mock_outbox WHERE tenant_id = 'b'")
     const r = await send(app, cookie, { channel: "email", scenario: "new" })
     assert.equal(r.status, 429)

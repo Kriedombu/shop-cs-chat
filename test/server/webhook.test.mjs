@@ -3,11 +3,10 @@
 //   판정 표(plan b8 4절) S1 – S6 · V1 – V10 · T1 – T3 · T5 — 서버가 다시 뜨는 T4는 webhook-restart.test.mjs
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { count, startApp } from "../helpers/app.mjs"
+import { count, fillConversations, startApp } from "../helpers/app.mjs"
 import { payload, randomSecrets, sendHook } from "../helpers/hook.mjs"
 import { setEventInsertFault } from "../../src/server/events.js"
 import { agentSnapshot } from "../../src/server/inbox.js"
-import { TENANT_CONVERSATION_MAX } from "../../src/server/widget.js"
 import { signatureHeader, secretKey } from "../../src/server/webhook.js"
 
 /** @typedef {import("node:sqlite").DatabaseSync} DB */
@@ -659,14 +658,7 @@ describe("웹훅 받기 — 고객사 대화 수 상한", async () => {
   it("T-57 E28 대화 1,000개에서 새 문의 → 429 tenant_full · 기록 0 · 이미 있는 문의의 상태 이벤트는 받음", async () => {
     const known = payload()
     await sendHook(app, secrets, { body: known })
-    const have = count(db, "conversation WHERE tenant_id = 'a'")
-    const insert = db.prepare(
-      `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, state_version, unread, created_at, last_message_at)
-       VALUES (?, 'a', 'email', 'waiting', 'x', NULL, ?, NULL, 1, 0, ?, ?)`,
-    )
-    const at = new Date().toISOString()
-    for (let i = have; i < TENANT_CONVERSATION_MAX; i++)
-      insert.run(`c_fill${i}`, `mail-${i}`, at, at)
+    fillConversations(db, "a")
     const p = payload()
     const before = fingerprint(db)
     const r = await sendHook(app, secrets, { body: p })
