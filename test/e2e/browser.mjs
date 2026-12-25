@@ -1,5 +1,6 @@
 // e2e가 Chrome(Puppeteer)을 띄우고 새 쪽을 여는 곳 — 여기 하나(시험 위생: 새 쪽 열기 · 띄우기 설정이 파일마다 갈리지 않게)
 // 렌더 검사(kriedombu-ui checkRender) · axe는 화면이 생기는 순서에서 이 옆 한 곳(axe.mjs · render.mjs)에 붙인다
+import { afterEach, beforeEach } from "node:test"
 import puppeteer from "puppeteer"
 
 /**
@@ -14,9 +15,36 @@ export async function launch(o = {}) {
   })
 }
 
-/** @param {import("puppeteer").Browser} browser */
+// 시험마다 새 브라우저 맥락(시험 위생 ⑭) — 시험 안에서 연 쪽은 그 시험의 맥락(브라우저마다 하나)에 두고, 시험이 끝나면 맥락째 닫는다.
+//   기본 맥락을 시험끼리 함께 쓰면 앞 시험이 닫지 않은 쪽의 위젯이 계속 살아 다시 붙고, 쿠키(되찾기) · 저장소(토큰)도 이어져
+//   뒤 시험의 방문자를 되찾아 그 토큰을 폐기했다(B9 CI 5e969b9 T-110 401 · R-018 T-111 — 늦음 주입으로 재현 · 재현 기록 R-101).
+//   맥락은 쿠키 · 저장소를 나누지 않는다(Puppeteer BrowserContext). 한 시험 안의 쪽끼리는 같은 맥락(탭 둘 · 새로고침)
+//   시험 밖(갈고리 · 장면 스크립트)에서 연 쪽은 기본 맥락 — 연 쪽이 닫는다
+/** @type {Map<import("puppeteer").Browser, import("puppeteer").BrowserContext> | null} */
+let scope = null
+beforeEach(() => {
+  scope = new Map()
+})
+afterEach(async () => {
+  const s = scope
+  scope = null
+  for (const ctx of s?.values() ?? []) await ctx.close().catch(() => {})
+})
+
+/** 새 쪽이 들 맥락 — 브라우저면 지금 시험의 맥락(없으면 만듦) · 맥락을 넘기면 그것 @param {import("puppeteer").Browser | import("puppeteer").BrowserContext} b */
+async function contextOf(b) {
+  if (!scope || !("createBrowserContext" in b)) return b
+  let ctx = scope.get(b)
+  if (!ctx) {
+    ctx = await b.createBrowserContext()
+    scope.set(b, ctx)
+  }
+  return ctx
+}
+
+/** @param {import("puppeteer").Browser | import("puppeteer").BrowserContext} browser */
 export async function openPage(browser) {
-  const page = await browser.newPage()
+  const page = await (await contextOf(browser)).newPage()
   await page.setViewport({ width: 1280, height: 800 })
   // icons.json에 없는 아이콘은 부품이 빈 svg[data-missing]으로 그린다(오류 없음) — 잠깐 그린 상태(로딩 · 오류 띠)까지 잡으려고
   // 그려지는 순간 콘솔 오류로 알린다. 시험은 콘솔 오류를 모아 빈 배열로 단언한다

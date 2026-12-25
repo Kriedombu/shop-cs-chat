@@ -30,6 +30,11 @@
 //    모의 채널 쪽(연결 전에도 칸이 살아 있음)은 openMock(실시간 연결이 섬)으로만 연다
 //    까닭(B8 H-9 반복 8/10): 가로채기를 켠 쪽은 Puppeteer가 캐시를 꺼 글꼴(font-display block)을 쪽마다 새로 받고, 받은 뒤 글이 다시 줄바꿈해 칸이 16px 밀린다.
 //    모의 채널 쪽은 연결 띠가 사라지며 69px 올라간다. 누를 자리를 잰 뒤 그 사이에 밀리면 누름이 빗나가 요청이 나가지 않았다
+// ⑭ 시험마다 새 브라우저 맥락 — e2e/browser.mjs openPage는 시험 안에서 연 쪽을 그 시험의 맥락에 두고(beforeEach) 시험이 끝나면 맥락째 닫는다(afterEach).
+//    시험 파일 · 장면이 직접 만든 맥락(createBrowserContext)은 그 파일 안에서 닫는다(만든 수 ≤ ctx.close 수)
+//    까닭(B9 CI 5e969b9 T-110 401): 기본 맥락 하나를 시험끼리 함께 쓰고 쪽을 닫지 않아, 앞 시험이 남긴 쪽의 위젯이 뒤 시험 도중 다시 붙다 401을 받고
+//    맥락에 이어진 되찾기 쿠키로 뒤 시험의 방문자를 되찾아 그 토큰을 폐기했다(늦음 주입 — 남은 쪽의 다시 붙기를 붙잡았다 풂 — 옛 꼴 빨강 · 새 꼴 초록).
+//    R-018(T-111이 앞 시험 대화를 이어 씀)도 같은 꼴
 // 뒤 순서에서 더할 것: 「시각 · 날짜에 따라 바뀌는 수를 단언하지 않음」(데모 A R-310)
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync, statSync } from "node:fs"
@@ -121,6 +126,24 @@ export function browserViolations(files) {
         !file.endsWith("e2e/browser.mjs") &&
         /\.newPage\s*\(|puppeteer\.launch\s*\(/.test(src),
     )
+    .map(({ file }) => file)
+}
+
+/** ⑭ 시험마다 새 맥락 — browser.mjs가 맥락을 만들고(beforeEach · createBrowserContext) 닫음(afterEach … close) · 기본 맥락에 바로 열지 않음 · 직접 만든 맥락은 그 파일에서 닫음 @param {F[]} files */
+export function contextViolations(files) {
+  return files
+    .filter(({ file, src }) => {
+      if (file.endsWith("e2e/browser.mjs"))
+        return (
+          !/\bbeforeEach\s*\(/.test(src) ||
+          !/\bafterEach\s*\([^]*?\.close\s*\(/.test(src) ||
+          !/createBrowserContext\s*\(/.test(src) ||
+          /\bbrowser\.newPage\s*\(/.test(src)
+        )
+      const made = (src.match(/createBrowserContext\s*\(/g) ?? []).length
+      const closed = (src.match(/\bctx\.close\s*\(/g) ?? []).length
+      return made > closed
+    })
     .map(({ file }) => file)
 }
 
@@ -344,6 +367,10 @@ describe("시험 위생", () => {
   })
   it("④ Chrome 띄우기 · 새 쪽은 e2e/browser.mjs 한 곳", () => {
     assert.deepEqual(browserViolations(all), [])
+  })
+  it("⑭ 시험마다 새 브라우저 맥락 · 직접 만든 맥락은 닫음", () => {
+    assert.ok(all.some((f) => f.file.endsWith("e2e/browser.mjs")))
+    assert.deepEqual(contextViolations(all), [])
   })
   it("⑤ axe는 e2e/axe.mjs 한 곳", () => {
     assert.deepEqual(axeViolations(all), [])
@@ -584,6 +611,31 @@ describe("시험 위생", () => {
         { file: "test/e2e/browser.mjs", src: "browser.newPage()" },
       ]),
       ["a.test.mjs", "b.test.mjs"],
+    )
+    assert.deepEqual(
+      contextViolations([
+        {
+          file: "test/e2e/browser.mjs",
+          src: "export async function openPage(browser) { return browser.newPage() }",
+        },
+        {
+          file: "x/test/e2e/browser.mjs",
+          src: "beforeEach(() => {})\nconst c = await b.createBrowserContext()\nreturn c.newPage()",
+        },
+        {
+          file: "ok/test/e2e/browser.mjs",
+          src: "beforeEach(() => {})\nafterEach(async () => { await ctx.close() })\nawait b.createBrowserContext()\nawait ctx.newPage()",
+        },
+        {
+          file: "a.test.mjs",
+          src: "const ctx = await browser.createBrowserContext()\nawait ctx.newPage()",
+        },
+        {
+          file: "ok.test.mjs",
+          src: "const ctx = await browser.createBrowserContext()\ntry {} finally { await ctx.close() }",
+        },
+      ]),
+      ["test/e2e/browser.mjs", "x/test/e2e/browser.mjs", "a.test.mjs"],
     )
     assert.deepEqual(
       axeViolations([
