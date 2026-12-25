@@ -733,6 +733,90 @@ describe("웹훅 받기 — 트랜잭션 · 응답", async () => {
     assert.equal(messagesOf(db, c.id).length, 1)
   })
 
+  it("T-114 R-105 웹훅 중복 — 같은 이벤트가 함께 둘 · 조금 뒤 다시 · 응답을 못 받은 뒤 다시 · 반영 중 실패 뒤 다시 → 문의 하나 · 손님 글 하나 · 이벤트마다 기록 하나 · 처음 응답 그대로", async () => {
+    const p = payload()
+    const raw = JSON.stringify(p)
+    // 새 문의 이벤트가 함께 둘(E59) → 조금 뒤 다시(W01)
+    const both = await Promise.all([
+      hook(app, secrets, { raw }),
+      hook(app, secrets, { raw }),
+    ])
+    const again = await hook(app, secrets, { raw })
+    for (const r of [...both, again]) {
+      assert.equal(r.status, 200)
+      assert.equal(r.text, '{"result":"applied"}')
+    }
+    assert.deepEqual(
+      [...both, again].map((r) => r.replay ?? "처음"),
+      [...both.map((r) => r.replay ?? "처음"), "1"],
+    )
+    assert.equal(
+      [...both, again].filter((r) => r.replay === "1").length,
+      2,
+      "처음 하나만 반영 · 나머지는 처음 응답 그대로",
+    )
+    // 상태 이벤트 — 커밋 뒤 응답이 끊김(E56) → 채널이 다시 보냄
+    const v2 = JSON.stringify(
+      payload({
+        inquiryId: p.inquiryId,
+        version: 2,
+        status: "in_progress",
+        body: undefined,
+      }),
+    )
+    fault.drop = true
+    try {
+      await assert.rejects(sendHook(app, secrets, { raw: v2 }))
+    } finally {
+      delete fault.drop
+    }
+    const v2again = await hook(app, secrets, { raw: v2 })
+    assert.equal(v2again.text, '{"result":"applied"}')
+    assert.equal(v2again.replay, "1")
+    // 반영 중 실패(E55) → 500 · 아무것도 남지 않음 → 다시 보내면 한 번 반영
+    const v3 = JSON.stringify(
+      payload({
+        inquiryId: p.inquiryId,
+        version: 3,
+        status: "done",
+        body: undefined,
+      }),
+    )
+    const before = fingerprint(db)
+    fault.mid = true
+    try {
+      const r = await hook(app, secrets, { raw: v3 })
+      assert.equal(r.status, 500)
+    } finally {
+      delete fault.mid
+    }
+    assert.equal(fingerprint(db), before)
+    const v3again = await hook(app, secrets, { raw: v3 })
+    assert.equal(v3again.text, '{"result":"applied"}')
+    assert.equal(v3again.replay, null)
+    // 데이터 — 문의 하나 · 손님 글 하나 · 이벤트마다 기록 하나
+    const convs = /** @type {any[]} */ (
+      db
+        .prepare(
+          "SELECT id, status FROM conversation WHERE tenant_id = 'a' AND external_id = ?",
+        )
+        .all(p.inquiryId)
+    )
+    assert.equal(convs.length, 1)
+    assert.equal(convs[0].status, "done")
+    assert.deepEqual(messagesOf(db, convs[0].id), [
+      { author: "customer", body: p.body },
+    ])
+    assert.deepEqual(
+      hookRows(db, p.inquiryId).map((h) => [h.version, h.result]),
+      [
+        [1, "applied"],
+        [2, "applied"],
+        [3, "applied"],
+      ],
+    )
+  })
+
   it("T-75 웹훅 이벤트 기록에 실패를 주입 → 기록 · 반영 전부 롤백(종류마다)", async () => {
     // 새 문의: 만들어짐 · 글 · 기록
     for (const type of /** @type {const} */ ([

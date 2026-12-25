@@ -1,0 +1,23 @@
+diff --git a/src/server/schema.js b/src/server/schema.js
+index c6fb215..1b9f5c5 100644
+--- a/src/server/schema.js
++++ b/src/server/schema.js
+@@ -147,4 +147,3 @@ CREATE TABLE webhook_event (
+   conversation_id TEXT REFERENCES conversation(id),
+-  received_at TEXT NOT NULL,
+-  PRIMARY KEY (tenant_id, channel, event_id)
++  received_at TEXT NOT NULL
+ );
+diff --git a/src/server/webhook.js b/src/server/webhook.js
+index 5632b40..f0de099 100644
+--- a/src/server/webhook.js
++++ b/src/server/webhook.js
+@@ -160,7 +160,3 @@ export function receiveWebhook(
+       /** @type {{ response_body: string, result: string, conversation_id: string | null } | undefined} */ (
+-        db
+-          .prepare(
+-            "SELECT response_body, result, conversation_id FROM webhook_event WHERE tenant_id = ? AND channel = ? AND event_id = ?",
+-          )
+-          .get(tenantId, channel, p.eventId)
++        undefined // 옛 꼴(재현 R-105 webhook-find): 같은 이벤트 ID를 찾지 않음
+       )

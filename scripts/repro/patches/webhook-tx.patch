@@ -1,0 +1,33 @@
+diff --git a/src/server/schema.js b/src/server/schema.js
+index c6fb215..958e074 100644
+--- a/src/server/schema.js
++++ b/src/server/schema.js
+@@ -58,3 +58,3 @@ CREATE TABLE conversation (
+ );
+-CREATE UNIQUE INDEX conversation_external ON conversation (tenant_id, channel, external_id);
++CREATE INDEX conversation_external ON conversation (tenant_id, channel, external_id);
+ CREATE INDEX conversation_list ON conversation (tenant_id, last_message_at, id);
+diff --git a/src/server/webhook.js b/src/server/webhook.js
+index 5632b40..9751730 100644
+--- a/src/server/webhook.js
++++ b/src/server/webhook.js
+@@ -153,3 +153,3 @@ export function parsePayload(raw, channel) {
+  */
+-export function receiveWebhook(
++export async function receiveWebhook(
+   db,
+@@ -157,3 +157,4 @@ export function receiveWebhook(
+ ) {
+-  return transaction(db, () => {
++  // 옛 꼴(재현 R-105 webhook-tx): 찾기 · 판정을 한 트랜잭션에서 하고, 기다린 뒤 넣기를 다른 트랜잭션에서
++  const looked = await transaction(db, () => {
+     const prev =
+@@ -181,2 +182,8 @@ export function receiveWebhook(
+     })
++    return { prev, conv, rule, result }
++  })
++  // 찾기와 넣기 사이의 비동기 일(다른 저장소 확인 · 로그 보내기 등 — 약 20ms)
++  await new Promise((r) => setTimeout(r, 20))
++  return transaction(db, () => {
++    const { prev, conv, rule, result } = looked
+     if (rule === "W01" && prev)

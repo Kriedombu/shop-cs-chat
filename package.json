@@ -37,6 +37,8 @@
     "verify:repeat": "bash scripts/verify-run.sh repeat",
     "suggest:live": "bash scripts/suggest-live.sh",
     "sql:cases": "bash scripts/sql-cases.sh",
+    "repro:webhook": "bash scripts/repro/run.sh webhook",
+    "repro:all": "bash scripts/repro/run.sh all",
     "hooks:install": "git config core.hooksPath .githooks"
   },
   "dependencies": {

@@ -1,0 +1,29 @@
+diff --git a/src/server/webhook.js b/src/server/webhook.js
+index 5632b40..d1bf148 100644
+--- a/src/server/webhook.js
++++ b/src/server/webhook.js
+@@ -155,3 +155,3 @@ export function receiveWebhook(
+   db,
+-  { tenantId, channel, payload: p, at, fault },
++  { tenantId, channel, payload: p, at, fault, early },
+ ) {
+@@ -200,2 +200,4 @@ export function receiveWebhook(
+     const body = JSON.stringify({ result })
++    // 옛 꼴(재현 R-105 webhook-respond): 판정이 나면 커밋 전에 응답
++    early?.(body)
+     db.prepare(
+@@ -417,2 +419,3 @@ export function mountWebhooks(
+       if (!payload) return fail(res, 400, "invalid_payload")
++      let sent = false
+       const out = await receiveWebhook(db(), {
+@@ -423,2 +426,6 @@ export function mountWebhooks(
+         fault,
++        early: (/** @type {string} */ b) => {
++          sent = true
++          res.status(200).type("application/json").send(b)
++        },
+       })
+@@ -438,2 +445,3 @@ export function mountWebhooks(
+       // 시험 손잡이 — 커밋 뒤 응답을 쓰지 않고 연결을 끊음(T-100)
++      if (sent) return
+       if (fault.drop) return void req.socket.destroy()

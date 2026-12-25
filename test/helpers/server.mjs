@@ -34,6 +34,7 @@ after(async () => {
 export async function startServer({ port, env = {} }) {
   await assertPortFree(port)
   const dir = mkdtempSync(join(tmpdir(), "scs-server-"))
+  const dbPath = join(dir, "db.sqlite")
   // 셸에 AI_MODE · 키가 있어도 시험이 실제 호출을 하지 않게 — 시험이 env로 준 값만(README N38 · 결정 D-038)
   const inherited = { ...process.env }
   for (const k of AI_ENV) delete inherited[k]
@@ -43,7 +44,7 @@ export async function startServer({ port, env = {} }) {
       ...inherited,
       PORT: String(port),
       HOST: "127.0.0.1",
-      SCS_DB_PATH: join(dir, "db.sqlite"),
+      SCS_DB_PATH: dbPath,
       ...env,
     },
     stdio: ["ignore", "pipe", "pipe"],
@@ -70,6 +71,8 @@ export async function startServer({ port, env = {} }) {
   return {
     proc,
     url: `http://127.0.0.1:${port}`,
+    /** DB 파일(재현 장면이 읽기 전용으로 엶 — env로 SCS_DB_PATH를 주면 그 값이 쓰임) */
+    dbPath: env.SCS_DB_PATH ?? dbPath,
     lines,
     events,
     stderr: () => stderr,
