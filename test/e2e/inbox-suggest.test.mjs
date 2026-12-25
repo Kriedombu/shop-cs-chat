@@ -10,6 +10,7 @@ import { COPY } from "../../src/copy.js"
 import { DRAFTS, startFakeAnthropic } from "../helpers/fake-anthropic.mjs"
 import { startServer } from "../helpers/server.mjs"
 import { until } from "../helpers/until.mjs"
+import { caseBudget } from "./budget.mjs"
 import { fontsReady, launch, openPage, visit } from "./browser.mjs"
 import { screenProblems } from "./render.mjs"
 
@@ -655,165 +656,174 @@ const respondJson = (r, status, body, headers = {}) =>
 
 describe("Chrome — 답변 후보 판 상태 화면(T-140 T-141 T-145)", () => {
   for (const theme of /** @type {const} */ (["light", "dark"]))
-    it(`T-140 T-141 T-145 SC-3.1 상태 × 360 · 768 · 1280 · ${theme === "light" ? "밝음" : "어두움"} — 기본 · 로딩 · 성공(모의 · 실제) · 일부 · 오류 셋 · 거절 · 「바꿀까요」 · 보낸 표시 · 긴 이름 · 긴 글`, async () => {
-      const { page, errors, net } = await newPage({ theme })
-      /** @param {string} what */
-      const clean = async (what) =>
-        assert.deepEqual(await screenProblems(page), [], `${what} ${theme}`)
-      /** 다음 받기 요청에 이 응답 @param {(r: import("puppeteer").HTTPRequest) => void} answer */
-      const answerNext = (answer) => {
-        net.hook = (r) => (isSuggest(r) ? (answer(r), true) : false)
-      }
-      try {
-        // 보낸 표시가 있는 대화 — 이 시험이 만듦(다른 시험에 기대지 않음)
-        await login(page, s.url)
-        fake.set("ok")
-        const sent = await findConversation(
-          page,
-          (x) => x.customer === "방문자 #4821",
-        )
-        await ensureSent(page, sent.id)
-        const long = await findConversation(
-          page,
-          (c) => c.customer === LONG_NAME,
-        )
-        const LONG_BODY = `${"긴 후보 글입니다. ".repeat(180)}끝`.slice(0, 2000)
-        for (const width of WIDTHS) {
-          await page.setViewport({ width, height: 800 })
-          const at = `${width}`
-
-          // 보낸 표시(고쳐 보냄 · 그대로 보냄)
-          await openConv(page, s.url, sent.id)
-          await shown(page, ".a-msgs .s-mf .s-text")
-          await clean(`보낸 표시 ${at}`)
-
-          // 기본(받기 단추) — 긴 이름 대화
-          await openConv(page, s.url, long.id)
-          await clean(`기본 ${at}`)
-
-          // 로딩(요청을 붙잡음)
-          /** @type {import("puppeteer").HTTPRequest[]} */
-          const held = []
-          net.hook = (r) => (isSuggest(r) ? (held.push(r), true) : false)
-          await page.click(OPENER)
-          await until(async () => held.length === 1, { what: "받기 요청" })
-          await shown(page, ".a-sug[aria-busy='true'] .s-skel")
-          assert.equal(
-            await page.$eval(
-              OPENER,
-              (b) => /** @type {HTMLButtonElement} */ (b).disabled,
-            ),
-            true,
+    it(
+      `T-140 T-141 T-145 SC-3.1 상태 × 360 · 768 · 1280 · ${theme === "light" ? "밝음" : "어두움"} — 기본 · 로딩 · 성공(모의 · 실제) · 일부 · 오류 셋 · 거절 · 「바꿀까요」 · 보낸 표시 · 긴 이름 · 긴 글`,
+      caseBudget(WIDTHS.length),
+      async () => {
+        const { page, errors, net } = await newPage({ theme })
+        /** @param {string} what */
+        const clean = async (what) =>
+          assert.deepEqual(await screenProblems(page), [], `${what} ${theme}`)
+        /** 다음 받기 요청에 이 응답 @param {(r: import("puppeteer").HTTPRequest) => void} answer */
+        const answerNext = (answer) => {
+          net.hook = (r) => (isSuggest(r) ? (answer(r), true) : false)
+        }
+        try {
+          // 보낸 표시가 있는 대화 — 이 시험이 만듦(다른 시험에 기대지 않음)
+          await login(page, s.url)
+          fake.set("ok")
+          const sent = await findConversation(
+            page,
+            (x) => x.customer === "방문자 #4821",
           )
-          // 아이콘 자리는 도는 표시 하나(시안 C 로딩 — 부품 busy 꼴)
-          assert.deepEqual(await marksOf(page), [1, []], `로딩 단추 ${at}`)
-          await clean(`로딩 ${at}`)
-          // 성공(모의) · 긴 글
-          await respondJson(
-            held[0],
-            200,
-            fakeSuggestions("mock", false, LONG_BODY),
+          await ensureSent(page, sent.id)
+          const long = await findConversation(
+            page,
+            (c) => c.customer === LONG_NAME,
           )
-          await until(async () => (await page.$$(ITEM)).length === 3, {
-            what: "후보 셋",
-          })
-          assert.ok((await panelOf(page)).head.includes(S.mock))
-          assert.deepEqual(
-            await marksOf(page),
-            [0, ["sparkles"]],
-            `받은 뒤 단추 ${at}`,
+          const LONG_BODY = `${"긴 후보 글입니다. ".repeat(180)}끝`.slice(
+            0,
+            2000,
           )
-          await clean(`성공 모의 긴 글 ${at}`)
+          for (const width of WIDTHS) {
+            await page.setViewport({ width, height: 800 })
+            const at = `${width}`
 
-          // 「바꿀까요」 확인 창
-          await typeReply(page, "쓰던 글 상태 화면")
-          await page.click(`${ITEM}:nth-child(1) .s-btn`)
-          await until(() => dialogOpen(page), { what: "확인 창" })
-          await clean(`바꿀까요 ${at}`)
-          await page.keyboard.press("Escape")
-          await until(async () => !(await dialogOpen(page)), {
-            what: "창 닫힘",
-          })
+            // 보낸 표시(고쳐 보냄 · 그대로 보냄)
+            await openConv(page, s.url, sent.id)
+            await shown(page, ".a-msgs .s-mf .s-text")
+            await clean(`보낸 표시 ${at}`)
 
-          // 성공(실제 모드) + 일부만
-          answerNext((r) => respondJson(r, 200, fakeSuggestions("live", true)))
-          await page.click(OPENER)
-          await until(async () => (await page.$$(ITEM)).length === 2, {
-            what: "후보 둘",
-          })
-          assert.ok((await panelOf(page)).head.includes(S.live))
-          assert.ok((await textOf(page, ".a-sug")).includes(S.partial))
-          await clean(`성공 + 경고 실제 ${at}`)
+            // 기본(받기 단추) — 긴 이름 대화
+            await openConv(page, s.url, long.id)
+            await clean(`기본 ${at}`)
 
-          // 오류 셋
-          for (const [status, code] of /** @type {const} */ ([
-            [503, "ai_unavailable"],
-            [504, "ai_timeout"],
-            [502, "ai_failed"],
-          ])) {
+            // 로딩(요청을 붙잡음)
+            /** @type {import("puppeteer").HTTPRequest[]} */
+            const held = []
+            net.hook = (r) => (isSuggest(r) ? (held.push(r), true) : false)
+            await page.click(OPENER)
+            await until(async () => held.length === 1, { what: "받기 요청" })
+            await shown(page, ".a-sug[aria-busy='true'] .s-skel")
+            assert.equal(
+              await page.$eval(
+                OPENER,
+                (b) => /** @type {HTMLButtonElement} */ (b).disabled,
+              ),
+              true,
+            )
+            // 아이콘 자리는 도는 표시 하나(시안 C 로딩 — 부품 busy 꼴)
+            assert.deepEqual(await marksOf(page), [1, []], `로딩 단추 ${at}`)
+            await clean(`로딩 ${at}`)
+            // 성공(모의) · 긴 글
+            await respondJson(
+              held[0],
+              200,
+              fakeSuggestions("mock", false, LONG_BODY),
+            )
+            await until(async () => (await page.$$(ITEM)).length === 3, {
+              what: "후보 셋",
+            })
+            assert.ok((await panelOf(page)).head.includes(S.mock))
+            assert.deepEqual(
+              await marksOf(page),
+              [0, ["sparkles"]],
+              `받은 뒤 단추 ${at}`,
+            )
+            await clean(`성공 모의 긴 글 ${at}`)
+
+            // 「바꿀까요」 확인 창
+            await typeReply(page, "쓰던 글 상태 화면")
+            await page.click(`${ITEM}:nth-child(1) .s-btn`)
+            await until(() => dialogOpen(page), { what: "확인 창" })
+            await clean(`바꿀까요 ${at}`)
+            await page.keyboard.press("Escape")
+            await until(async () => !(await dialogOpen(page)), {
+              what: "창 닫힘",
+            })
+
+            // 성공(실제 모드) + 일부만
             answerNext((r) =>
-              respondJson(r, status, {
-                error: code,
-                message: COPY.errors[code],
-              }),
+              respondJson(r, 200, fakeSuggestions("live", true)),
+            )
+            await page.click(OPENER)
+            await until(async () => (await page.$$(ITEM)).length === 2, {
+              what: "후보 둘",
+            })
+            assert.ok((await panelOf(page)).head.includes(S.live))
+            assert.ok((await textOf(page, ".a-sug")).includes(S.partial))
+            await clean(`성공 + 경고 실제 ${at}`)
+
+            // 오류 셋
+            for (const [status, code] of /** @type {const} */ ([
+              [503, "ai_unavailable"],
+              [504, "ai_timeout"],
+              [502, "ai_failed"],
+            ])) {
+              answerNext((r) =>
+                respondJson(r, status, {
+                  error: code,
+                  message: COPY.errors[code],
+                }),
+              )
+              await page.click(OPENER)
+              await until(
+                async () =>
+                  (await textOf(page, ".a-sug").catch(() => "")).includes(
+                    S.reasons[code],
+                  ),
+                { what: code },
+              )
+              await clean(`오류 ${code} ${at}`)
+            }
+
+            // 거절(빈도 한도) — Retry-After 동안 받기 단추 막힘 → 지나면 풀림
+            answerNext((r) =>
+              respondJson(
+                r,
+                429,
+                {
+                  error: "rate_limited",
+                  message: COPY.errors.rate_limited,
+                  retryAfter: 1,
+                },
+                { "Retry-After": "1" },
+              ),
             )
             await page.click(OPENER)
             await until(
               async () =>
                 (await textOf(page, ".a-sug").catch(() => "")).includes(
-                  S.reasons[code],
+                  S.rateLimited,
                 ),
-              { what: code },
+              { what: "거절" },
             )
-            await clean(`오류 ${code} ${at}`)
-          }
-
-          // 거절(빈도 한도) — Retry-After 동안 받기 단추 막힘 → 지나면 풀림
-          answerNext((r) =>
-            respondJson(
-              r,
-              429,
-              {
-                error: "rate_limited",
-                message: COPY.errors.rate_limited,
-                retryAfter: 1,
-              },
-              { "Retry-After": "1" },
-            ),
-          )
-          await page.click(OPENER)
-          await until(
-            async () =>
-              (await textOf(page, ".a-sug").catch(() => "")).includes(
-                S.rateLimited,
-              ),
-            { what: "거절" },
-          )
-          assert.equal(
-            await page.$eval(
-              OPENER,
-              (b) => /** @type {HTMLButtonElement} */ (b).disabled,
-            ),
-            true,
-          )
-          await clean(`거절 ${at}`)
-          await until(
-            () =>
-              page.$eval(
+            assert.equal(
+              await page.$eval(
                 OPENER,
-                (b) => !(/** @type {HTMLButtonElement} */ (b).disabled),
+                (b) => /** @type {HTMLButtonElement} */ (b).disabled,
               ),
-            { what: "받기 단추 풀림" },
-          )
-          await page.click(".a-sug .s-ibtn")
-          net.hook = null
-          await gone(page, ".a-sug")
-          // 다음 폭은 쓰던 글 없이
-          await page.evaluate(() => sessionStorage.clear())
+              true,
+            )
+            await clean(`거절 ${at}`)
+            await until(
+              () =>
+                page.$eval(
+                  OPENER,
+                  (b) => !(/** @type {HTMLButtonElement} */ (b).disabled),
+                ),
+              { what: "받기 단추 풀림" },
+            )
+            await page.click(".a-sug .s-ibtn")
+            net.hook = null
+            await gone(page, ".a-sug")
+            // 다음 폭은 쓰던 글 없이
+            await page.evaluate(() => sessionStorage.clear())
+          }
+          assert.deepEqual(errors, [])
+        } finally {
+          await page.close()
         }
-        assert.deepEqual(errors, [])
-      } finally {
-        await page.close()
-      }
-    })
+      },
+    )
 })

@@ -13,6 +13,7 @@ import { TENANTS } from "../../src/server/seed.js"
 import { HOOK_CHANNELS, secretEnvName } from "../../src/server/webhook.js"
 import { startServer } from "../helpers/server.mjs"
 import { until } from "../helpers/until.mjs"
+import { caseBudget } from "./budget.mjs"
 import { fontsReady, launch, openPage, visit } from "./browser.mjs"
 import { screenProblems } from "./render.mjs"
 
@@ -874,71 +875,78 @@ describe("Chrome — 모의 채널 늦게 온 결과(T-105 · 결정 D-043)", ()
 
 describe("Chrome — 웹훅 · 모의 채널 상태 화면(T-140 T-141)", () => {
   for (const theme of /** @type {const} */ (["light", "dark"]))
-    it(`T-140 T-141 SC-3.5 · SC-7 · SH-1 사고 띠 상태 × 360 · 768 · 1280 · ${theme === "light" ? "밝음" : "어두움"} — 보내기 기본 · 결과 · 오류 · 빈 · 충돌 띠 · 기록 펼침 · 풀림 · 목록 알약 · 요약`, async () => {
-      const { page, errors, net } = await newPage({ theme })
-      /** @param {string} what */
-      const clean = async (what) =>
-        assert.deepEqual(await screenProblems(page), [], `${what} ${theme}`)
-      /** 지금 화면을 세 폭으로 @param {string} what */
-      const allWidths = async (what) => {
-        for (const width of WIDTHS) {
-          await page.setViewport({ width, height: 800 })
-          await clean(`${what} ${width}`)
+    it(
+      `T-140 T-141 SC-3.5 · SC-7 · SH-1 사고 띠 상태 × 360 · 768 · 1280 · ${theme === "light" ? "밝음" : "어두움"} — 보내기 기본 · 결과 · 오류 · 빈 · 충돌 띠 · 기록 펼침 · 풀림 · 목록 알약 · 요약`,
+      caseBudget(WIDTHS.length),
+      async () => {
+        const { page, errors, net } = await newPage({ theme })
+        /** @param {string} what */
+        const clean = async (what) =>
+          assert.deepEqual(await screenProblems(page), [], `${what} ${theme}`)
+        /** 지금 화면을 세 폭으로 @param {string} what */
+        const allWidths = async (what) => {
+          for (const width of WIDTHS) {
+            await page.setViewport({ width, height: 800 })
+            await clean(`${what} ${width}`)
+          }
         }
-      }
-      try {
-        await login(page, "agent-b")
-        await openMock(page)
-        await allWidths("보내기 기본")
-        await pick(page, M.scenario, M.scenarios.new.t)
-        await pressSend(page)
-        await allWidths("보낸 결과")
-        net.hook = (r) =>
-          isSend(r)
-            ? (void respondJson(r, 502, {
-                error: "mock_send_failed",
-                message: COPY.errors.mock_send_failed,
-              }),
-              true)
-            : false
-        await page.click(SEND)
-        await until(
-          async () => (await textOf(page, RESULT)).includes(M.failed),
-          {
-            what: "오류",
-          },
-        )
-        await allWidths("보내기 오류")
-        net.hook = (r) =>
-          isList(r) ? (void respondJson(r, 200, { items: [] }), true) : false
-        await page.click(".a-reload")
-        await until(async () => (await textOf(page, SELECT)) === M.noInquiry, {
-          what: "빈",
-        })
-        await allWidths("빈")
-        net.hook = null
+        try {
+          await login(page, "agent-b")
+          await openMock(page)
+          await allWidths("보내기 기본")
+          await pick(page, M.scenario, M.scenarios.new.t)
+          await pressSend(page)
+          await allWidths("보낸 결과")
+          net.hook = (r) =>
+            isSend(r)
+              ? (void respondJson(r, 502, {
+                  error: "mock_send_failed",
+                  message: COPY.errors.mock_send_failed,
+                }),
+                true)
+              : false
+          await page.click(SEND)
+          await until(
+            async () => (await textOf(page, RESULT)).includes(M.failed),
+            {
+              what: "오류",
+            },
+          )
+          await allWidths("보내기 오류")
+          net.hook = (r) =>
+            isList(r) ? (void respondJson(r, 200, { items: [] }), true) : false
+          await page.click(".a-reload")
+          await until(
+            async () => (await textOf(page, SELECT)) === M.noInquiry,
+            {
+              what: "빈",
+            },
+          )
+          await allWidths("빈")
+          net.hook = null
 
-        const c = await makeConflict(page)
-        await visit(page, `${s.url}/inbox?status=all`)
-        await shown(page, `a.s-item[data-id="${c.conversationId}"]`)
-        await shown(page, "[data-incident]")
-        await allWidths("목록 알약 · 요약 · 셸 띠")
-        await openConv(page, c.conversationId)
-        await shown(page, `${BAND}[data-review="open"]`)
-        await allWidths("충돌 띠")
-        await page.click(`${HOOKS} > summary`)
-        await shown(page, `${HOOKS}[open] .a-hookrows > .s-row`)
-        await allWidths("기록 펼침")
-        await sendApi(page, {
-          channel: c.channel,
-          scenario: "advance",
-          inquiryId: c.inquiryId,
-        })
-        await shown(page, `${BAND}[data-review="resolved"]`)
-        await allWidths("풀림")
-        assert.deepEqual(errors, [])
-      } finally {
-        await page.close()
-      }
-    })
+          const c = await makeConflict(page)
+          await visit(page, `${s.url}/inbox?status=all`)
+          await shown(page, `a.s-item[data-id="${c.conversationId}"]`)
+          await shown(page, "[data-incident]")
+          await allWidths("목록 알약 · 요약 · 셸 띠")
+          await openConv(page, c.conversationId)
+          await shown(page, `${BAND}[data-review="open"]`)
+          await allWidths("충돌 띠")
+          await page.click(`${HOOKS} > summary`)
+          await shown(page, `${HOOKS}[open] .a-hookrows > .s-row`)
+          await allWidths("기록 펼침")
+          await sendApi(page, {
+            channel: c.channel,
+            scenario: "advance",
+            inquiryId: c.inquiryId,
+          })
+          await shown(page, `${BAND}[data-review="resolved"]`)
+          await allWidths("풀림")
+          assert.deepEqual(errors, [])
+        } finally {
+          await page.close()
+        }
+      },
+    )
 })

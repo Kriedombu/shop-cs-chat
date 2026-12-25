@@ -15,6 +15,7 @@ import { startShops } from "../helpers/shop.mjs"
 import { startSleepProxy } from "../helpers/sleep-proxy.mjs"
 import { openSse } from "../helpers/sse.mjs"
 import { until } from "../helpers/until.mjs"
+import { caseBudget } from "./budget.mjs"
 import { fontsReady, launch, openPage, visit } from "./browser.mjs"
 import { screenProblems } from "./render.mjs"
 
@@ -23,6 +24,15 @@ const PORT = 4332
 const SLEEP_BACKEND_PORT = 4346
 const SERVER = `http://localhost:${PORT}`
 const W = COPY.widget
+/** 상태 그림 경우 — 시험 한도가 경우 수를 따라감(caseBudget · C-037 꼴 63) */
+const SHOP_KEYS = /** @type {const} */ (["a", "b"])
+const WIDTHS = [360, 768, 1280]
+const THEMES = /** @type {const} */ (["light", "dark"])
+/** 위젯 창(1280 — 떠 있는 창) · 화면 전체(360) */
+const FITS = /** @type {const} */ ([
+  [1280, 800, "window"],
+  [360, 740, "full"],
+])
 const WA = seedData.widgets.a
 const KEY_A = `scs:${WA}`
 const SHOPS = [
@@ -794,73 +804,79 @@ describe("상태 · 모양(T-140 – T-145 · SC-8 – SC-10)", () => {
     }
   })
 
-  it("T-140 T-143 쇼핑몰 A · B 세 폭 × 밝음/어두움 + 위젯 닫힘 — 가로 스크롤 0 · axe 0 · 모양 검사 0 · 데모 표시", async () => {
-    for (const key of /** @type {const} */ (["a", "b"]))
-      for (const width of [360, 768, 1280])
-        for (const theme of /** @type {const} */ (["light", "dark"])) {
-          const { page, errors } = await newPage({ width, theme })
-          const f = await openShop(page, key)
-          const name = `${key} ${width} ${theme}`
-          assert.deepEqual(await screenProblems(page), [], `쇼핑몰 ${name}`)
-          assert.deepEqual(await screenProblems(f), [], `위젯 닫힘 ${name}`)
-          const body = await page.$eval("body", (b) => b.innerText)
-          assert.ok(body.includes(COPY.shop.band), name)
-          assert.ok(body.includes(COPY.tenants[key]), name)
-          assert.deepEqual(errors, [], name)
-          await page.close()
-        }
-  })
+  it(
+    "T-140 T-143 쇼핑몰 A · B 세 폭 × 밝음/어두움 + 위젯 닫힘 — 가로 스크롤 0 · axe 0 · 모양 검사 0 · 데모 표시",
+    caseBudget(SHOP_KEYS.length * WIDTHS.length * THEMES.length),
+    async () => {
+      for (const key of SHOP_KEYS)
+        for (const width of WIDTHS)
+          for (const theme of THEMES) {
+            const { page, errors } = await newPage({ width, theme })
+            const f = await openShop(page, key)
+            const name = `${key} ${width} ${theme}`
+            assert.deepEqual(await screenProblems(page), [], `쇼핑몰 ${name}`)
+            assert.deepEqual(await screenProblems(f), [], `위젯 닫힘 ${name}`)
+            const body = await page.$eval("body", (b) => b.innerText)
+            assert.ok(body.includes(COPY.shop.band), name)
+            assert.ok(body.includes(COPY.tenants[key]), name)
+            assert.deepEqual(errors, [], name)
+            await page.close()
+          }
+    },
+  )
 
-  it("T-140 T-145 위젯 창(1280) · 화면 전체(360) × 밝음/어두움 — 빈 안내 · 긴 글 · 긴 낱말에서 넘침 · axe · 모양 문제 0", async () => {
-    const ctx = await browser.createBrowserContext()
-    try {
-      for (const [width, height, fit] of /** @type {const} */ ([
-        [1280, 800, "window"],
-        [360, 740, "full"],
-      ]))
-        for (const theme of /** @type {const} */ (["light", "dark"])) {
-          const { page, errors } = await newPage({
-            width,
-            height,
-            theme,
-            context: ctx,
-          })
-          const f = await openShop(page)
-          await openWidget(f)
-          const name = `${width} ${theme}`
-          await until(() => f.$(`.a-widget[data-fit='${fit}']`), {
-            what: `맞춤 ${fit}`,
-          })
-          const [fw, fh] = await frameSize(page)
-          if (fit === "full") assert.deepEqual([fw, fh], [width, height], name)
-          else assert.ok(fw < width && fh <= height, `${name} ${fw}×${fh}`)
-          assert.deepEqual(await screenProblems(f), [], `위젯 ${name}`)
-          assert.deepEqual(
-            await screenProblems(page),
-            [],
-            `쇼핑몰 + 위젯 ${name}`,
-          )
-          assert.deepEqual(errors, [], name)
-          await page.close()
-        }
-      // 긴 글 · 긴 낱말(같은 대화 · 창과 화면 전체)
-      const { page } = await newPage({ context: ctx })
-      let f = await openShop(page)
-      await openWidget(f)
-      const long = `${"주문한 니트가 아직 오지 않아 문의드립니다. ".repeat(20)}${"가".repeat(120)}`
-      await send(f, long)
-      await seen(f, long.trim())
-      assert.deepEqual(await screenProblems(f), [], "긴 글 1280")
-      await page.setViewport({ width: 360, height: 740 })
-      await page.reload()
-      f = await widgetFrame(page)
-      await openWidget(f)
-      await seen(f, long.trim())
-      assert.deepEqual(await screenProblems(f), [], "긴 글 360")
-    } finally {
-      await ctx.close()
-    }
-  })
+  it(
+    "T-140 T-145 위젯 창(1280) · 화면 전체(360) × 밝음/어두움 — 빈 안내 · 긴 글 · 긴 낱말에서 넘침 · axe · 모양 문제 0",
+    caseBudget(FITS.length * THEMES.length),
+    async () => {
+      const ctx = await browser.createBrowserContext()
+      try {
+        for (const [width, height, fit] of FITS)
+          for (const theme of THEMES) {
+            const { page, errors } = await newPage({
+              width,
+              height,
+              theme,
+              context: ctx,
+            })
+            const f = await openShop(page)
+            await openWidget(f)
+            const name = `${width} ${theme}`
+            await until(() => f.$(`.a-widget[data-fit='${fit}']`), {
+              what: `맞춤 ${fit}`,
+            })
+            const [fw, fh] = await frameSize(page)
+            if (fit === "full")
+              assert.deepEqual([fw, fh], [width, height], name)
+            else assert.ok(fw < width && fh <= height, `${name} ${fw}×${fh}`)
+            assert.deepEqual(await screenProblems(f), [], `위젯 ${name}`)
+            assert.deepEqual(
+              await screenProblems(page),
+              [],
+              `쇼핑몰 + 위젯 ${name}`,
+            )
+            assert.deepEqual(errors, [], name)
+            await page.close()
+          }
+        // 긴 글 · 긴 낱말(같은 대화 · 창과 화면 전체)
+        const { page } = await newPage({ context: ctx })
+        let f = await openShop(page)
+        await openWidget(f)
+        const long = `${"주문한 니트가 아직 오지 않아 문의드립니다. ".repeat(20)}${"가".repeat(120)}`
+        await send(f, long)
+        await seen(f, long.trim())
+        assert.deepEqual(await screenProblems(f), [], "긴 글 1280")
+        await page.setViewport({ width: 360, height: 740 })
+        await page.reload()
+        f = await widgetFrame(page)
+        await openWidget(f)
+        await seen(f, long.trim())
+        assert.deepEqual(await screenProblems(f), [], "긴 글 360")
+      } finally {
+        await ctx.close()
+      }
+    },
+  )
 
   it("T-142 키보드만: 쇼핑몰에서 Tab → 여는 단추 → Enter로 열기 → 입력 칸 → Enter로 보내기 → Esc로 닫으면 여는 단추로 초점 · 초점 표시", async () => {
     const ctx = await browser.createBrowserContext()
@@ -1186,69 +1202,73 @@ describe("다시 붙기 · 이어 받기(순서 B5 — T-62 · T-64 · T-78 · T
     await page.close()
   })
 
-  it("T-141 SC-8.2 다시 연결하는 중 → 거듭 실패하면 「연결하지 못했습니다」 → 붙으면 띠 없음 · 쓰던 글 그대로 — 창(1280) · 화면 전체(360) × 밝음/어두움 모양 검사", async () => {
-    const ctx = await browser.createBrowserContext()
-    try {
-      for (const [width, height] of /** @type {const} */ ([
-        [1280, 800],
-        [360, 740],
-      ]))
-        for (const theme of /** @type {const} */ (["light", "dark"])) {
-          const name = `${width} ${theme}`
-          const { page, errors } = await newPage({
-            width,
-            height,
-            theme,
-            context: ctx,
-          })
-          const f = await openShop(page)
-          await openWidget(f)
-          await send(f, `SC82 ${name}`)
-          await seen(f, `SC82 ${name}`)
-          await f.type("textarea", "쓰던 글")
-          let fail = true
-          /** @param {import("puppeteer").HTTPRequest} r */
-          const cut = (r) => {
-            if (r.isInterceptResolutionHandled()) return
-            if (fail && r.url() === `${SERVER}/api/w/stream`)
-              return void r.abort("failed")
-            void r.continue()
+  it(
+    "T-141 SC-8.2 다시 연결하는 중 → 거듭 실패하면 「연결하지 못했습니다」 → 붙으면 띠 없음 · 쓰던 글 그대로 — 창(1280) · 화면 전체(360) × 밝음/어두움 모양 검사",
+    caseBudget(FITS.length * THEMES.length),
+    async () => {
+      const ctx = await browser.createBrowserContext()
+      try {
+        for (const [width, height] of FITS)
+          for (const theme of THEMES) {
+            const name = `${width} ${theme}`
+            const { page, errors } = await newPage({
+              width,
+              height,
+              theme,
+              context: ctx,
+            })
+            const f = await openShop(page)
+            await openWidget(f)
+            await send(f, `SC82 ${name}`)
+            await seen(f, `SC82 ${name}`)
+            await f.type("textarea", "쓰던 글")
+            let fail = true
+            /** @param {import("puppeteer").HTTPRequest} r */
+            const cut = (r) => {
+              if (r.isInterceptResolutionHandled()) return
+              if (fail && r.url() === `${SERVER}/api/w/stream`)
+                return void r.abort("failed")
+              void r.continue()
+            }
+            await page.setRequestInterception(true)
+            page.on("request", cut)
+            writeFileSync(DROP, "")
+            await until(
+              async () => (await winText(f)).includes(W.reconnecting),
+              {
+                what: `${name} 다시 연결하는 중`,
+              },
+            )
+            assert.deepEqual(await screenProblems(f), [], `${name} 다시 연결`)
+            await until(async () => (await winText(f)).includes(W.failed), {
+              what: `${name} 연결하지 못했습니다`,
+            })
+            assert.deepEqual(await screenProblems(f), [], `${name} 연결 실패`)
+            fail = false
+            await until(
+              async () => {
+                const t = await winText(f)
+                return !t.includes(W.failed) && !t.includes(W.reconnecting)
+              },
+              { what: `${name} 다시 붙음` },
+            )
+            assert.equal(
+              await f.$eval(
+                "textarea",
+                (t) => /** @type {HTMLTextAreaElement} */ (t).value,
+              ),
+              "쓰던 글",
+            )
+            page.off("request", cut)
+            await page.setRequestInterception(false)
+            assert.deepEqual(errors, [], name)
+            await page.close()
           }
-          await page.setRequestInterception(true)
-          page.on("request", cut)
-          writeFileSync(DROP, "")
-          await until(async () => (await winText(f)).includes(W.reconnecting), {
-            what: `${name} 다시 연결하는 중`,
-          })
-          assert.deepEqual(await screenProblems(f), [], `${name} 다시 연결`)
-          await until(async () => (await winText(f)).includes(W.failed), {
-            what: `${name} 연결하지 못했습니다`,
-          })
-          assert.deepEqual(await screenProblems(f), [], `${name} 연결 실패`)
-          fail = false
-          await until(
-            async () => {
-              const t = await winText(f)
-              return !t.includes(W.failed) && !t.includes(W.reconnecting)
-            },
-            { what: `${name} 다시 붙음` },
-          )
-          assert.equal(
-            await f.$eval(
-              "textarea",
-              (t) => /** @type {HTMLTextAreaElement} */ (t).value,
-            ),
-            "쓰던 글",
-          )
-          page.off("request", cut)
-          await page.setRequestInterception(false)
-          assert.deepEqual(errors, [], name)
-          await page.close()
-        }
-    } finally {
-      await ctx.close()
-    }
-  })
+      } finally {
+        await ctx.close()
+      }
+    },
+  )
 
   it("T-80 쇼핑몰에서 다른 쪽 → 뒤로(bfcache · 새로 읽기) → 다시 붙어 떠난 동안의 답이 보임", async () => {
     const { page, errors } = await newPage()

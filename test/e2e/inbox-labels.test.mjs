@@ -9,6 +9,7 @@ import { COPY } from "../../src/copy.js"
 import { startServer } from "../helpers/server.mjs"
 import { until } from "../helpers/until.mjs"
 import { visitorNew } from "../helpers/visitor.mjs"
+import { caseBudget } from "./budget.mjs"
 import { fontsReady, launch, openPage, visit } from "./browser.mjs"
 import { screenProblems } from "./render.mjs"
 
@@ -961,127 +962,136 @@ describe("Chrome — 늦게 온 응답이 더 새 값을 덮지 않음(T-88 · �
 
 describe("Chrome — 라벨 상태 화면(T-140 T-141 T-145)", () => {
   for (const theme of /** @type {const} */ (["light", "dark"]))
-    it(`T-140 T-141 T-145 SC-3.2 · SC-2.1 상태 × 360 · 768 · 1280 · ${theme === "light" ? "밝음" : "어두움"} — 목록 · 거른 목록 · 서랍 · 없는 라벨 · 머리(없음 · 다섯) · 말풍선 기본 · 찾기 · 바꾸는 중 · 거절 · 오류 · 한도 · 긴 라벨`, async () => {
-      const { page, errors, net } = await newPage({ theme })
-      /** @param {string} what */
-      const clean = async (what) =>
-        assert.deepEqual(await screenProblems(page), [], `${what} ${theme}`)
-      try {
-        await login(page)
-        const labels = await tenantLabels(page)
-        const long = labels.find((l) => l.name === LONG_LABEL)
-        assert.ok(long, "20자 라벨(시드)")
-        const none = await findConversation(page, (x) => x.labels.length === 0)
-        const withLong = await findConversation(page, (x) =>
-          x.labels.some((/** @type {Label} */ l) => l.id === long.id),
-        )
-        for (const width of WIDTHS) {
-          await page.setViewport({ width, height: 800 })
-          const at = `${width}`
-          await visit(page, `${s.url}/inbox`)
-          await shown(page, "a.s-item")
-          await clean(`목록 ${at}`)
-          await visit(page, `${s.url}/inbox?label=${long.id}&status=all`)
-          await shown(page, `a.s-item[data-id="${withLong.id}"]`)
-          await clean(`거른 목록 긴 라벨 ${at}`)
-          if (width !== 1280) {
-            await page.click(VIEW)
-            await shown(page, `${DRAWER} a[data-label]`)
-            await clean(`서랍 ${at}`)
-            await page.keyboard.press("Escape")
-            await gone(page, DRAWER)
-          }
-          await visit(page, `${s.url}/inbox?label=l_zzzzzzzzzz`)
-          await shown(page, ".s-empty")
-          await clean(`없는 라벨 ${at}`)
+    it(
+      `T-140 T-141 T-145 SC-3.2 · SC-2.1 상태 × 360 · 768 · 1280 · ${theme === "light" ? "밝음" : "어두움"} — 목록 · 거른 목록 · 서랍 · 없는 라벨 · 머리(없음 · 다섯) · 말풍선 기본 · 찾기 · 바꾸는 중 · 거절 · 오류 · 한도 · 긴 라벨`,
+      caseBudget(WIDTHS.length * 2),
+      async () => {
+        const { page, errors, net } = await newPage({ theme })
+        /** @param {string} what */
+        const clean = async (what) =>
+          assert.deepEqual(await screenProblems(page), [], `${what} ${theme}`)
+        try {
+          await login(page)
+          const labels = await tenantLabels(page)
+          const long = labels.find((l) => l.name === LONG_LABEL)
+          assert.ok(long, "20자 라벨(시드)")
+          const none = await findConversation(
+            page,
+            (x) => x.labels.length === 0,
+          )
+          const withLong = await findConversation(page, (x) =>
+            x.labels.some((/** @type {Label} */ l) => l.id === long.id),
+          )
+          for (const width of WIDTHS) {
+            await page.setViewport({ width, height: 800 })
+            const at = `${width}`
+            await visit(page, `${s.url}/inbox`)
+            await shown(page, "a.s-item")
+            await clean(`목록 ${at}`)
+            await visit(page, `${s.url}/inbox?label=${long.id}&status=all`)
+            await shown(page, `a.s-item[data-id="${withLong.id}"]`)
+            await clean(`거른 목록 긴 라벨 ${at}`)
+            if (width !== 1280) {
+              await page.click(VIEW)
+              await shown(page, `${DRAWER} a[data-label]`)
+              await clean(`서랍 ${at}`)
+              await page.keyboard.press("Escape")
+              await gone(page, DRAWER)
+            }
+            await visit(page, `${s.url}/inbox?label=l_zzzzzzzzzz`)
+            await shown(page, ".s-empty")
+            await clean(`없는 라벨 ${at}`)
 
-          // 머리 — 라벨 없음 · 긴 라벨
-          await openConv(page, none.id)
-          await clean(`머리 라벨 없음 ${at}`)
-          await openConv(page, withLong.id)
-          await clean(`머리 긴 라벨 ${at}`)
-          await openPicker(page)
-          await clean(`말풍선 기본 ${at}`)
-          await page.type(SEARCH, "새 라벨 이름")
-          await clean(`찾기 · 만들기 ${at}`)
-          await page.$eval(SEARCH, (i) => {
-            const e = /** @type {HTMLInputElement} */ (i)
-            e.value = ""
-            e.dispatchEvent(new Event("input"))
-          })
-          // 바꾸는 중(요청을 붙잡음) → 오류(꾸민 500) → 거절(꾸민 429)
-          /** @type {import("puppeteer").HTTPRequest[]} */
-          const held = []
-          net.hook = (r) => (isChange(r) ? (held.push(r), true) : false)
-          const target = labels.find(
-            (l) =>
-              !withLong.labels.some((/** @type {Label} */ x) => x.id === l.id),
-          )
-          assert.ok(target)
-          await clickRow(page, target.name)
-          await until(async () => held.length === 1, { what: "붙잡은 요청" })
-          await clean(`바꾸는 중 ${at}`)
-          await respondJson(held[0], 500, { error: "internal" })
-          await until(
-            async () =>
-              (await textOf(page, `${POP} .s-banner`)).includes(L.failed),
-            { what: "오류" },
-          )
-          await clean(`오류 ${at}`)
-          net.hook = (r) =>
-            isChange(r)
-              ? (void respondJson(
-                  r,
-                  429,
-                  { error: "rate_limited", retryAfter: 1 },
-                  { "Retry-After": "1" },
+            // 머리 — 라벨 없음 · 긴 라벨
+            await openConv(page, none.id)
+            await clean(`머리 라벨 없음 ${at}`)
+            await openConv(page, withLong.id)
+            await clean(`머리 긴 라벨 ${at}`)
+            await openPicker(page)
+            await clean(`말풍선 기본 ${at}`)
+            await page.type(SEARCH, "새 라벨 이름")
+            await clean(`찾기 · 만들기 ${at}`)
+            await page.$eval(SEARCH, (i) => {
+              const e = /** @type {HTMLInputElement} */ (i)
+              e.value = ""
+              e.dispatchEvent(new Event("input"))
+            })
+            // 바꾸는 중(요청을 붙잡음) → 오류(꾸민 500) → 거절(꾸민 429)
+            /** @type {import("puppeteer").HTTPRequest[]} */
+            const held = []
+            net.hook = (r) => (isChange(r) ? (held.push(r), true) : false)
+            const target = labels.find(
+              (l) =>
+                !withLong.labels.some(
+                  (/** @type {Label} */ x) => x.id === l.id,
                 ),
-                true)
-              : false
-          await clickRow(page, target.name)
-          await until(
-            async () =>
-              (await textOf(page, `${POP} .s-banner`)).includes(L.rate),
-            { what: "거절" },
-          )
-          await clean(`거절 ${at}`)
-          net.hook = null
-          await page.keyboard.press("Escape")
-          await gone(page, POP)
+            )
+            assert.ok(target)
+            await clickRow(page, target.name)
+            await until(async () => held.length === 1, { what: "붙잡은 요청" })
+            await clean(`바꾸는 중 ${at}`)
+            await respondJson(held[0], 500, { error: "internal" })
+            await until(
+              async () =>
+                (await textOf(page, `${POP} .s-banner`)).includes(L.failed),
+              { what: "오류" },
+            )
+            await clean(`오류 ${at}`)
+            net.hook = (r) =>
+              isChange(r)
+                ? (void respondJson(
+                    r,
+                    429,
+                    { error: "rate_limited", retryAfter: 1 },
+                    { "Retry-After": "1" },
+                  ),
+                  true)
+                : false
+            await clickRow(page, target.name)
+            await until(
+              async () =>
+                (await textOf(page, `${POP} .s-banner`)).includes(L.rate),
+              { what: "거절" },
+            )
+            await clean(`거절 ${at}`)
+            net.hook = null
+            await page.keyboard.press("Escape")
+            await gone(page, POP)
+          }
+          // 한도(대화 다섯 · 고객사 30개 — 긴 목록) — 이 시험이 스스로 만듦(고객사 B · 다른 시험에 기대지 않음 · 30개까지 채움)
+          await login(page, "agent-b")
+          for (let i = (await tenantLabels(page)).length; i < 30; i++)
+            assert.equal(
+              (await post(page, "/api/inbox/labels", { name: `묶음 ${i}` }))
+                .status,
+              201,
+            )
+          const ls = await tenantLabels(page)
+          assert.equal(ls.length, 30)
+          const c = await findConversation(page, (x) => x.labels.length === 0)
+          const add = ls.slice(0, 5).map((l) => l.id)
+          if (add.length === 5)
+            assert.equal(
+              (
+                await post(page, `/api/inbox/conversations/${c.id}/labels`, {
+                  add,
+                })
+              ).status,
+              200,
+            )
+          for (const width of WIDTHS) {
+            await page.setViewport({ width, height: 800 })
+            await openConv(page, c.id)
+            await clean(`머리 다섯 ${width}`)
+            await openPicker(page)
+            await clean(`한도 ${width}`)
+            await page.keyboard.press("Escape")
+            await gone(page, POP)
+          }
+          assert.deepEqual(errors, [])
+        } finally {
+          await page.close()
         }
-        // 한도(대화 다섯 · 고객사 30개 — 긴 목록) — 이 시험이 스스로 만듦(고객사 B · 다른 시험에 기대지 않음 · 30개까지 채움)
-        await login(page, "agent-b")
-        for (let i = (await tenantLabels(page)).length; i < 30; i++)
-          assert.equal(
-            (await post(page, "/api/inbox/labels", { name: `묶음 ${i}` }))
-              .status,
-            201,
-          )
-        const ls = await tenantLabels(page)
-        assert.equal(ls.length, 30)
-        const c = await findConversation(page, (x) => x.labels.length === 0)
-        const add = ls.slice(0, 5).map((l) => l.id)
-        if (add.length === 5)
-          assert.equal(
-            (
-              await post(page, `/api/inbox/conversations/${c.id}/labels`, {
-                add,
-              })
-            ).status,
-            200,
-          )
-        for (const width of WIDTHS) {
-          await page.setViewport({ width, height: 800 })
-          await openConv(page, c.id)
-          await clean(`머리 다섯 ${width}`)
-          await openPicker(page)
-          await clean(`한도 ${width}`)
-          await page.keyboard.press("Escape")
-          await gone(page, POP)
-        }
-        assert.deepEqual(errors, [])
-      } finally {
-        await page.close()
-      }
-    })
+      },
+    )
 })

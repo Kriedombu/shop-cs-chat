@@ -6,6 +6,7 @@ import { COPY } from "../../src/copy.js"
 import { until } from "../helpers/until.mjs"
 import { startServer } from "../helpers/server.mjs"
 import { visitorNew } from "../helpers/visitor.mjs"
+import { caseBudget } from "./budget.mjs"
 import { fontsReady, launch, openPage, visit } from "./browser.mjs"
 import { screenProblems } from "./render.mjs"
 
@@ -107,93 +108,97 @@ async function openById(page, id) {
 
 describe("Chrome — 상담 인박스 화면", () => {
   for (const theme of /** @type {const} */ (["light", "dark"]))
-    it(`T-140 T-143 T-145 화면 다섯 × 360 · 768 · 1280 · ${theme === "light" ? "밝음" : "어두움"} — 가로 스크롤 0 · 768 이상 쪽 세로 넘침 0 · axe 0 · 모양 · 대비 · 데모 표시 · 긴 이름 · 2,000자`, async () => {
-      for (const width of WIDTHS) {
-        const { page, errors } = await newPage({ width, theme })
-        const at = `${width} ${theme}`
-        try {
-          // SC-1 로그인
-          await visit(page, `${s.url}/login`)
-          await shown(page, 'button[data-account="agent-a"]')
-          assert.deepEqual(await screenProblems(page), [], `로그인 ${at}`)
-          assert.ok((await text(page)).includes(T.demoTitle), at)
+    it(
+      `T-140 T-143 T-145 화면 다섯 × 360 · 768 · 1280 · ${theme === "light" ? "밝음" : "어두움"} — 가로 스크롤 0 · 768 이상 쪽 세로 넘침 0 · axe 0 · 모양 · 대비 · 데모 표시 · 긴 이름 · 2,000자`,
+      caseBudget(WIDTHS.length),
+      async () => {
+        for (const width of WIDTHS) {
+          const { page, errors } = await newPage({ width, theme })
+          const at = `${width} ${theme}`
+          try {
+            // SC-1 로그인
+            await visit(page, `${s.url}/login`)
+            await shown(page, 'button[data-account="agent-a"]')
+            assert.deepEqual(await screenProblems(page), [], `로그인 ${at}`)
+            assert.ok((await text(page)).includes(T.demoTitle), at)
 
-          // SH-1 + SC-2 목록(고른 대화 없음)
-          await page.click('button[data-account="agent-a"]')
-          await shown(page, "a.s-item")
-          await fontsReady(page)
-          assert.deepEqual(await screenProblems(page), [], `목록 ${at}`)
-          // 줄이 많아 목록 열이 넘쳐도(전체 탭) 탭이 접혀 줄과 겹치지 않음 — 탭 가운데를 누르면 그 탭
-          await page.click("#a-tab-all")
-          await until(
-            () =>
-              page.$eval("#a-tab-all", (b) => {
-                const r = b.getBoundingClientRect()
-                const hit = document.elementFromPoint(
-                  r.x + r.width / 2,
-                  r.y + r.height / 2,
-                )
-                return r.height > 0 && b.contains(hit)
-              }),
-            { what: `전체 탭이 줄에 가리지 않음 ${at}` },
-          )
-          assert.deepEqual(await screenProblems(page), [], `목록 전체 ${at}`)
-          await page.click("#a-tab-waiting")
-          assert.ok((await text(page)).includes(COPY.demo.badge), at)
-
-          // SC-3 대화 — 긴 이름 · 2,000자 글
-          const long = await findConversation(
-            page,
-            (c) => c.customer === LONG_NAME,
-          )
-          await openById(page, long.id)
-          // 2,000자 글이 화면에 다 그려짐(줄바꿈마다 문단 — 줄바꿈을 뺀 글이 같음)
-          const detail = await page.evaluate(
-            async (id) =>
-              (await fetch(`/api/inbox/conversations/${id}`)).json(),
-            long.id,
-          )
-          const big = detail.messages.reduce(
-            (/** @type {any} */ a, /** @type {any} */ m) =>
-              m.body.length > a.body.length ? m : a,
-          )
-          assert.ok(big.body.length >= 2000, `가장 긴 글 ${big.body.length}`)
-          const drawn = await page.$$eval(".s-msg .s-bub", (b) =>
-            b.map((x) => (x.textContent ?? "").length),
-          )
-          assert.ok(
-            drawn.includes(big.body.replace(/\n/g, "").length),
-            "2,000자 글 다 그림",
-          )
-          assert.deepEqual(await screenProblems(page), [], `대화 ${at}`)
-          // 768 이상은 쪽이 화면 높이 — 열 · 메시지 줄만 스크롤하고 답장 칸은 아래에 남음(긴 대화가 쪽을 늘리지 않음)
-          if (width >= 768)
-            assert.equal(
-              await page.evaluate(
-                () => document.documentElement.scrollHeight - innerHeight,
-              ),
-              0,
-              `쪽 세로 넘침 ${at}`,
+            // SH-1 + SC-2 목록(고른 대화 없음)
+            await page.click('button[data-account="agent-a"]')
+            await shown(page, "a.s-item")
+            await fontsReady(page)
+            assert.deepEqual(await screenProblems(page), [], `목록 ${at}`)
+            // 줄이 많아 목록 열이 넘쳐도(전체 탭) 탭이 접혀 줄과 겹치지 않음 — 탭 가운데를 누르면 그 탭
+            await page.click("#a-tab-all")
+            await until(
+              () =>
+                page.$eval("#a-tab-all", (b) => {
+                  const r = b.getBoundingClientRect()
+                  const hit = document.elementFromPoint(
+                    r.x + r.width / 2,
+                    r.y + r.height / 2,
+                  )
+                  return r.height > 0 && b.contains(hit)
+                }),
+              { what: `전체 탭이 줄에 가리지 않음 ${at}` },
             )
+            assert.deepEqual(await screenProblems(page), [], `목록 전체 ${at}`)
+            await page.click("#a-tab-waiting")
+            assert.ok((await text(page)).includes(COPY.demo.badge), at)
 
-          // SC-3.6 상태 고르기 말풍선
-          await page.click(".a-head .a-anchor .s-btn:nth-child(2)")
-          await shown(page, ".a-head .w-win [role='menuitem']")
-          assert.deepEqual(await screenProblems(page), [], `상태 ${at}`)
-          await page.keyboard.press("Escape")
+            // SC-3 대화 — 긴 이름 · 2,000자 글
+            const long = await findConversation(
+              page,
+              (c) => c.customer === LONG_NAME,
+            )
+            await openById(page, long.id)
+            // 2,000자 글이 화면에 다 그려짐(줄바꿈마다 문단 — 줄바꿈을 뺀 글이 같음)
+            const detail = await page.evaluate(
+              async (id) =>
+                (await fetch(`/api/inbox/conversations/${id}`)).json(),
+              long.id,
+            )
+            const big = detail.messages.reduce(
+              (/** @type {any} */ a, /** @type {any} */ m) =>
+                m.body.length > a.body.length ? m : a,
+            )
+            assert.ok(big.body.length >= 2000, `가장 긴 글 ${big.body.length}`)
+            const drawn = await page.$$eval(".s-msg .s-bub", (b) =>
+              b.map((x) => (x.textContent ?? "").length),
+            )
+            assert.ok(
+              drawn.includes(big.body.replace(/\n/g, "").length),
+              "2,000자 글 다 그림",
+            )
+            assert.deepEqual(await screenProblems(page), [], `대화 ${at}`)
+            // 768 이상은 쪽이 화면 높이 — 열 · 메시지 줄만 스크롤하고 답장 칸은 아래에 남음(긴 대화가 쪽을 늘리지 않음)
+            if (width >= 768)
+              assert.equal(
+                await page.evaluate(
+                  () => document.documentElement.scrollHeight - innerHeight,
+                ),
+                0,
+                `쪽 세로 넘침 ${at}`,
+              )
 
-          // 없는 대화(거절 — 찾을 수 없음)
-          await visit(page, `${s.url}/inbox/c/c_none`)
-          await until(async () => (await text(page)).includes(T.notFound), {
-            what: "찾을 수 없음",
-          })
-          assert.deepEqual(await screenProblems(page), [], `없는 대화 ${at}`)
-          assert.deepEqual(errors, [], at)
-        } finally {
-          await page.close()
+            // SC-3.6 상태 고르기 말풍선
+            await page.click(".a-head .a-anchor .s-btn:nth-child(2)")
+            await shown(page, ".a-head .w-win [role='menuitem']")
+            assert.deepEqual(await screenProblems(page), [], `상태 ${at}`)
+            await page.keyboard.press("Escape")
+
+            // 없는 대화(거절 — 찾을 수 없음)
+            await visit(page, `${s.url}/inbox/c/c_none`)
+            await until(async () => (await text(page)).includes(T.notFound), {
+              what: "찾을 수 없음",
+            })
+            assert.deepEqual(await screenProblems(page), [], `없는 대화 ${at}`)
+            assert.deepEqual(errors, [], at)
+          } finally {
+            await page.close()
+          }
         }
-      }
-    })
+      },
+    )
 
   it("T-21 T-22 T-23 UC-1 로그인 → 대기 문의 열기 → 답장 → 완료 → 로그아웃 — 화면과 서버가 같음", async () => {
     const { page, errors } = await newPage()

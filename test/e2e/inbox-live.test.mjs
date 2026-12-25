@@ -14,6 +14,7 @@ import { startServer } from "../helpers/server.mjs"
 import { startSleepProxy } from "../helpers/sleep-proxy.mjs"
 import { until } from "../helpers/until.mjs"
 import { visitorNew as newVisitor } from "../helpers/visitor.mjs"
+import { caseBudget } from "./budget.mjs"
 import { fontsReady, launch, openPage, visit } from "./browser.mjs"
 import { screenProblems } from "./render.mjs"
 
@@ -822,141 +823,149 @@ describe("Chrome — 인박스 실시간 반영(순서 B5)", () => {
   })
 
   for (const theme of /** @type {const} */ (["light", "dark"]))
-    it(`T-140 T-141 새 상태 화면 × 360 · 768 · 1280 · ${theme === "light" ? "밝음" : "어두움"} — 연결하는 중 · 다시 연결하는 중 · 다시 맞추는 중 · 준비 중 · 거듭 실패(스냅샷 전 · 뒤) · 새 글 N개 · 복구 안 됨`, async () => {
-      const { page, errors, net } = await newPage({ theme })
-      /** 붙잡은 스트림 요청 @type {import("puppeteer").HTTPRequest[]} */
-      const held = []
-      const hold = () => {
-        net.hook = (r) => (is(r, STREAM) ? (held.push(r), true) : false)
-      }
-      // 앱이 닫은 요청(EventSource.close)은 이미 끝나 풀 수 없음 — 그 오류만 넘김
-      const release = async () => {
-        net.hook = null
-        for (const r of held.splice(0)) await r.continue().catch(() => {})
-      }
-      /** @param {string} what */
-      const clean = async (what) =>
-        assert.deepEqual(await screenProblems(page), [], `${what} ${theme}`)
-      try {
-        await login(page)
-        const long = await findConversation(
-          page,
-          (c) => c.customer === LONG_NAME,
-        )
-        for (const width of WIDTHS) {
-          await page.setViewport({ width, height: 800 })
-          const at = `${width}`
-
-          // 연결하는 중(스냅샷 전 — 목록은 줄 모양 자리 표시)
-          hold()
-          await visit(page, `${s.url}/inbox`)
-          await phase(page, "connecting")
-          await shown(page, "#a-list .s-skel")
-          await clean(`연결하는 중 ${at}`)
-          await release()
-          await phase(page, null)
-
-          // 거듭 실패 — 스냅샷 전(목록 자리에 「문의를 불러오지 못했습니다」 · 띠에 다시 시도)
-          net.hook = (r) =>
-            is(r, STREAM) ? (r.respond({ status: 500, body: "" }), true) : false
-          await visit(page, `${s.url}/inbox`)
-          await phase(page, "failing")
-          await until(async () => (await text(page)).includes(T.listFailed), {
-            what: "목록 오류",
-          })
-          await clean(`거듭 실패(스냅샷 전) ${at}`)
-          // 고장을 거두지 않고 붙잡기로 — 거두면 앱이 스스로 다시 붙어 누를 단추가 바뀜(위생 ⑫)
-          hold()
-          await page.click(".w-top > .s-banner .s-btn")
-          await release()
-          await phase(page, null)
-          await shown(page, "a.s-item")
-
-          // 대화를 연 채로 — 다시 연결하는 중(끊김 · 다시 붙는 요청을 붙잡음)
-          await visit(page, `${s.url}/inbox/c/${long.id}`)
-          await shown(page, ".a-msgs .s-msgs .s-msg")
-          await phase(page, null)
-          hold()
-          writeFileSync(DROP, "")
-          await phase(page, "reconnecting")
-          await clean(`다시 연결하는 중 ${at}`)
-          await release()
-          await phase(page, null)
-
-          // 다시 맞추는 중(새로 연 연결이 스냅샷을 주기 전)
-          hold()
-          await pageshow(page)
-          await phase(page, "resync")
-          await clean(`다시 맞추는 중 ${at}`)
-          await release()
-          await phase(page, null)
-
-          // 준비 중(503 — 스트림 실패를 세션에 물으니 준비 중)
-          net.hook = (r) => {
-            if (is(r, STREAM))
-              return (r.respond({ status: 503, body: "" }), true)
-            if (is(r, "/api/session"))
-              return (
-                r.respond({
-                  status: 503,
-                  contentType: "application/json",
-                  body: JSON.stringify({ error: "not_ready" }),
-                }),
-                true
-              )
-            return false
-          }
-          await pageshow(page)
-          await phase(page, "notReady")
-          await clean(`준비 중 ${at}`)
-
-          // 거듭 실패 — 스냅샷 뒤(목록 · 대화는 그대로 · 띠만)
-          net.hook = (r) =>
-            is(r, STREAM) ? (r.respond({ status: 500, body: "" }), true) : false
-          await phase(page, "failing")
-          assert.ok((await text(page)).includes(T.failed))
-          await clean(`거듭 실패(스냅샷 뒤) ${at}`)
-          hold()
-          await page.click(".w-top > .s-banner .s-btn")
-          await release()
-          await phase(page, null)
-
-          // 새 글 N개(위를 보는 동안 다른 탭의 답장)
-          await scrollLogTop(page)
-          await otherReply(long.id, `상태 새 글 ${theme} ${at}`)
-          await seen(page, `상태 새 글 ${theme} ${at}`)
-          await shown(page, "#app .w-col[data-key='main'] > .a-slot .s-btn")
-          await clean(`새 글 N개 ${at}`)
-
-          // 복구 안 됨 — 쓰던 글이 있는 대화가 새 세대 스냅샷에 없음(쪽 안에서 세대가 바뀜)
-          await page.type(".a-reply textarea", "복구 안 됨 시험 글")
-          const G = "fakegenCCCC3"
-          net.hook = (r) =>
-            is(r, STREAM)
-              ? (respondStream(
-                  r,
-                  fakeStream([
-                    {
-                      id: `${G}-1`,
-                      type: "snapshot",
-                      data: { generation: G, conversations: [] },
-                    },
-                  ]),
-                ),
-                true)
-              : false
-          await pageshow(page)
-          await shown(page, ".a-slot .s-banner[data-lost]")
-          await clean(`복구 안 됨 ${at}`)
-          net.hook = null
-          // 다음 폭은 새 쪽 읽기 — 쓰던 글을 지워 복구 안 됨을 끔
-          await page.evaluate(() => sessionStorage.clear())
+    it(
+      `T-140 T-141 새 상태 화면 × 360 · 768 · 1280 · ${theme === "light" ? "밝음" : "어두움"} — 연결하는 중 · 다시 연결하는 중 · 다시 맞추는 중 · 준비 중 · 거듭 실패(스냅샷 전 · 뒤) · 새 글 N개 · 복구 안 됨`,
+      caseBudget(WIDTHS.length),
+      async () => {
+        const { page, errors, net } = await newPage({ theme })
+        /** 붙잡은 스트림 요청 @type {import("puppeteer").HTTPRequest[]} */
+        const held = []
+        const hold = () => {
+          net.hook = (r) => (is(r, STREAM) ? (held.push(r), true) : false)
         }
-        assert.deepEqual(errors, [])
-      } finally {
-        await page.close()
-      }
-    })
+        // 앱이 닫은 요청(EventSource.close)은 이미 끝나 풀 수 없음 — 그 오류만 넘김
+        const release = async () => {
+          net.hook = null
+          for (const r of held.splice(0)) await r.continue().catch(() => {})
+        }
+        /** @param {string} what */
+        const clean = async (what) =>
+          assert.deepEqual(await screenProblems(page), [], `${what} ${theme}`)
+        try {
+          await login(page)
+          const long = await findConversation(
+            page,
+            (c) => c.customer === LONG_NAME,
+          )
+          for (const width of WIDTHS) {
+            await page.setViewport({ width, height: 800 })
+            const at = `${width}`
+
+            // 연결하는 중(스냅샷 전 — 목록은 줄 모양 자리 표시)
+            hold()
+            await visit(page, `${s.url}/inbox`)
+            await phase(page, "connecting")
+            await shown(page, "#a-list .s-skel")
+            await clean(`연결하는 중 ${at}`)
+            await release()
+            await phase(page, null)
+
+            // 거듭 실패 — 스냅샷 전(목록 자리에 「문의를 불러오지 못했습니다」 · 띠에 다시 시도)
+            net.hook = (r) =>
+              is(r, STREAM)
+                ? (r.respond({ status: 500, body: "" }), true)
+                : false
+            await visit(page, `${s.url}/inbox`)
+            await phase(page, "failing")
+            await until(async () => (await text(page)).includes(T.listFailed), {
+              what: "목록 오류",
+            })
+            await clean(`거듭 실패(스냅샷 전) ${at}`)
+            // 고장을 거두지 않고 붙잡기로 — 거두면 앱이 스스로 다시 붙어 누를 단추가 바뀜(위생 ⑫)
+            hold()
+            await page.click(".w-top > .s-banner .s-btn")
+            await release()
+            await phase(page, null)
+            await shown(page, "a.s-item")
+
+            // 대화를 연 채로 — 다시 연결하는 중(끊김 · 다시 붙는 요청을 붙잡음)
+            await visit(page, `${s.url}/inbox/c/${long.id}`)
+            await shown(page, ".a-msgs .s-msgs .s-msg")
+            await phase(page, null)
+            hold()
+            writeFileSync(DROP, "")
+            await phase(page, "reconnecting")
+            await clean(`다시 연결하는 중 ${at}`)
+            await release()
+            await phase(page, null)
+
+            // 다시 맞추는 중(새로 연 연결이 스냅샷을 주기 전)
+            hold()
+            await pageshow(page)
+            await phase(page, "resync")
+            await clean(`다시 맞추는 중 ${at}`)
+            await release()
+            await phase(page, null)
+
+            // 준비 중(503 — 스트림 실패를 세션에 물으니 준비 중)
+            net.hook = (r) => {
+              if (is(r, STREAM))
+                return (r.respond({ status: 503, body: "" }), true)
+              if (is(r, "/api/session"))
+                return (
+                  r.respond({
+                    status: 503,
+                    contentType: "application/json",
+                    body: JSON.stringify({ error: "not_ready" }),
+                  }),
+                  true
+                )
+              return false
+            }
+            await pageshow(page)
+            await phase(page, "notReady")
+            await clean(`준비 중 ${at}`)
+
+            // 거듭 실패 — 스냅샷 뒤(목록 · 대화는 그대로 · 띠만)
+            net.hook = (r) =>
+              is(r, STREAM)
+                ? (r.respond({ status: 500, body: "" }), true)
+                : false
+            await phase(page, "failing")
+            assert.ok((await text(page)).includes(T.failed))
+            await clean(`거듭 실패(스냅샷 뒤) ${at}`)
+            hold()
+            await page.click(".w-top > .s-banner .s-btn")
+            await release()
+            await phase(page, null)
+
+            // 새 글 N개(위를 보는 동안 다른 탭의 답장)
+            await scrollLogTop(page)
+            await otherReply(long.id, `상태 새 글 ${theme} ${at}`)
+            await seen(page, `상태 새 글 ${theme} ${at}`)
+            await shown(page, "#app .w-col[data-key='main'] > .a-slot .s-btn")
+            await clean(`새 글 N개 ${at}`)
+
+            // 복구 안 됨 — 쓰던 글이 있는 대화가 새 세대 스냅샷에 없음(쪽 안에서 세대가 바뀜)
+            await page.type(".a-reply textarea", "복구 안 됨 시험 글")
+            const G = "fakegenCCCC3"
+            net.hook = (r) =>
+              is(r, STREAM)
+                ? (respondStream(
+                    r,
+                    fakeStream([
+                      {
+                        id: `${G}-1`,
+                        type: "snapshot",
+                        data: { generation: G, conversations: [] },
+                      },
+                    ]),
+                  ),
+                  true)
+                : false
+            await pageshow(page)
+            await shown(page, ".a-slot .s-banner[data-lost]")
+            await clean(`복구 안 됨 ${at}`)
+            net.hook = null
+            // 다음 폭은 새 쪽 읽기 — 쓰던 글을 지워 복구 안 됨을 끔
+            await page.evaluate(() => sessionStorage.clear())
+          }
+          assert.deepEqual(errors, [])
+        } finally {
+          await page.close()
+        }
+      },
+    )
 })
 
 describe("다른 탭의 계정 바뀜(E17 · 결함 원인 점검 C-037 꼴 30)", () => {
