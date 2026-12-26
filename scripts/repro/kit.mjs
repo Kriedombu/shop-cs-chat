@@ -321,6 +321,8 @@ export async function shopWidget(
     count,
     /** 입력 칸에 쓰고 Enter → 서버 메시지로 붙을 때까지 @param {string} t */
     async send(t) {
+      // 다른 쪽을 뒤에 열었으면 이 쪽이 뒤 탭 — 앞으로 가져온 뒤 씀(위생 ⑪)
+      await page.bringToFront()
       await f.focus("textarea")
       await f.type("textarea", t)
       await page.keyboard.press("Enter")

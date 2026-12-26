@@ -100,6 +100,8 @@ export async function conversationFlow(browser, base, t, secure) {
       timeoutMs: 20_000,
     })
     notes.push(`D2 ${t}: 위젯 글 → 인박스 ${Date.now() - t0}ms`)
+    // 위젯 쪽을 뒤에 열어 인박스가 뒤 탭 — 뒤 탭은 rAF가 돌지 않아 누르기가 끝나지 않음(위생 ⑪)
+    await inbox.page.bringToFront()
     await inbox.page.click(row)
     await until(() => present(inbox.page, ".a-reply textarea"), {
       what: "답장 칸",

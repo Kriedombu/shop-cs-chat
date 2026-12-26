@@ -410,6 +410,33 @@ export function backTabViolations(files) {
   return bad
 }
 
+/**
+ * ⑪ 뒤 탭 누르기 — 시험 밖(배포 확인 흐름 · 재현 장면)은 함수 하나에서 쪽을 둘 이상 열면(도우미 inboxPage · shopWidget · agentPage 포함) 누르기 · 키 입력 앞에 bringToFront
+ *   (2026-12-26 로컬 배포 확인: 인박스 쪽을 연 뒤 위젯 쪽을 열고 인박스를 누르자 뒤 탭이라 rAF가 돌지 않아 Runtime.callFunctionOn 180초 끊김)
+ * @param {F[]} files
+ */
+export function backTabFnViolations(files) {
+  /** @type {string[]} */
+  const bad = []
+  for (const { file, src } of files) {
+    for (const block of src
+      .split(/\n(?:export )?(?:async )?function /)
+      .slice(1)) {
+      const opens = [
+        ...block.matchAll(
+          /await (?:newPage|openPage|shopWidget|inboxPage|agentPage)\(/g,
+        ),
+      ].length
+      const acts = /\b(?:page|f)\.(?:click|type)\(|\.keyboard\./.test(block)
+      if (opens >= 2 && acts && !block.includes(".bringToFront()"))
+        bad.push(
+          `${file}: 쪽 둘 이상을 연 함수에서 누름(누를 쪽을 bringToFront) — ${block.slice(0, 40).replace(/\s+/g, " ")}`,
+        )
+    }
+  }
+  return bad
+}
+
 /** ⑫ 고장을 거둔 바로 다음 줄에서 누름 — `hook = null` 다음 줄이 click이면 위반 @param {F[]} files */
 export function liftThenClickViolations(files) {
   /** @type {string[]} */
@@ -588,6 +615,9 @@ describe("시험 위생", () => {
   it("⑪ 쪽을 둘 이상 연 채로 누르면 누를 쪽을 앞으로(bringToFront)", () => {
     assert.ok(tests.some((f) => f.src.includes(".bringToFront()")))
     assert.deepEqual(backTabViolations(tests), [])
+    const flows = read(["scripts/deploy", "scripts/repro"])
+    assert.ok(flows.some((f) => f.src.includes("await shopWidget(")))
+    assert.deepEqual(backTabFnViolations(flows), [])
   })
 
   it("⑫ 고장을 거둔 바로 다음에 그 고장의 단추를 누르지 않음", () => {
@@ -650,6 +680,23 @@ describe("시험 위생", () => {
         },
       ]).map((v) => v.split(":")[0]),
       ["back.mjs"],
+    )
+    assert.deepEqual(
+      backTabFnViolations([
+        {
+          file: "flow.mjs",
+          src: '\nexport async function flow() {\n  const inbox = await inboxPage(ctx)\n  const w = await shopWidget(ctx)\n  await inbox.page.click("x")\n}',
+        },
+        {
+          file: "fronted.mjs",
+          src: '\nexport async function flow() {\n  const inbox = await inboxPage(ctx)\n  const w = await shopWidget(ctx)\n  await inbox.page.bringToFront()\n  await inbox.page.click("x")\n}',
+        },
+        {
+          file: "one.mjs",
+          src: '\nasync function one() {\n  const page = await openPage(ctx)\n  await page.click("x")\n}\nasync function two() {\n  const w = await shopWidget(ctx)\n  await w.count("y")\n}',
+        },
+      ]).map((v) => v.split(":")[0]),
+      ["flow.mjs"],
     )
     assert.deepEqual(
       seedPickViolations([

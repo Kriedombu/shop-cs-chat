@@ -64,6 +64,7 @@ export async function run(rec) {
       const w = await shopWidget(/** @type {any} */ (ctx), shopUrl)
       await w.send(`재현 잠듦 ${tag} — 위젯 첫 글`)
       const wDraft = `재현 잠듦 ${tag} — 위젯 쓰던 글`
+      await w.page.bringToFront()
       await w.f.type("textarea", wDraft)
       return { page, w, draft, wDraft, ctx }
     }

@@ -83,6 +83,8 @@ export async function run(rec) {
     await until(async () => (await rowIds(page))[0] === v.conversationId, {
       what: "새 문의가 맨 위",
     })
+    // 같은 장면이 위젯 쪽도 연다 — 누를 쪽을 앞으로(위생 ⑪)
+    await page.bringToFront()
     await page.click(`a.s-item[data-id="${v.conversationId}"]`)
     await until(async () => (await bubbles(page, "재현 중복 — 첫 글")) >= 1, {
       what: "연 대화",
