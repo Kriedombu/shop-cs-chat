@@ -102,6 +102,8 @@ export function buildEvent(scenario, row, { text, at }) {
     customer: { name: base.customer },
     subject: base.subject,
     ...(e.body !== undefined ? { body: e.body } : {}),
+    // 새 스토어 문의만 주문 번호를 실음 — 받는 쪽이 그 고객사 주문이면 연결(결정 D-048 O8 · 이메일 글에는 없음)
+    ...(!row && text.orderNo ? { orderNo: text.orderNo } : {}),
   })
   return { raw, eventId, ...base, version: e.version, status: e.status }
 }

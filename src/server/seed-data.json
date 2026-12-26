@@ -83,7 +83,8 @@
             "body": "사이즈를 M에서 L로 바꿔 교환할 수 있을까요?"
           }
         ],
-        "labels": ["단골 손님", "재입고 요청"]
+        "labels": ["단골 손님", "재입고 요청"],
+        "orderNo": "OD-20261220-0233"
       },
       {
         "channel": "email",
@@ -131,7 +132,8 @@
             "ago": 174,
             "body": "알려 주셔서 고맙습니다. 상세 설명의 혼용률을 실제 라벨에 맞게 고쳤습니다. 원하시면 반품도 도와 드리겠습니다."
           }
-        ]
+        ],
+        "orderNo": "OD-20261215-0721"
       },
       {
         "channel": "email",
@@ -190,7 +192,8 @@
             "ago": 18,
             "body": "데일리 캔버스 백 주문을 취소하고 싶습니다. 아직 출고 전이면 취소해 주십시오."
           }
-        ]
+        ],
+        "orderNo": "OD-20261225-0306"
       },
       {
         "channel": "web",
@@ -244,7 +247,8 @@
             "ago": 80,
             "body": "구멍을 하나 더 뚫어 드릴 수 있습니다. 원하시는 손목 둘레를 알려 주십시오."
           }
-        ]
+        ],
+        "orderNo": "OD-20261218-1650"
       }
     ],
     "b": [
@@ -277,7 +281,8 @@
             "body": "나사를 조여도 그대로입니다."
           }
         ],
-        "labels": ["파손 접수"]
+        "labels": ["파손 접수"],
+        "orderNo": "OD-20261221-0602"
       },
       {
         "channel": "email",
@@ -336,7 +341,8 @@
             "body": "그럼 월요일 오후로 부탁드립니다."
           }
         ],
-        "labels": ["단골 손님"]
+        "labels": ["단골 손님"],
+        "orderNo": "OD-20261218-0915"
       },
       {
         "channel": "email",
@@ -384,7 +390,8 @@
             "ago": 2970,
             "body": "죄송합니다. 깨진 용기는 버리셔도 되고, 새 상품을 오늘 보내 드렸습니다."
           }
-        ]
+        ],
+        "orderNo": "OD-20261217-2020"
       },
       {
         "channel": "email",
@@ -428,7 +435,8 @@
             "body": "어제 주문한 것과 오늘 주문한 것을 같이 받을 수 있나요?"
           }
         ],
-        "labels": ["재입고 요청"]
+        "labels": ["재입고 요청"],
+        "orderNo": "OD-20261225-1130"
       },
       {
         "channel": "email",
@@ -457,25 +465,29 @@
         "customer": "윤서하",
         "subject": "사이즈 교환 가능할까요",
         "body": "어제 받은 코듀로이 바지가 허리가 조금 큽니다.\n한 치수 작은 것으로 교환할 수 있을까요?",
-        "followUp": "교환 접수가 되었는지 다시 여쭙니다. 아직 수거 안내를 받지 못했습니다."
+        "followUp": "교환 접수가 되었는지 다시 여쭙니다. 아직 수거 안내를 받지 못했습니다.",
+        "orderNo": "OD-20261224-1102"
       },
       {
         "customer": "강도윤",
         "subject": "배송 예정일 문의",
         "body": "주문한 머그잔 세트가 언제쯤 출발하는지 궁금합니다.",
-        "followUp": "출발했다는 안내를 받았는데 배송 조회가 되지 않습니다."
+        "followUp": "출발했다는 안내를 받았는데 배송 조회가 되지 않습니다.",
+        "orderNo": "OD-20261223-0815"
       },
       {
         "customer": "백하린",
         "subject": "상품 색상 차이",
         "body": "사진보다 색이 많이 어둡습니다. 원래 이런 색인지 확인 부탁드립니다.",
-        "followUp": "답을 받았는데 반품도 가능한지 한 번 더 여쭙니다."
+        "followUp": "답을 받았는데 반품도 가능한지 한 번 더 여쭙니다.",
+        "orderNo": "OD-20261222-0530"
       },
       {
         "customer": "장우진",
         "subject": "재입고 알림",
         "body": "품절된 리넨 셔츠 화이트 M 재입고 예정이 있을까요?",
-        "followUp": "재입고되었다고 들었는데 아직 품절로 보입니다."
+        "followUp": "재입고되었다고 들었는데 아직 품절로 보입니다.",
+        "orderNo": "OD-20261130-9999"
       }
     ],
     "email": [
@@ -502,6 +514,580 @@
         "subject": "주문 취소",
         "body": "주문을 실수로 두 번 했습니다. 한 건은 취소 부탁드립니다.",
         "followUp": "취소 처리가 되었는지 다시 확인 부탁드립니다."
+      }
+    ]
+  },
+  "orders": {
+    "a": [
+      {
+        "no": "OD-20261221-0417",
+        "customer": "김하늘",
+        "items": [
+          {
+            "name": "울 혼방 라운드 니트 · 베이지 M",
+            "qty": 1
+          }
+        ],
+        "amount": 49000,
+        "payment": "paid",
+        "shipping": "shipping",
+        "at": "2026-12-21T11:47:00.000Z"
+      },
+      {
+        "no": "OD-20261220-0233",
+        "customer": "박서준",
+        "items": [
+          {
+            "name": "코튼 와이드 팬츠 · 네이비 M",
+            "qty": 1
+          }
+        ],
+        "amount": 42000,
+        "payment": "paid",
+        "shipping": "delivered",
+        "at": "2026-12-20T01:33:00.000Z"
+      },
+      {
+        "no": "OD-20261219-0912",
+        "customer": "이도윤",
+        "items": [
+          {
+            "name": "후드 스웨트셔츠 · 그레이 L",
+            "qty": 1
+          },
+          {
+            "name": "리브 양말 3켤레 세트",
+            "qty": 1
+          }
+        ],
+        "amount": 61000,
+        "payment": "refunded",
+        "shipping": "returning",
+        "at": "2026-12-19T03:12:00.000Z"
+      },
+      {
+        "no": "OD-20261223-1408",
+        "customer": "방문자 #4790",
+        "items": [
+          {
+            "name": "캐시미어 터치 머플러 · 와인",
+            "qty": 1
+          }
+        ],
+        "amount": 35000,
+        "payment": "awaiting_deposit",
+        "shipping": null,
+        "at": "2026-12-23T05:08:00.000Z"
+      },
+      {
+        "no": "OD-20261215-0721",
+        "customer": "정민서",
+        "items": [
+          {
+            "name": "린넨 블렌드 셔츠 · 화이트 S",
+            "qty": 1
+          }
+        ],
+        "amount": 38000,
+        "payment": "paid",
+        "shipping": "delivered",
+        "at": "2026-12-15T00:21:00.000Z"
+      },
+      {
+        "no": "OD-20261225-0306",
+        "customer": "최지우",
+        "items": [
+          {
+            "name": "데일리 캔버스 백 · 아이보리",
+            "qty": 1
+          }
+        ],
+        "amount": 29000,
+        "payment": "paid",
+        "shipping": "preparing",
+        "at": "2026-12-25T00:06:00.000Z"
+      },
+      {
+        "no": "OD-20261218-1650",
+        "customer": "서예준",
+        "items": [
+          {
+            "name": "가죽 스트랩 시계 · 브라운",
+            "qty": 1
+          }
+        ],
+        "amount": 128000,
+        "payment": "paid",
+        "shipping": "delivered",
+        "at": "2026-12-18T07:50:00.000Z"
+      },
+      {
+        "no": "OD-20261222-1915",
+        "customer": "강하은",
+        "items": [
+          {
+            "name": "후드 집업 재킷 · 블랙 M",
+            "qty": 1
+          }
+        ],
+        "amount": 79000,
+        "payment": "paid",
+        "shipping": "delivered",
+        "at": "2026-12-22T10:15:00.000Z"
+      },
+      {
+        "no": "OD-20261224-2210",
+        "customer": "윤시우",
+        "items": [
+          {
+            "name": "캐시미어 니트 장갑 · 베이지",
+            "qty": 2
+          }
+        ],
+        "amount": 46000,
+        "payment": "paid",
+        "shipping": "preparing",
+        "at": "2026-12-24T13:10:00.000Z"
+      },
+      {
+        "no": "OD-20261210-0845",
+        "customer": "김하늘별빛바다구름산들바람",
+        "items": [
+          {
+            "name": "프리미엄 울 혼방 오버핏 라운드넥 케이블 니트 풀오버 겨울 한정 컬러 · 오트밀 베이지 XL",
+            "qty": 12
+          }
+        ],
+        "amount": 9999999,
+        "payment": "paid",
+        "shipping": "shipping",
+        "at": "2026-12-10T00:45:00.000Z"
+      },
+      {
+        "no": "OD-20261217-1124",
+        "customer": "한서진",
+        "items": [
+          {
+            "name": "스트라이프 긴팔 티셔츠 · 네이비 M",
+            "qty": 2
+          }
+        ],
+        "amount": 36000,
+        "payment": "paid",
+        "shipping": "delivered",
+        "at": "2026-12-17T02:24:00.000Z"
+      },
+      {
+        "no": "OD-20261216-1530",
+        "customer": "오태윤",
+        "items": [
+          {
+            "name": "데님 셔츠 재킷 · 라이트 블루 L",
+            "qty": 1
+          }
+        ],
+        "amount": 69000,
+        "payment": "refunded",
+        "shipping": "delivered",
+        "at": "2026-12-16T06:30:00.000Z"
+      },
+      {
+        "no": "OD-20261225-1015",
+        "customer": "신유나",
+        "items": [
+          {
+            "name": "울 베레모 · 블랙",
+            "qty": 1
+          }
+        ],
+        "amount": 25000,
+        "payment": "awaiting_deposit",
+        "shipping": null,
+        "at": "2026-12-25T01:15:00.000Z"
+      },
+      {
+        "no": "OD-20261214-0950",
+        "customer": "조하람",
+        "items": [
+          {
+            "name": "코듀로이 셔츠 · 카키 M",
+            "qty": 1
+          }
+        ],
+        "amount": 44000,
+        "payment": "paid",
+        "shipping": "delivered",
+        "at": "2026-12-14T00:50:00.000Z"
+      },
+      {
+        "no": "OD-20261213-2035",
+        "customer": "권예린",
+        "items": [
+          {
+            "name": "니트 원피스 · 그레이 S",
+            "qty": 1
+          }
+        ],
+        "amount": 72000,
+        "payment": "paid",
+        "shipping": "returning",
+        "at": "2026-12-13T11:35:00.000Z"
+      },
+      {
+        "no": "OD-20261212-1305",
+        "customer": "임도하",
+        "items": [
+          {
+            "name": "플리스 집업 · 아이보리 L",
+            "qty": 1
+          },
+          {
+            "name": "비니 · 차콜",
+            "qty": 1
+          }
+        ],
+        "amount": 67000,
+        "payment": "paid",
+        "shipping": "delivered",
+        "at": "2026-12-12T04:05:00.000Z"
+      },
+      {
+        "no": "OD-20261211-1740",
+        "customer": "황지후",
+        "items": [
+          {
+            "name": "카고 조거 팬츠 · 올리브 M",
+            "qty": 1
+          }
+        ],
+        "amount": 48000,
+        "payment": "paid",
+        "shipping": "delivered",
+        "at": "2026-12-11T08:40:00.000Z"
+      },
+      {
+        "no": "OD-20261224-1102",
+        "customer": "윤서하",
+        "items": [
+          {
+            "name": "코듀로이 와이드 바지 · 브라운 M",
+            "qty": 1
+          }
+        ],
+        "amount": 45000,
+        "payment": "paid",
+        "shipping": "delivered",
+        "at": "2026-12-24T02:10:00.000Z"
+      },
+      {
+        "no": "OD-20261223-0815",
+        "customer": "강도윤",
+        "items": [
+          {
+            "name": "스톤웨어 머그잔 2개 세트 · 아이보리",
+            "qty": 1
+          }
+        ],
+        "amount": 28000,
+        "payment": "paid",
+        "shipping": "preparing",
+        "at": "2026-12-23T05:15:00.000Z"
+      },
+      {
+        "no": "OD-20261222-0530",
+        "customer": "백하린",
+        "items": [
+          {
+            "name": "울 블렌드 머플러 · 차콜",
+            "qty": 1
+          }
+        ],
+        "amount": 39000,
+        "payment": "paid",
+        "shipping": "delivered",
+        "at": "2026-12-22T08:30:00.000Z"
+      }
+    ],
+    "b": [
+      {
+        "no": "OD-20261221-0602",
+        "customer": "문가온",
+        "items": [
+          {
+            "name": "스테인리스 냄비 3종 세트",
+            "qty": 1
+          }
+        ],
+        "amount": 89000,
+        "payment": "paid",
+        "shipping": "delivered",
+        "at": "2026-12-21T00:02:00.000Z"
+      },
+      {
+        "no": "OD-20261220-1110",
+        "customer": "배수아",
+        "items": [
+          {
+            "name": "3단 수납장 · 화이트",
+            "qty": 1
+          }
+        ],
+        "amount": 74000,
+        "payment": "paid",
+        "shipping": "delivered",
+        "at": "2026-12-20T02:10:00.000Z"
+      },
+      {
+        "no": "OD-20261219-1430",
+        "customer": "방문자 #3288",
+        "items": [
+          {
+            "name": "면 베개 커버 · 아이보리",
+            "qty": 2
+          }
+        ],
+        "amount": 18000,
+        "payment": "paid",
+        "shipping": "delivered",
+        "at": "2026-12-19T05:30:00.000Z"
+      },
+      {
+        "no": "OD-20261218-0915",
+        "customer": "홍지안",
+        "items": [
+          {
+            "name": "프리미엄 원목 6인용 확장형 식탁 세트 · 내추럴 오크 · 의자 6개 포함 · 상판 보호 유리 · 가구 배송 설치",
+            "qty": 1
+          }
+        ],
+        "amount": 9999999,
+        "payment": "paid",
+        "shipping": "preparing",
+        "at": "2026-12-18T00:15:00.000Z"
+      },
+      {
+        "no": "OD-20261223-0740",
+        "customer": "남궁도현",
+        "items": [
+          {
+            "name": "사무용 수납 선반 · 그레이 5단",
+            "qty": 4
+          }
+        ],
+        "amount": 356000,
+        "payment": "paid",
+        "shipping": "shipping",
+        "at": "2026-12-23T22:40:00.000Z"
+      },
+      {
+        "no": "OD-20261222-1645",
+        "customer": "방문자 #3250",
+        "items": [
+          {
+            "name": "암막 커튼 · 다크 그레이 맞춤 230cm",
+            "qty": 2
+          }
+        ],
+        "amount": 118000,
+        "payment": "awaiting_deposit",
+        "shipping": null,
+        "at": "2026-12-22T07:45:00.000Z"
+      },
+      {
+        "no": "OD-20261217-2020",
+        "customer": "탁서윤",
+        "items": [
+          {
+            "name": "유리 밀폐 용기 6종 세트",
+            "qty": 1
+          }
+        ],
+        "amount": 39000,
+        "payment": "paid",
+        "shipping": "delivered",
+        "at": "2026-12-17T11:20:00.000Z"
+      },
+      {
+        "no": "OD-20261216-0835",
+        "customer": "류하진",
+        "items": [
+          {
+            "name": "극세사 담요 · 베이지 퀸",
+            "qty": 1
+          }
+        ],
+        "amount": 42000,
+        "payment": "paid",
+        "shipping": "delivered",
+        "at": "2026-12-15T23:35:00.000Z"
+      },
+      {
+        "no": "OD-20261224-1950",
+        "customer": "방문자 #3301",
+        "items": [
+          {
+            "name": "주방 매트 · 차콜 45×120",
+            "qty": 1
+          }
+        ],
+        "amount": 24000,
+        "payment": "paid",
+        "shipping": "delivered",
+        "at": "2026-12-24T10:50:00.000Z"
+      },
+      {
+        "no": "OD-20261225-1130",
+        "customer": "선우민재",
+        "items": [
+          {
+            "name": "실리콘 조리 도구 5종",
+            "qty": 1
+          }
+        ],
+        "amount": 31000,
+        "payment": "awaiting_deposit",
+        "shipping": null,
+        "at": "2026-12-25T02:30:00.000Z"
+      },
+      {
+        "no": "OD-20261215-1205",
+        "customer": "제갈윤",
+        "items": [
+          {
+            "name": "원목 침대 프레임 · 퀸",
+            "qty": 1
+          }
+        ],
+        "amount": 289000,
+        "payment": "paid",
+        "shipping": "delivered",
+        "at": "2026-12-15T03:05:00.000Z"
+      },
+      {
+        "no": "OD-20261214-1810",
+        "customer": "정다온",
+        "items": [
+          {
+            "name": "구스 이불 · 퀸",
+            "qty": 1
+          }
+        ],
+        "amount": 198000,
+        "payment": "refunded",
+        "shipping": "returning",
+        "at": "2026-12-14T09:10:00.000Z"
+      },
+      {
+        "no": "OD-20261213-0905",
+        "customer": "한결",
+        "items": [
+          {
+            "name": "무쇠 프라이팬 28cm",
+            "qty": 1
+          }
+        ],
+        "amount": 54000,
+        "payment": "paid",
+        "shipping": "delivered",
+        "at": "2026-12-13T00:05:00.000Z"
+      },
+      {
+        "no": "OD-20261212-1550",
+        "customer": "서이현",
+        "items": [
+          {
+            "name": "대나무 도마 · 대",
+            "qty": 2
+          }
+        ],
+        "amount": 36000,
+        "payment": "paid",
+        "shipping": "shipping",
+        "at": "2026-12-12T06:50:00.000Z"
+      },
+      {
+        "no": "OD-20261211-2130",
+        "customer": "윤아린",
+        "items": [
+          {
+            "name": "욕실 수건 6장 세트 · 화이트",
+            "qty": 1
+          }
+        ],
+        "amount": 29000,
+        "payment": "refunded",
+        "shipping": "delivered",
+        "at": "2026-12-11T12:30:00.000Z"
+      },
+      {
+        "no": "OD-20261210-1015",
+        "customer": "김로하",
+        "items": [
+          {
+            "name": "LED 스탠드 · 웜 화이트",
+            "qty": 1
+          }
+        ],
+        "amount": 47000,
+        "payment": "paid",
+        "shipping": "delivered",
+        "at": "2026-12-10T01:15:00.000Z"
+      },
+      {
+        "no": "OD-20261209-1340",
+        "customer": "최은솔",
+        "items": [
+          {
+            "name": "라탄 바구니 3종",
+            "qty": 1
+          }
+        ],
+        "amount": 33000,
+        "payment": "paid",
+        "shipping": "delivered",
+        "at": "2026-12-09T04:40:00.000Z"
+      },
+      {
+        "no": "OD-20261224-1102",
+        "customer": "윤서하",
+        "items": [
+          {
+            "name": "코듀로이 쿠션 커버 · 브라운 45cm",
+            "qty": 2
+          }
+        ],
+        "amount": 32000,
+        "payment": "paid",
+        "shipping": "delivered",
+        "at": "2026-12-24T03:40:00.000Z"
+      },
+      {
+        "no": "OD-20261223-0815",
+        "customer": "강도윤",
+        "items": [
+          {
+            "name": "스톤웨어 머그잔 4개 세트 · 그레이",
+            "qty": 1
+          }
+        ],
+        "amount": 52000,
+        "payment": "paid",
+        "shipping": "shipping",
+        "at": "2026-12-23T06:05:00.000Z"
+      },
+      {
+        "no": "OD-20261222-0530",
+        "customer": "백하린",
+        "items": [
+          {
+            "name": "리넨 테이블 러너 · 차콜 180cm",
+            "qty": 1
+          }
+        ],
+        "amount": 27000,
+        "payment": "paid",
+        "shipping": "delivered",
+        "at": "2026-12-22T09:00:00.000Z"
       }
     ]
   }

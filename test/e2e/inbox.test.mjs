@@ -1,8 +1,12 @@
 // 상담 인박스 화면을 실제 Chrome으로(순서 B3 · 판정 표 S1 · S2) — 로그인 → 목록 → 대화 → 답장 → 상태 · 세 폭 × 밝음/어두움 모양 검사 · 키보드만 · 상태 명세
 // 포트 4331(결정 D-010). 기다림은 조건이 설 때까지 다시 봄(until.mjs) · 화면 글은 문구 파일 값으로 단언(T-144)
 import assert from "node:assert/strict"
+import { randomBytes } from "node:crypto"
 import { after, before, describe, it } from "node:test"
 import { COPY } from "../../src/copy.js"
+import { newId } from "../../src/server/ids.js"
+import { SEED } from "../../src/server/seed.js"
+import { secretEnvName, signatureHeader } from "../../src/server/webhook.js"
 import { until } from "../helpers/until.mjs"
 import { startServer } from "../helpers/server.mjs"
 import { visitorNew } from "../helpers/visitor.mjs"
@@ -14,6 +18,8 @@ const PORT = 4340
 const T = COPY.inbox
 const WIDTHS = [360, 768, 1280]
 const LONG_NAME = "김하늘별빛바다구름산들바람"
+/** 이 실행만의 고객사 B 스토어 웹훅 비밀 — 주문 번호가 맞지 않는 스토어 문의(옆 패널 「스토어 빈」 상태)를 만들 때만 씀 */
+const STORE_SECRET_B = randomBytes(32).toString("base64url")
 
 /** @type {Awaited<ReturnType<typeof startServer>>} */
 let s
@@ -23,7 +29,11 @@ before(async () => {
   s = await startServer({
     port: PORT,
     // 다시 붙기 간격을 줄여 「실시간 연결이 되지 않습니다」(거듭 실패)까지 몇 초로(api.md 손잡이 · 운영은 1)
-    env: { APP_ORIGIN: `http://127.0.0.1:${PORT}`, STREAM_RETRY_SCALE: "0.05" },
+    env: {
+      APP_ORIGIN: `http://127.0.0.1:${PORT}`,
+      STREAM_RETRY_SCALE: "0.05",
+      [secretEnvName("b", "store")]: STORE_SECRET_B,
+    },
   })
   await s.waitEvent("boot.api_open")
   browser = await launch()
@@ -926,4 +936,386 @@ describe("Chrome — 상담 인박스 화면", () => {
       await page.close()
     }
   })
+})
+
+// ───── SC-3.3 주문 정보 패널(순서 B11 · 결정 D-048) ─────
+
+const O = COPY.orders
+const SIDE = ".w-col[data-key='side']"
+const CARD = `${SIDE} .s-kv[data-order]`
+const FORM = `${SIDE} form.a-order-link`
+const INPUT = `${FORM} input[name='orderNo']`
+const LINK_BTN = `${FORM} button[type='submit']`
+const OPEN_SIDE = ".a-head button[data-side-open]"
+const CLOSE_SIDE = `${SIDE} button[data-side-close]`
+
+/** 옆 칸 글 @param {import("puppeteer").Page} page */
+const sideText = (page) =>
+  page.$eval(SIDE, (e) => /** @type {HTMLElement} */ (e).innerText)
+
+/** 번호 칸을 비우고 넣은 뒤 「연결」 @param {import("puppeteer").Page} page @param {string} no */
+async function linkNo(page, no) {
+  await page.$eval(INPUT, (i) => {
+    /** @type {HTMLInputElement} */ i.value = ""
+  })
+  await page.type(INPUT, no)
+  await page.click(LINK_BTN)
+}
+
+/** 주문 번호가 맞지 않는 고객사 B 스토어 새 문의(서명한 웹훅 — 연결 없이 들어옴) @returns {Promise<string>} 손님 이름 */
+async function unlinkedStoreB() {
+  const customer = `주문 없는 손님 ${newId("t").slice(2, 6)}`
+  const raw = JSON.stringify({
+    eventId: newId("e"),
+    inquiryId: newId("q"),
+    version: 1,
+    status: "waiting",
+    sentAt: new Date().toISOString(),
+    customer: { name: customer },
+    subject: "주문 번호를 잘못 적은 문의",
+    body: "주문 번호를 잘못 적은 것 같습니다.",
+    orderNo: "OD-20990101-0000",
+  })
+  const r = await fetch(`${s.url}/hooks/store/${SEED.hooks.b}`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-signature": signatureHeader(
+        Buffer.from(STORE_SECRET_B, "utf8"),
+        Math.floor(Date.now() / 1000),
+        raw,
+      ),
+    },
+    body: raw,
+  })
+  assert.equal(r.status, 200)
+  return customer
+}
+
+/** 1280은 셋째 열이 늘 보임 · 768 · 360은 머리 단추로 엶 @param {import("puppeteer").Page} page @param {number} width */
+async function showSide(page, width) {
+  if (width !== 1280) {
+    await page.click(OPEN_SIDE)
+    await until(
+      () =>
+        page.$eval(
+          ".w-frame",
+          (f) => /** @type {HTMLElement} */ (f).dataset.focus === "side",
+        ),
+      { what: "옆 칸 열림" },
+    )
+  }
+  await shown(page, `${SIDE} .s-kv, ${SIDE} .s-empty, ${SIDE} .s-skel`)
+}
+
+describe("Chrome — 주문 정보 패널(SC-3.3)", () => {
+  it("T-131 웹 채팅에 주문 번호로 연결 — 꼴이 틀리면 보내지 않음 · 다른 고객사 번호는 「찾을 수 없습니다」 · 연결되면 카드 · 다른 탭에 실시간 · 다른 주문으로 다시 이음", async () => {
+    const { page, errors } = await newPage()
+    /** @type {import("puppeteer").Page | null} */
+    let other = null
+    try {
+      await login(page)
+      // 다른 탭은 로그인 뒤에 엶(같은 맥락 쿠키) — 먼저 열면 page가 뒤 탭이라 로그인 누르기가 멈춤(시험 위생 ⑪)
+      other = await openPage(browser)
+      const conv = await findConversation(
+        page,
+        (c) => c.customer === "방문자 #4755",
+      )
+      const path = `/api/inbox/conversations/${conv.id}/order`
+      let posts = 0
+      page.on("request", (r) => {
+        if (requestIs(r, path, "POST")) posts++
+      })
+      await openById(other, conv.id)
+      await shown(other, `${SIDE} .s-empty`)
+      await page.bringToFront()
+      await openById(page, conv.id)
+      await shown(page, FORM)
+      assert.ok((await sideText(page)).includes(O.empty))
+      assert.equal(
+        await page.$eval(`${FORM} .s-label`, (e) => e.textContent),
+        O.link,
+      )
+      // 꼴이 틀림 — 보내지 않고 칸 오류
+      await linkNo(page, "OD 1")
+      await until(async () => (await sideText(page)).includes(O.badNo), {
+        what: "꼴 오류",
+      })
+      assert.equal(posts, 0)
+      // 다른 고객사(B)에만 있는 번호 — 404 · 칸 오류 · aria-invalid
+      const onlyB = SEED.orders.b.find(
+        (o) => !SEED.orders.a.some((x) => x.no === o.no),
+      )
+      assert.ok(onlyB)
+      await linkNo(page, onlyB.no)
+      await until(async () => (await sideText(page)).includes(O.notFound), {
+        what: "찾을 수 없음",
+      })
+      assert.equal(posts, 1)
+      assert.equal(
+        await page.$eval(INPUT, (i) => i.getAttribute("aria-invalid")),
+        "true",
+      )
+      // 연결 — 카드 · 칸 이름 「다른 주문 연결」 · 서버도 같음 · 다른 탭에 실시간
+      const first = SEED.orders.a.find((o) => o.no === "OD-20261221-0417")
+      assert.ok(first)
+      await linkNo(page, first.no)
+      await shown(page, `${CARD}[data-order="${first.no}"]`)
+      const card = await page.$eval(
+        CARD,
+        (e) => /** @type {HTMLElement} */ (e).innerText,
+      )
+      for (const want of [
+        first.no,
+        O.won(first.amount),
+        O.paymentStatus.paid,
+        O.shippingStatus.shipping,
+        O.mock,
+        O.item(first.items[0].name, first.items[0].qty),
+      ])
+        assert.ok(card.includes(want), want)
+      assert.equal(
+        await page.$eval(`${FORM} .s-label`, (e) => e.textContent),
+        O.relink,
+      )
+      assert.equal(await page.$eval(INPUT, (i) => i.value), "")
+      await shown(other, `${CARD}[data-order="${first.no}"]`)
+      // 다른 주문으로 다시 이음 — 두 탭 모두 바뀜
+      const second = SEED.orders.a.find((o) => o.no === "OD-20261223-1408")
+      assert.ok(second)
+      await linkNo(page, second.no)
+      await shown(page, `${CARD}[data-order="${second.no}"]`)
+      await shown(other, `${CARD}[data-order="${second.no}"]`)
+      // 배송 정보가 아직 없는 주문 — 경고 글
+      assert.ok((await sideText(page)).includes(O.noShipping))
+      const served = await page.evaluate(
+        async (u) => (await (await fetch(u)).json()).order?.orderNo,
+        `/api/inbox/conversations/${conv.id}`,
+      )
+      assert.equal(served, second.no)
+      assert.deepEqual(errors, [])
+    } finally {
+      await other?.close()
+      await page.close()
+    }
+  })
+
+  it(
+    "T-131 768 · 360 — 머리 「옆 패널 열기」로 엶 · 닫기 · Esc 뒤 초점은 연 단추 · 다른 대화를 열면 닫힘 · 스토어 대화는 연결 칸 없음",
+    caseBudget(2),
+    async () => {
+      const { page, errors } = await newPage({ width: 768 })
+      try {
+        await login(page)
+        const store = await findConversation(page, (c) => c.channel === "store")
+        const web = await findConversation(page, (c) => c.channel === "web")
+        for (const width of [768, 360]) {
+          await page.setViewport({ width, height: 800 })
+          await openById(page, store.id)
+          assert.equal(
+            await page.$eval(SIDE, (e) => getComputedStyle(e).display),
+            "none",
+            `${width} 처음은 닫힘`,
+          )
+          await showSide(page, width)
+          assert.equal(await page.$(FORM), null, "스토어는 연결 칸 없음")
+          await shown(page, CARD)
+          // 닫기 단추로 초점이 갔다가 · 닫으면 연 단추로
+          assert.equal(
+            await page.evaluate(
+              () =>
+                document.activeElement?.hasAttribute("data-side-close") ??
+                false,
+            ),
+            true,
+          )
+          await page.click(CLOSE_SIDE)
+          await until(
+            () =>
+              page.evaluate(
+                () =>
+                  document.activeElement?.hasAttribute("data-side-open") ??
+                  false,
+              ),
+            { what: `${width} 닫은 뒤 연 단추로 초점` },
+          )
+          await showSide(page, width)
+          await page.keyboard.press("Escape")
+          await until(
+            () =>
+              page.evaluate(
+                () =>
+                  document.activeElement?.hasAttribute("data-side-open") ??
+                  false,
+              ),
+            { what: `${width} Esc 뒤 연 단추로 초점` },
+          )
+          assert.equal(
+            await page.$eval(SIDE, (e) => getComputedStyle(e).display),
+            "none",
+          )
+          // 열어 둔 채 다른 대화로 — 닫힘(주소에 남기지 않음 · O6)
+          await showSide(page, width)
+          await openById(page, web.id)
+          assert.equal(
+            await page.$eval(
+              ".w-frame",
+              (f) => /** @type {HTMLElement} */ (f).dataset.focus,
+            ),
+            "main",
+          )
+        }
+        assert.deepEqual(errors, [])
+      } finally {
+        await page.close()
+      }
+    },
+  )
+
+  for (const theme of /** @type {const} */ (["light", "dark"]))
+    it(
+      `T-140 T-141 T-145 SC-3.3 상태 × 360 · 768 · 1280 · ${theme === "light" ? "밝음" : "어두움"} — 로딩 · 연결됨(큰 금액 · 긴 상품 이름) · 배송 정보 없음 · 접음 · 웹 채팅 빈 + 연결 칸 · 스토어 빈 · 거절 · 오류 + 다시 시도`,
+      caseBudget(WIDTHS.length * 2),
+      async () => {
+        const { page, errors } = await newPage({ theme })
+        /** @type {((r: import("puppeteer").HTTPRequest) => boolean) | null} */
+        let hook = null
+        await page.setRequestInterception(true)
+        page.on("request", (r) => {
+          if (r.isInterceptResolutionHandled()) return
+          if (hook?.(r)) return
+          void r.continue()
+        })
+        /** @param {string} what */
+        const clean = async (what) =>
+          assert.deepEqual(await screenProblems(page), [], `${what} ${theme}`)
+        try {
+          const storeless = await unlinkedStoreB()
+          await login(page, "agent-b")
+          const big = await findConversation(
+            page,
+            (c) => c.customer === "홍지안",
+          )
+          const noShip = await findConversation(
+            page,
+            (c) => c.customer === "선우민재",
+          )
+          const bare = await findConversation(
+            page,
+            (c) => c.customer === storeless,
+          )
+          for (const width of WIDTHS) {
+            await page.setViewport({ width, height: 800 })
+            const at = `${width}`
+            // 로딩 — 스트림을 붙잡아 스냅샷 전(자리 표시)
+            /** @type {import("puppeteer").HTTPRequest[]} */
+            const held = []
+            hook = (r) =>
+              requestIs(r, "/api/inbox/stream") ? (held.push(r), true) : false
+            // 스냅샷 전이라 메시지 줄이 없음 — openById(메시지 줄을 기다림) 대신 주소로만 감
+            await visit(page, `${s.url}/inbox/c/${big.id}`)
+            await showSide(page, width)
+            await shown(page, `${SIDE} .s-skel`)
+            await clean(`로딩 ${at}`)
+            hook = null
+            for (const r of held) await r.abort().catch(() => {})
+
+            // 연결됨 — 큰 금액 · 긴 상품 이름
+            await openById(page, big.id)
+            await showSide(page, width)
+            await shown(page, CARD)
+            assert.ok((await sideText(page)).includes(O.won(9_999_999)))
+            await clean(`연결됨 큰 금액 · 긴 이름 ${at}`)
+            // 접음 — 키-값 목록이 감춰지고 단추 이름이 「펼치기」
+            await page.click(`${CARD} .s-tools button[aria-expanded]`)
+            await until(
+              () =>
+                page.$eval(
+                  `${CARD} dl`,
+                  (d) => /** @type {HTMLElement} */ (d).hidden,
+                ),
+              { what: "접음" },
+            )
+            assert.equal(
+              await page.$eval(
+                `${CARD} dl`,
+                (d) => getComputedStyle(d).display,
+              ),
+              "none",
+            )
+            await clean(`접음 ${at}`)
+
+            // 배송 정보 없음(성공 + 경고)
+            await openById(page, noShip.id)
+            await showSide(page, width)
+            await shown(page, CARD)
+            assert.ok((await sideText(page)).includes(O.noShipping))
+            await clean(`배송 정보 없음 ${at}`)
+
+            // 스토어 빈 — 연결 칸 없음 · 설명
+            await openById(page, bare.id)
+            await showSide(page, width)
+            await shown(page, `${SIDE} .s-empty`)
+            assert.ok((await sideText(page)).includes(O.storeHint))
+            assert.equal(await page.$(FORM), null)
+            await clean(`스토어 빈 ${at}`)
+
+            // 웹 채팅 빈 + 연결 칸 → 거절(찾을 수 없음) → 오류(500) + 다시 시도 — 폭마다 새 방문자 대화(끊기가 없어 연결되면 빈 상태로 돌릴 수 없음 · O4)
+            const web = {
+              id: (
+                await visitorNew(
+                  s.url,
+                  `주문 패널 ${at} ${theme}`,
+                  SEED.widgets.b,
+                )
+              ).conversationId,
+            }
+            await openById(page, web.id)
+            await showSide(page, width)
+            await shown(page, FORM)
+            await clean(`웹 채팅 빈 ${at}`)
+            await linkNo(page, "OD-20990101-0000")
+            await until(
+              async () => (await sideText(page)).includes(O.notFound),
+              {
+                what: "찾을 수 없음",
+              },
+            )
+            await clean(`거절 ${at}`)
+            hook = (r) =>
+              requestIs(r, `/api/inbox/conversations/${web.id}/order`, "POST")
+                ? (void r.respond({
+                    status: 500,
+                    contentType: "application/json",
+                    body: JSON.stringify({ error: "internal" }),
+                  }),
+                  true)
+                : false
+            await linkNo(page, SEED.orders.b[2].no)
+            await shown(page, `${FORM} .s-banner[data-tone='danger']`)
+            await clean(`오류 ${at}`)
+            // 다시 시도 → 연결됨 — 고장을 거두지 않고 붙잡기로 바꿔 누른 뒤 풂(위생 ⑫) · 붙잡은 동안 「연결하는 중」
+            /** @type {import("puppeteer").HTTPRequest[]} */
+            const linkHeld = []
+            hook = (r) =>
+              requestIs(r, `/api/inbox/conversations/${web.id}/order`, "POST")
+                ? (linkHeld.push(r), true)
+                : false
+            await page.click(`${FORM} .s-banner .s-btn`)
+            await until(() => linkHeld.length === 1, {
+              what: "다시 시도 요청(붙잡음)",
+            })
+            await shown(page, `${LINK_BTN}[aria-busy='true']`)
+            await clean(`연결하는 중 ${at}`)
+            hook = null
+            for (const r of linkHeld.splice(0)) await r.continue()
+            await shown(page, `${CARD}[data-order="${SEED.orders.b[2].no}"]`)
+            await clean(`다시 시도 뒤 연결됨 ${at}`)
+          }
+          assert.deepEqual(errors, [])
+        } finally {
+          await page.close()
+        }
+      },
+    )
 })

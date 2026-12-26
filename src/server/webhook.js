@@ -3,6 +3,7 @@
 //   검사 차례: ① 채널 · 훅 키 404 ② 64KB 413 ③ 서명 400 ④ 시각 ±300초 400 ⑤ JSON · 칸 400 — 거절은 아무것도 바꾸지 않음
 //   처리: 한 쓰기 트랜잭션에 「같은 이벤트 찾기 → 판정(webhook-judge.js) → 기록 → 반영 → 이벤트」 · 응답은 커밋 뒤(T-99 · T-100)
 //   같은 이벤트(W01)는 처음 응답 본문 그대로 + X-Webhook-Replay: 1(README N3 · N59)
+//   새 스토어 문의는 본문 orderNo가 그 고객사 주문에 있으면 연결해 만든다(없으면 연결 없이 · 이메일의 orderNo는 쓰지 않음 — 결정 D-048 O3)
 //   비밀은 고객사 × 채널마다 — 환경 변수가 없으면 뜰 때 난수(README N14) · 로그 · 응답 · 스냅샷 어디에도 싣지 않음
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto"
 import express from "express"
@@ -11,6 +12,7 @@ import { writeEvent } from "./events.js"
 import { fail } from "./gate.js"
 import { newId } from "./ids.js"
 import { chars, summary, SUMMARY_SQL } from "./inbox.js"
+import { ORDER_NO, orderOf } from "./orders.js"
 import { judge, STATUSES } from "./webhook-judge.js"
 import { logOut, openReview } from "./webhook-state.js"
 import { TENANT_CONVERSATION_MAX } from "./widget.js"
@@ -85,7 +87,6 @@ export function verifySignature(header, raw, secret) {
 }
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/
-const ORDER_NO = /^[A-Za-z0-9-]{1,32}$/
 /** @param {unknown} v @param {number} max */
 const text = (v, max) =>
   typeof v === "string" && chars(v.trim()) >= 1 && chars(v.trim()) <= max
@@ -252,9 +253,12 @@ export function receiveWebhook(
     if (creating) {
       const id = newId("c")
       const text = /** @type {string} */ (p.body).trim()
+      // 스토어 문의만 웹훅 주문 번호로 저절로 연결 — 내 고객사 주문에 없으면 연결 없이(api.md 「주문 정보」)
+      const order =
+        channel === "store" ? orderOf(db, tenantId, p.orderNo) : null
       db.prepare(
-        `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, state_version, unread, created_at, last_message_at)
-         VALUES (?, ?, ?, 'waiting', ?, NULL, ?, ?, ?, 1, ?, ?)`,
+        `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, state_version, unread, order_no, created_at, last_message_at)
+         VALUES (?, ?, ?, 'waiting', ?, NULL, ?, ?, ?, 1, ?, ?, ?)`,
       ).run(
         id,
         tenantId,
@@ -263,6 +267,7 @@ export function receiveWebhook(
         p.inquiryId,
         p.subject.trim(),
         p.version,
+        order?.orderNo ?? null,
         at,
         at,
       )
@@ -278,7 +283,8 @@ export function receiveWebhook(
         tenantId,
         conversationId: id,
         type: "conversation.created",
-        data: summary(sum),
+        // 요약 + 이어진 주문(B11 — 화면이 스냅샷을 다시 받지 않고 옆 패널을 그림)
+        data: { ...summary(sum), order },
         at,
       })
       writeEvent(db, {

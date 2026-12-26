@@ -1,6 +1,6 @@
 // 뜰 때 만드는 스키마. 표는 그 기능을 만드는 순서에서 더한다(docs/spec/data-model.md가 기준 — 더할 때 그 문서와 같은지 본다)
 // boot: 이 파일을 채운 세대 하나만 — 「채우기 두 번」을 DB에서도 막는다(id = 1 하나뿐)
-// B3: 상담원 · 세션 · 대화 · 메시지 · 이벤트 기록. B4: 공개 식별자 · 허용 출처 · 방문자 · 방문자 토큰. B6: 답변 후보 실행 · 후보 · 메시지의 후보 칸. B7: 라벨 · 대화 라벨(트리거 conversation_label_tenant — 대화 · 라벨 · 행의 고객사가 같아야 함 · 서버 검사가 빠져도 DB가 막음). B8: 고객사 훅 키 · 대화 상태 버전 · 웹훅 기록 · 충돌 · 모의 발신기 복사본. 주문 등의 칸 · 표는 그 순서가 더한다
+// B3: 상담원 · 세션 · 대화 · 메시지 · 이벤트 기록. B4: 공개 식별자 · 허용 출처 · 방문자 · 방문자 토큰. B6: 답변 후보 실행 · 후보 · 메시지의 후보 칸. B7: 라벨 · 대화 라벨(트리거 conversation_label_tenant — 대화 · 라벨 · 행의 고객사가 같아야 함 · 서버 검사가 빠져도 DB가 막음). B8: 고객사 훅 키 · 대화 상태 버전 · 웹훅 기록 · 충돌 · 모의 발신기 복사본. B11: 모의 주문(shop_order — order는 SQL 예약어) · 대화 order_no(복합 외래 키 — 다른 고객사 주문을 잇는 쓰기를 DB가 막음 · 결정 D-048 O1). 태그 등의 칸 · 표는 그 순서가 더한다
 
 export const SCHEMA = `
 CREATE TABLE boot (
@@ -39,6 +39,17 @@ CREATE TABLE agent_session (
   created_at TEXT NOT NULL,
   expires_at TEXT NOT NULL
 );
+CREATE TABLE shop_order (
+  tenant_id TEXT NOT NULL REFERENCES tenant(id),
+  no TEXT NOT NULL,
+  customer_label TEXT NOT NULL,
+  items TEXT NOT NULL,
+  amount INTEGER NOT NULL CHECK (amount >= 0),
+  payment_status TEXT NOT NULL CHECK (payment_status IN ('paid', 'awaiting_deposit', 'refunded')),
+  shipping_status TEXT CHECK (shipping_status IS NULL OR shipping_status IN ('preparing', 'shipping', 'delivered', 'returning')),
+  ordered_at TEXT NOT NULL,
+  PRIMARY KEY (tenant_id, no)
+);
 CREATE TABLE conversation (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenant(id),
@@ -50,8 +61,10 @@ CREATE TABLE conversation (
   subject TEXT,
   state_version INTEGER CHECK (state_version IS NULL OR state_version >= 1),
   unread INTEGER NOT NULL DEFAULT 0 CHECK (unread >= 0),
+  order_no TEXT,
   created_at TEXT NOT NULL,
   last_message_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id, order_no) REFERENCES shop_order(tenant_id, no),
   CHECK ((channel = 'web') = (visitor_id IS NOT NULL)),
   CHECK ((channel = 'web') = (external_id IS NULL)),
   CHECK ((channel = 'web') = (state_version IS NULL))

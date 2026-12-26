@@ -18,6 +18,9 @@
 //   띠는 답장 칸 바로 위 · 「풀림」은 그 대화를 열어 둔 동안만 · 목록 줄 「확인 필요」 알약 · 목록 위 요약 · 셸 사고 띠(N60 · N61)
 //   웹훅 기록은 스냅샷 webhookLog + 이벤트 webhook.logged — 메시지 흐름 끝 접힌 칸(details · 최근 20)
 //   SC-7은 같은 셸 안 쪽 틀(page · 한 열 column) — 복사본 목록은 열 때 · 보낸 뒤 · 「다시 불러오기」로만 받음(실시간 아님 · N58)
+// SC-3.3 주문 정보 패널(순서 B11 · 결정 D-048): 옆 칸(1280 셋째 열 · 768 서랍 · 360 한 칸 — 머리 「옆 패널 열기」 · 열림은 주소에 남기지 않음 O6)
+//   주문은 스냅샷 order + 이벤트 conversation.order · conversation.created(웹훅이 이은 주문)에서 그림(따로 불러오지 않음 — O9)
+//   웹 채팅 · 이메일은 주문 번호로 연결 · 다시 이음 — 칸은 대화를 열 때 한 번만 만들어 쓰던 번호를 지킴 · 스토어는 칸 없음(O3)
 import { COPY } from "../../copy.js"
 import { isNewer, parseEventId } from "../ui/event-id.js"
 import { cleanLabelName, labelKey } from "../ui/label-name.js"
@@ -46,6 +49,7 @@ const S = COPY.suggest
 const L = COPY.labels
 const W = COPY.webhook
 const M = COPY.mockChannel
+const O = COPY.orders
 /** @typedef {"waiting" | "in_progress" | "done"} Status */
 /** @typedef {"web" | "store" | "email"} Channel */
 /** @typedef {{ id: string, name: string }} Label */
@@ -54,7 +58,8 @@ const M = COPY.mockChannel
 /** 웹훅 기록 한 줄 @typedef {"applied" | "stale" | "same" | "conflict" | "not_allowed"} HookResult */
 /** @typedef {{ eventId: string, version: number, status: Status, result: HookResult, receivedAt: string }} HookLog */
 /** @typedef {{ id: string, author: "customer" | "agent" | "auto", agentName: string | null, body: string, createdAt: string, viaSuggestion?: "as_is" | "edited" | null }} Message */
-/** @typedef {Summary & { messages: Message[], review: Review | null, webhookLog: HookLog[] }} Conversation */
+/** 연결된 주문(api.md 「주문 정보」) @typedef {{ orderNo: string, items: { name: string, qty: number }[], amount: number, paymentStatus: "paid" | "awaiting_deposit" | "refunded", shippingStatus: "preparing" | "shipping" | "delivered" | "returning" | null, orderedAt: string }} Order */
+/** @typedef {Summary & { messages: Message[], order: Order | null, review: Review | null, webhookLog: HookLog[] }} Conversation */
 /** @typedef {{ runId: string, index: number }} SuggestionRef */
 /** @typedef {{ body: string, customer: string, startedAt: string, ref?: SuggestionRef }} Draft */
 /** @typedef {"direct" | "empathy" | "clarify"} Approach */
@@ -71,6 +76,20 @@ const STATUS_ICON = {
   done: "circle-check",
 }
 const CHANNEL_ICON = { web: "message-circle", store: "store", email: "mail" }
+/** 주문 알약 색(결정 D-048 O7) */
+const PAYMENT_TONE = {
+  paid: "success",
+  awaiting_deposit: "warning",
+  refunded: "neutral",
+}
+const SHIPPING_TONE = {
+  preparing: "neutral",
+  shipping: "info",
+  delivered: "success",
+  returning: "warning",
+}
+/** 주문 번호 꼴 — 서버 입력 검사와 같음(api.md 「주문 정보」) */
+const ORDER_NO = /^[A-Za-z0-9-]{1,32}$/
 /** 라벨 색 점 — 만든 차례로 돌림(위험은 오류와 헷갈려 뺌 · README N48) */
 const LABEL_TONES = /** @type {const} */ ([
   "accent",
@@ -103,6 +122,7 @@ const EVENTS = /** @type {const} */ ([
   "label.created",
   "conversation.review",
   "webhook.logged",
+  "conversation.order",
 ])
 /** 대화마다 들고 있는 웹훅 기록 수(api.md — 최근 20) */
 const HOOK_LOG_MAX = 20
@@ -592,21 +612,32 @@ function shell(session) {
 
   // 본문(main) 안에 목록 · 대화 칸 — 360에서 한 칸만 보여도 main은 하나(axe landmark-one-main)
   const body = el("main", "w-body")
-  body.dataset.cols = "2"
+  body.dataset.cols = "3"
   const list = el("section", "w-col")
   list.dataset.key = "list"
   list.setAttribute("aria-label", T.listLabel)
   const main = el("section", "w-col")
   main.dataset.key = "main"
   main.setAttribute("aria-label", T.convLabel)
+  // 옆 칸(SC-3.3 — 1280 셋째 열 · 768 서랍 · 360 한 칸) · Esc로 닫음(서랍 · 한 칸일 때)
+  const side = el("section", "w-col")
+  side.dataset.key = "side"
+  side.setAttribute("aria-label", O.side)
+  side.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && $.frame.dataset.focus === "side") {
+      e.preventDefault()
+      closeSide()
+    }
+  })
   // 쪽 제목(h1) — 눈에는 레일 · 머리가 대신함(axe page-has-heading-one · 칸 흐름 밖 .s-sr)
   const h1 = el("h1", "s-sr", T.product)
-  body.append(h1, list, main)
+  body.append(h1, list, main, side)
   frame.append(top, rail, body)
   $.body = body
   $.h1 = h1
   $.list = list
   $.main = main
+  $.side = side
   listColumn()
   drawBand()
   return frame
@@ -829,11 +860,12 @@ function onSnapshot(e) {
   labelUi.fill?.()
 }
 
-/** 서버가 준 대화 — 순서마다 더한 칸의 빈 값(라벨 · 충돌 · 웹훅 기록) @param {any} c @returns {Conversation} */
+/** 서버가 준 대화 — 순서마다 더한 칸의 빈 값(라벨 · 주문 · 충돌 · 웹훅 기록) @param {any} c @returns {Conversation} */
 const normalized = (c) => ({
   ...c,
   labels: c.labels ?? [],
   messages: c.messages ?? [],
+  order: c.order ?? null,
   needsReview: Boolean(c.needsReview),
   review: c.review ?? null,
   webhookLog: Array.isArray(c.webhookLog) ? c.webhookLog : [],
@@ -915,6 +947,12 @@ function onEvent(type, e) {
     drawRows()
     drawReviewNotices()
     if (isOpen(c)) drawReview(c)
+  } else if (type === "conversation.order") {
+    /** @type {Order | null} */
+    const next = d.order ?? null
+    if (JSON.stringify(next) === JSON.stringify(c.order)) return
+    c.order = next
+    if (isOpen(c)) drawSide(c)
   } else if (type === "webhook.logged") {
     /** @type {HookLog} */
     const row = {
@@ -1337,6 +1375,7 @@ function markRow(id) {
 
 function noneSelected() {
   state.drawnId = null
+  clearSide()
   put(
     $.main,
     part({ k: "empty", i: "messages-square", t: T.noneTitle, d: T.noneHint }),
@@ -1407,6 +1446,7 @@ function drawConversation(id) {
   )
   $.reply = replyBox(id)
   $.main.replaceChildren(head, notice, msgs, fresh, review, $.reply)
+  sideFrame(id)
   msgs.addEventListener("scroll", seenBottom, { passive: true })
   pinWatch.disconnect()
   pinWatch.observe(msgs)
@@ -1443,6 +1483,7 @@ function refreshOpen(newGeneration) {
     }
     drawReview(c)
     drawHooks(c)
+    drawSide(c)
     return
   }
   // 없는 대화 — 쓰던 글이 있으면 원래 대화 표시 + 보내기 막음(E49) · 없으면 「찾을 수 없습니다」(세대가 바뀌었으면 고름이 풀림)
@@ -1458,6 +1499,7 @@ function refreshOpen(newGeneration) {
 /** 없는 대화 · 다른 고객사 대화 */
 function drawMissing() {
   state.drawnId = null
+  clearSide()
   const back = backButton()
   const e = part({ k: "empty", i: "search", t: T.notFound, d: T.notFoundHint })
   $.main.replaceChildren(back, e)
@@ -1490,6 +1532,7 @@ function drawLost(id) {
   banner.querySelector("button")?.addEventListener("click", copyDraft)
   put($.convNotice, banner)
   put($.review, null)
+  clearSide()
   state.shownReview = null
   state.resolved = null
   $.msgs.removeAttribute("aria-busy")
@@ -1547,7 +1590,7 @@ function drawHead(c) {
     k: "title",
     lv: 2,
     i: c ? CHANNEL_ICON[c.channel] : "message-circle",
-    t: c?.customer ?? "",
+    t: c?.customer ?? T.headLoading,
   })
   h.setAttribute("tabindex", "-1")
   const hadFocus = $.head.contains(document.activeElement)
@@ -1556,7 +1599,8 @@ function drawHead(c) {
     ? (document.activeElement?.getAttribute("aria-label") ?? null)
     : null
   row1.append(backButton(), h)
-  if (c) row1.append(statusControl(c))
+  // 옆 패널 단추는 스냅샷 전(로딩)에도 — 768 · 360에서 옆 칸의 자리 표시를 볼 수 있게(SC-3.3 로딩)
+  row1.append(...(c ? [statusControl(c)] : []), sideButton())
   const meta = el("div", "s-row")
   if (c)
     meta.append(
@@ -1688,6 +1732,275 @@ async function changeStatus(id, to, busy, back) {
   }
   if (r.data?.changed !== false) toast(T.statusChanged(T.status[to]))
   return true
+}
+
+// ───── 옆 칸 · 주문 정보 패널(SC-3.3 — 순서 B11 · 결정 D-048) ─────
+
+/** 대화 머리의 「옆 패널 열기」(768 · 360 — 1280은 셋째 열이 늘 보임) */
+function sideButton() {
+  const b = /** @type {HTMLButtonElement} */ (
+    part({ k: "icon", i: "panel-right-open", t: O.open })
+  )
+  b.dataset.widths = "360 768"
+  b.dataset.sideOpen = ""
+  b.setAttribute("aria-controls", $.side.id || ($.side.id = "a-side"))
+  // 서랍이 열린 채 머리를 다시 그려도(상태 이벤트 등) 지금 열림을 그대로
+  b.setAttribute("aria-expanded", String($.frame.dataset.focus === "side"))
+  b.addEventListener("click", openSide)
+  return b
+}
+
+/** 옆 칸 열기 — 틀 초점만 바꿈(주소에 남기지 않음 · O6) · 닫기 단추로 초점 */
+function openSide() {
+  $.frame.dataset.focus = "side"
+  $.head
+    .querySelector("[data-side-open]")
+    ?.setAttribute("aria-expanded", "true")
+  const close = /** @type {HTMLElement | null} */ (
+    $.side.querySelector("[data-side-close]")
+  )
+  close?.focus()
+}
+
+/** 옆 칸 닫기 — 대화 칸으로 · 연 단추로 초점(그사이 옮기지 않았을 때만 — 결정 D-046) */
+function closeSide() {
+  if ($.frame.dataset.focus !== "side") return
+  const inside = $.side.contains(document.activeElement)
+  $.frame.dataset.focus = "main"
+  const opener = /** @type {HTMLElement | null} */ (
+    $.head.querySelector("[data-side-open]")
+  )
+  opener?.setAttribute("aria-expanded", "false")
+  if (inside && opener) opener.focus()
+}
+
+/** 고른 대화가 없음 · 없는 대화 · 복구 안 됨 — 옆 칸을 비움 */
+function clearSide() {
+  delete $.side.dataset.sig
+  delete $.side.dataset.conv
+  $.side.replaceChildren()
+  if ($.frame.dataset.focus === "side") $.frame.dataset.focus = "main"
+}
+
+/**
+ * 대화를 열 때 옆 칸 뼈대 — 머리(닫기 · 768 · 360) · 주문 카드 자리 · 연결 칸(웹 채팅 · 이메일 — 대화마다 한 번 만들어 쓰던 번호를 지킴)
+ * @param {string} id
+ */
+function sideFrame(id) {
+  const head = el("div", "s-row")
+  head.dataset.v = "between"
+  head.dataset.widths = "360 768"
+  const close = /** @type {HTMLButtonElement} */ (
+    part({ k: "icon", i: "x", t: O.close })
+  )
+  close.dataset.sideClose = ""
+  close.addEventListener("click", closeSide)
+  // 360은 옆 칸만 보여 대화 머리(h2)가 감춰짐 — 옆 칸 머리를 h2로 두어 카드 머리(h3)까지 제목 차례가 건너뛰지 않음(axe heading-order)
+  head.append(part({ k: "title", lv: 2, t: O.side }), close)
+  const card = el("div", "a-slot")
+  const form = el("div", "a-slot")
+  $.orderCard = card
+  $.orderForm = form
+  $.side.dataset.conv = id
+  delete $.side.dataset.sig
+  $.side.replaceChildren(head, card, form)
+  drawSide(state.convs.get(id) ?? null)
+}
+
+/** 주문 카드 · 연결 칸을 지금 상태로 — 보이는 값이 같으면 다시 그리지 않음(펼침 · 초점을 지킴) @param {Conversation | null} c */
+function drawSide(c) {
+  if (!$.orderCard || $.side.dataset.conv !== (c?.id ?? state.openId)) return
+  const sig = c
+    ? JSON.stringify([c.id, c.channel, c.order])
+    : state.ready
+      ? "missing"
+      : "loading"
+  if ($.side.dataset.sig === sig) return
+  $.side.dataset.sig = sig
+  if (!c) {
+    // 스냅샷 전 — 자리 표시(상태 표 「로딩」)
+    put($.orderCard, part({ k: "skeleton", l: 3 }))
+    put($.orderForm, null)
+    return
+  }
+  put($.orderCard, orderCard(c))
+  if (c.channel === "store") {
+    put($.orderForm, null)
+    return
+  }
+  // 연결 칸은 대화마다 하나 — 주문이 바뀌어도 칸 · 쓰던 번호는 그대로 · 이름만(연결 ↔ 다른 주문 연결)
+  let form = /** @type {HTMLElement | null} */ (
+    $.orderForm.querySelector("form")
+  )
+  if (!form || form.dataset.conv !== c.id) {
+    form = linkForm(c.id)
+    put($.orderForm, form)
+  }
+  sub(form, ".s-label").textContent = c.order ? O.relink : O.link
+}
+
+/** 주문 카드(시안 C 「주문 카드」) · 없으면 빈 상태(스토어는 설명이 다름 — O3) @param {Conversation} c */
+function orderCard(c) {
+  const o = c.order
+  if (!o)
+    return part({
+      k: "empty",
+      i: "shopping-bag",
+      t: O.empty,
+      d: c.channel === "store" ? O.storeHint : O.emptyHint,
+    })
+  const fold = /** @type {HTMLButtonElement} */ (
+    part({ k: "icon", i: "chevron-up", t: O.fold })
+  )
+  const card = /** @type {HTMLElement} */ (
+    part({
+      k: "kv",
+      title: O.title,
+      ti: "shopping-bag",
+      tools: [{ k: "badge", t: O.mock, tone: "neutral" }],
+      items: [
+        [O.no, o.orderNo],
+        [O.items, o.items.map((i) => O.item(i.name, i.qty)).join(", ")],
+        [O.amount, O.won(o.amount)],
+        [
+          O.payment,
+          {
+            k: "badge",
+            t: O.paymentStatus[o.paymentStatus],
+            tone: PAYMENT_TONE[o.paymentStatus],
+            dot: true,
+          },
+        ],
+        o.shippingStatus
+          ? [
+              O.shipping,
+              {
+                k: "badge",
+                t: O.shippingStatus[o.shippingStatus],
+                tone: SHIPPING_TONE[o.shippingStatus],
+                dot: true,
+              },
+            ]
+          : [O.shipping, O.noShipping, "warning"],
+        [O.orderedAt, stamp(o.orderedAt)],
+      ],
+    })
+  )
+  card.dataset.order = o.orderNo
+  // 접기(시안 C 「주문 패널 접기」) — 키-값 목록만 감춤
+  const dl = /** @type {HTMLElement} */ (card.querySelector("dl"))
+  dl.id = `a-order-${c.id}`
+  fold.setAttribute("aria-controls", dl.id)
+  fold.setAttribute("aria-expanded", "true")
+  fold.addEventListener("click", () => {
+    const open = dl.hidden
+    dl.hidden = !open
+    fold.setAttribute("aria-expanded", String(open))
+    fold.setAttribute("aria-label", open ? O.fold : O.unfold)
+    fold.replaceChildren(icon(open ? "chevron-up" : "chevron-down"))
+  })
+  card.querySelector(".s-tools")?.append(fold)
+  return card
+}
+
+/**
+ * 주문 번호로 연결(시안 C 「주문 번호로 연결」) — 웹 채팅 · 이메일. 꼴이 틀리면 보내지 않고 칸 오류 · 없는 번호 → 「찾을 수 없습니다」(E70) · 그 밖 실패 → 위험 띠 + 다시 시도(O9)
+ * @param {string} id
+ */
+function linkForm(id) {
+  const form = /** @type {HTMLFormElement} */ (el("form", "a-order-link"))
+  form.dataset.conv = id
+  form.noValidate = true
+  const row = el("div", "s-row")
+  const field = /** @type {HTMLElement} */ (
+    part({ k: "field", label: O.link, ph: O.placeholder })
+  )
+  const input = /** @type {HTMLInputElement} */ (field.querySelector("input"))
+  input.name = "orderNo"
+  input.maxLength = 32
+  input.autocomplete = "off"
+  input.spellcheck = false
+  input.autocapitalize = "characters"
+  const send = /** @type {HTMLButtonElement} */ (
+    part({ k: "button", v: "secondary", t: O.linkButton })
+  )
+  send.type = "submit"
+  row.append(field, send)
+  const notice = el("div", "a-slot")
+  form.append(row, notice)
+  input.addEventListener("input", () => fieldError(field, null))
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault()
+    if (send.disabled) return
+    const orderNo = input.value.trim()
+    put(notice, null)
+    if (!ORDER_NO.test(orderNo)) {
+      fieldError(field, O.badNo)
+      input.focus()
+      return
+    }
+    fieldError(field, null)
+    send.disabled = true
+    send.setAttribute("aria-busy", "true")
+    sub(send, ".s-bt").textContent = O.linking
+    const r = await api(
+      `/api/inbox/conversations/${encodeURIComponent(id)}/order`,
+      { method: "POST", body: { orderNo } },
+    )
+    send.disabled = false
+    send.removeAttribute("aria-busy")
+    sub(send, ".s-bt").textContent = O.linkButton
+    if (r.status === 200 && r.data?.order) {
+      const c = state.convs.get(id)
+      // 이벤트가 먼저 왔으면 같은 값 — 다시 그리지 않음(drawSide 서명)
+      if (c) {
+        c.order = r.data.order
+        if (isOpen(c)) drawSide(c)
+      }
+      input.value = ""
+      if (r.data.changed !== false) toast(O.linked)
+      return
+    }
+    if (r.status === 404) {
+      fieldError(field, O.notFound)
+      focusIfStill(form, input)
+      return
+    }
+    const banner = /** @type {HTMLElement} */ (
+      part({
+        k: "banner",
+        tone: "danger",
+        t: messageOf(r, O.failed),
+        act: [{ k: "button", v: "secondary", sz: "sm", t: O.retry }],
+      })
+    )
+    banner
+      .querySelector("button")
+      ?.addEventListener("click", () => form.requestSubmit())
+    put(notice, banner)
+  })
+  return form
+}
+
+/** 칸 오류 — 부품 field의 err 꼴과 같게(칸 테두리 · aria-invalid · 칸 아래 글 · 읽기 연결) @param {HTMLElement} field @param {string | null} msg */
+function fieldError(field, msg) {
+  const box = sub(field, ".s-control")
+  const input = /** @type {HTMLInputElement} */ (field.querySelector("input"))
+  field.querySelector(":scope > .s-err")?.remove()
+  if (!msg) {
+    delete box.dataset.err
+    input.removeAttribute("aria-invalid")
+    input.removeAttribute("aria-describedby")
+    return
+  }
+  box.dataset.err = ""
+  input.setAttribute("aria-invalid", "true")
+  const err = el("span", "s-err")
+  err.id = `${field.closest("form")?.dataset.conv ?? "a"}-order-err`
+  err.setAttribute("role", "alert")
+  err.append(icon("x"), el("span", "", msg))
+  input.setAttribute("aria-describedby", err.id)
+  field.append(err)
 }
 
 // ───── 라벨(SC-3.2 달기 · SC-2.1 거르기 — 순서 B7 · 결정 D-039) ─────
@@ -3163,8 +3476,8 @@ function showPage(page) {
   }
   $.frame.dataset.frame = "inbox"
   delete $.frame.dataset.width
-  $.body.dataset.cols = "2"
-  $.body.replaceChildren($.h1, $.list, $.main)
+  $.body.dataset.cols = "3"
+  $.body.replaceChildren($.h1, $.list, $.main, $.side)
   // 떼어 둔 동안 그린 줄은 자리 재기가 없었음 — 붙인 뒤 한 번 더
   drawRows()
   state.drawnId = null

@@ -2,6 +2,7 @@
 // 대화 · 메시지 자료는 seed-data.json(화면 글이 아니라 데모 자료 — 손님 말투가 섞여 문구 파일에 두지 않음)
 //   시각은 뜰 때 기준 「몇 분 전」(ago)으로 적어 언제 띄워도 최근 대화로 보인다 · fill은 그 길이까지 글을 되풀이(긴 글 — 공통 디자인 규칙 6)
 //   안 읽은 수(unread) = 마지막 상담원 · 자동 글 뒤의 손님 글 수
+// 주문(B11 · 결정 D-048 O8): 고객사마다 모의 주문 20 · 스토어 시드 대화는 orderNo를 달고 들어온 문의(웹훅 원문에도)
 // 웹훅(B8 · README N57): 스토어 · 이메일 시드 대화는 바깥 채널이 그 상태를 버전 1로 알린 문의 — 상태 버전 1 · 웹훅 기록 한 줄 · 모의 발신기 복사본(그 이벤트의 원문 바이트)
 // 기능 순서마다 표와 함께 늘린다. 덩이마다 한 번 양보해(setImmediate) 채우는 동안에도 준비 문(/healthz)이 답한다
 import { readFileSync } from "node:fs"
@@ -15,9 +16,10 @@ export const TENANTS = /** @type {const} */ (["a", "b"])
 
 /**
  * @typedef {{ author: "customer" | "agent" | "auto", ago: number, body: string, fill?: number }} SeedMessage
- * @typedef {{ channel: "web" | "store" | "email", status: "waiting" | "in_progress" | "done", customer: string, subject?: string, labels?: string[], messages: SeedMessage[] }} SeedConversation
- * @typedef {{ customer: string, subject: string, body: string, followUp: string }} MockText 모의 발신기 새 문의 글(채널마다 돌려 씀)
- * @typedef {{ widgets: Record<"a" | "b", string>, hooks: Record<"a" | "b", string>, mockChannel: Record<"store" | "email", MockText[]>, agents: Record<"a" | "b", { account: string, name: string }>, labels: Record<"a" | "b", string[]>, conversations: Record<"a" | "b", SeedConversation[]> }} SeedData
+ * @typedef {{ channel: "web" | "store" | "email", status: "waiting" | "in_progress" | "done", customer: string, subject?: string, labels?: string[], orderNo?: string, messages: SeedMessage[] }} SeedConversation
+ * @typedef {{ customer: string, subject: string, body: string, followUp: string, orderNo?: string }} MockText 모의 발신기 새 문의 글(채널마다 돌려 씀 · 스토어 글은 주문 번호를 실음)
+ * @typedef {{ no: string, customer: string, items: { name: string, qty: number }[], amount: number, payment: "paid" | "awaiting_deposit" | "refunded", shipping: "preparing" | "shipping" | "delivered" | "returning" | null, at: string }} SeedOrder
+ * @typedef {{ widgets: Record<"a" | "b", string>, hooks: Record<"a" | "b", string>, mockChannel: Record<"store" | "email", MockText[]>, agents: Record<"a" | "b", { account: string, name: string }>, labels: Record<"a" | "b", string[]>, conversations: Record<"a" | "b", SeedConversation[]>, orders: Record<"a" | "b", SeedOrder[]> }} SeedData
  */
 
 /** @type {SeedData} */
@@ -60,9 +62,13 @@ export async function seed(
   const putAgent = db.prepare(
     "INSERT INTO agent (id, tenant_id, account, name) VALUES (?, ?, ?, ?)",
   )
+  const putOrder = db.prepare(
+    `INSERT INTO shop_order (tenant_id, no, customer_label, items, amount, payment_status, shipping_status, ordered_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  )
   const putConversation = db.prepare(
-    `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, state_version, unread, created_at, last_message_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, state_version, unread, order_no, created_at, last_message_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
   const putHookEvent = db.prepare(
     `INSERT INTO webhook_event (tenant_id, channel, event_id, inquiry_id, version, status, result, response_body, conversation_id, received_at)
@@ -86,6 +92,17 @@ export async function seed(
     for (const o of origins[t]) putOrigin.run(t, o)
     const agentId = newId("g")
     putAgent.run(agentId, t, SEED.agents[t].account, SEED.agents[t].name)
+    for (const o of SEED.orders[t])
+      putOrder.run(
+        t,
+        o.no,
+        o.customer,
+        JSON.stringify(o.items),
+        o.amount,
+        o.payment,
+        o.shipping,
+        o.at,
+      )
     // 라벨(B7) — 만든 차례가 색 점 차례(README N48)라 1초씩 앞당겨 차례를 고정 · 이름은 API와 같은 정리를 지남
     /** @type {Map<string, string>} */
     const labelIds = new Map()
@@ -131,6 +148,7 @@ export async function seed(
         c.subject ?? null,
         external ? 1 : null,
         unreadOf(c.messages),
+        c.orderNo ?? null,
         iso(Math.min(...times)),
         iso(Math.max(...times)),
       )
@@ -148,6 +166,7 @@ export async function seed(
           customer: { name: c.customer },
           subject: c.subject ?? c.customer,
           ...(first ? { body: filled(first.body, first.fill) } : {}),
+          ...(c.orderNo ? { orderNo: c.orderNo } : {}),
         })
         putHookEvent.run(t, c.channel, eventId, external, c.status, id, at)
         putOutbox.run(

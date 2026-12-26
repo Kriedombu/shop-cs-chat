@@ -156,10 +156,14 @@
 
 ## 주문 정보
 
-- 대화 상세의 `order` 칸: `{ orderNo, items: [{ name, qty }], amount, paymentStatus, shippingStatus, orderedAt }` — 원가 · 수수료 · 내부 메모 없음(T-130)
-  - `paymentStatus`: `paid` · `awaiting_deposit` · `refunded` · `shippingStatus`: `preparing` · `shipping` · `delivered` · `returning`
-- `POST /api/inbox/conversations/<id>/order` `{ "orderNo" }` — 웹 채팅 · 이메일 대화에 주문 연결 · 내 고객사에 없는 번호면 404 · 이벤트 `conversation.order`(T-131)
-- 모의 스토어 문의는 웹훅 본문의 `orderNo`로 저절로 연결됩니다(내 고객사 주문에 없으면 연결 없이 들어옴)
+- 대화 상세 · 인박스 스냅샷 대화의 `order` 칸: `{ orderNo, items: [{ name, qty }], amount, paymentStatus, shippingStatus, orderedAt }` · 연결이 없으면 `null` — 원가 · 수수료 · 내부 메모 · 주문자 표기 없음(T-130 · 장부 C-023)
+  - `paymentStatus`: `paid` · `awaiting_deposit` · `refunded` · `shippingStatus`: `preparing` · `shipping` · `delivered` · `returning` · 배송 정보가 아직 없으면 `null`(화면 「배송 정보가 아직 없습니다」 — 결정 D-048 O2)
+  - 목록 요약(`items[]`)에는 없습니다
+- `POST /api/inbox/conversations/<id>/order` `{ "orderNo" }`(1 – 32자 · 영문 · 숫자 · `-`) — 웹 채팅 · 이메일 대화에 주문 연결(T-131)
+  - 내 고객사에 없는 번호면 404 `not_found` · 연결하지 않음(E70 — 다른 고객사 주문도 같음)
+  - 스토어 대화면 409 `store_order` · 변경 0(E90 — 스토어 문의의 주문은 웹훅이 보낸 번호로만 · D-048 O3)
+  - 이미 그 주문이면 200 `{ "changed": false, "order" }` · 이벤트 0 · 다른 주문이면 바꿔 이음(다시 연결 — 끊기는 없음 · O4) · 바뀌면 한 트랜잭션에 대화 칸 + 이벤트 `conversation.order` · 200 `{ "changed": true, "order" }`
+- 모의 스토어 문의는 새 문의를 만드는 웹훅 본문의 `orderNo`로 저절로 연결됩니다(내 고객사 주문에 없으면 연결 없이 들어옴). 이메일 웹훅에는 `orderNo` 칸이 없습니다(있으면 400 — [웹훅 받기](#웹훅-받기) · 상담원이 연결 · README N7)
 
 ## 처리 건
 
@@ -209,13 +213,13 @@
 | ---------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `snapshot`             | 상담원 · 방문자 | 상담원: `{ generation, labels: [{ id, name }], conversations: [대화 요약 + messages + order + review + webhookLog] }`(`labels`는 고객사 라벨 전부 · 만든 차례 — README N47 · 대화마다 달린 라벨은 요약의 `labels[]`) · 방문자: `{ generation, conversation: { id, messages } }` |
 | `label.created`        | 상담원          | `{ id, name }`                                                                                                                                                                                                                                                                  |
-| `conversation.created` | 상담원          | 대화 요약                                                                                                                                                                                                                                                                       |
+| `conversation.created` | 상담원          | 대화 요약 + `order`(새 스토어 문의가 웹훅 주문 번호로 이어졌으면 그 주문 · 없으면 `null` — B11)                                                                                                                                                                                 |
 | `message.created`      | 상담원 · 방문자 | `{ conversationId, message }` — 방문자에게는 `viaSuggestion` 칸 없음                                                                                                                                                                                                            |
 | `conversation.status`  | 상담원          | `{ conversationId, status }`                                                                                                                                                                                                                                                    |
 | `conversation.read`    | 상담원          | `{ conversationId }`                                                                                                                                                                                                                                                            |
 | `conversation.labels`  | 상담원          | `{ conversationId, labels }` — 바뀐 뒤 전부(`[{ id, name }]` · 단 차례)                                                                                                                                                                                                         |
 | `conversation.tag`     | 상담원          | `{ conversationId, tag }`                                                                                                                                                                                                                                                       |
-| `conversation.order`   | 상담원          | `{ conversationId, order }`                                                                                                                                                                                                                                                     |
+| `conversation.order`   | 상담원          | `{ conversationId, order }` — 상담원이 이음(웹훅의 저절로 연결은 `conversation.created`의 `order`)                                                                                                                                                                              |
 | `conversation.review`  | 상담원          | `{ conversationId, review }`(충돌 생김 · 겹친 충돌로 바뀜 — 새 `review` · 풀림 `null` — README N56)                                                                                                                                                                             |
 | `webhook.logged`       | 상담원          | `{ conversationId, eventId, version, status, result, receivedAt }` — 대화가 있는 웹훅 기록마다 하나(같은 이벤트 W01은 기록이 없어 이벤트도 없음 · 대화가 없는 기록은 대화가 생길 때 스냅샷 · 상세로 — README N55)                                                               |
 | `return.updated`       | 상담원          | 처리 건 요약                                                                                                                                                                                                                                                                    |
@@ -316,17 +320,17 @@
 
 칸 꼴(⑤ — 모르는 칸이 있어도 400)
 
-| 칸              | 꼴                                                                                                               |
-| --------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `eventId`       | 1 – 64자 `[A-Za-z0-9_-]`                                                                                         |
-| `inquiryId`     | 1 – 64자 `[A-Za-z0-9_-]` — 고객사 · 채널 안에서 바깥 문의 하나(대화 `external_id`)                               |
-| `version`       | 정수 1 – 1,000,000,000                                                                                           |
-| `status`        | `waiting` · `in_progress` · `done`                                                                               |
-| `sentAt`        | ISO 시각 글(기록용 — 허용 시차는 머리글 `t`로 봄)                                                                |
-| `customer.name` | 1 – 60자(앞뒤 공백 뺀 뒤)                                                                                        |
-| `subject`       | 1 – 200자(앞뒤 공백 뺀 뒤)                                                                                       |
-| `body`          | 1 – 2,000자(앞뒤 공백 뺀 뒤) — **새 문의(「없음 → 대기」)에서만 필수** · 그 밖은 있으면 손님 추가 글(README N54) |
-| `orderNo`       | `store`만 · 1 – 32자 `[A-Za-z0-9-]` · `email`에 있으면 400 — 주문 연결은 B11(그 전에는 꼴만 봄)                  |
+| 칸              | 꼴                                                                                                                         |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `eventId`       | 1 – 64자 `[A-Za-z0-9_-]`                                                                                                   |
+| `inquiryId`     | 1 – 64자 `[A-Za-z0-9_-]` — 고객사 · 채널 안에서 바깥 문의 하나(대화 `external_id`)                                         |
+| `version`       | 정수 1 – 1,000,000,000                                                                                                     |
+| `status`        | `waiting` · `in_progress` · `done`                                                                                         |
+| `sentAt`        | ISO 시각 글(기록용 — 허용 시차는 머리글 `t`로 봄)                                                                          |
+| `customer.name` | 1 – 60자(앞뒤 공백 뺀 뒤)                                                                                                  |
+| `subject`       | 1 – 200자(앞뒤 공백 뺀 뒤)                                                                                                 |
+| `body`          | 1 – 2,000자(앞뒤 공백 뺀 뒤) — **새 문의(「없음 → 대기」)에서만 필수** · 그 밖은 있으면 손님 추가 글(README N54)           |
+| `orderNo`       | `store`만 · 1 – 32자 `[A-Za-z0-9-]` · `email`에 있으면 400 — 새 문의일 때 그 고객사 주문이면 연결([주문 정보](#주문-정보)) |
 
 - 비밀은 고객사 × 채널마다 하나 · 환경 변수(`WEBHOOK_SECRET_<고객사>_<채널>` — 예 `WEBHOOK_SECRET_A_STORE`)가 없으면 뜰 때 암호용 난수 32바이트로 만듦(README N14 — 발신기가 같은 서버라 바깥에 줄 필요가 없음) · 로그 · 응답 · 화면 문서 · 스냅샷에 싣지 않음(T-103)
 - 응답을 쓰기 전에 커밋합니다 — 커밋 뒤 응답이 가지 않으면 발신 쪽이 다시 보내고 W01로 버려집니다(T-100)

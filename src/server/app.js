@@ -19,6 +19,7 @@ import { MOCK } from "./ai/config.js"
 import { createSuggester } from "./ai/suggest.js"
 import { mountSuggestions, SUGGEST_LIMIT } from "./suggestions.js"
 import { MOCK_SEND_LIMIT, mountMockChannel } from "./mock-channel.js"
+import { mountOrders } from "./orders.js"
 import { TENANTS } from "./seed.js"
 import { createSecrets, mountWebhooks } from "./webhook.js"
 
@@ -175,6 +176,7 @@ export function createApp({
     now,
     limiter: createLimiter({ max: LABEL_LIMIT, now }),
   })
+  mountOrders(api, { appOrigin, db, now })
   mountSuggestions(api, {
     appOrigin,
     db,

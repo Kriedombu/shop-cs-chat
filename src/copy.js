@@ -62,6 +62,8 @@ export const COPY = {
     unread: "안 읽음",
     more: "더 보기",
     loadingMore: "불러오는 중",
+    /** 스냅샷 전 대화 머리 제목(손님 이름을 아직 모름 — 빈 제목은 axe empty-heading) */
+    headLoading: "대화를 불러오는 중",
     emptyAll: "아직 들어온 문의가 없습니다.",
     emptyFiltered: "조건에 맞는 문의가 없습니다.",
     clearFilter: "거르기 풀기",
@@ -137,6 +139,51 @@ export const COPY = {
     emptyFiltered: "이 라벨이 달린 대화가 없습니다.",
     missing: "찾을 수 없습니다.",
     missingHint: "이 고객사에 없는 라벨입니다.",
+  },
+  /** SC-3.3 주문 정보 패널 · 옆 칸(순서 B11 · 시안 C 「주문 카드」 · 「주문 번호로 연결」 · 「패널 열기 단추」 · 결정 D-048) */
+  orders: {
+    side: "옆 패널",
+    open: "옆 패널 열기",
+    close: "옆 패널 닫기",
+    title: "주문",
+    mock: "모의 주문",
+    fold: "주문 패널 접기",
+    unfold: "주문 패널 펼치기",
+    no: "주문 번호",
+    items: "상품",
+    amount: "금액",
+    payment: "결제",
+    shipping: "배송",
+    orderedAt: "주문 시각",
+    /** @param {string} name @param {number} qty */
+    item: (name, qty) => `${name} × ${qty}`,
+    /** 금액 — 원 단위 정수 @param {number} n */
+    won: (n) => `${n.toLocaleString("ko-KR")}원`,
+    paymentStatus: {
+      paid: "결제 완료",
+      awaiting_deposit: "입금 기다림",
+      refunded: "환불됨",
+    },
+    shippingStatus: {
+      preparing: "준비 중",
+      shipping: "배송 중",
+      delivered: "배송 완료",
+      returning: "수거 중",
+    },
+    noShipping: "배송 정보가 아직 없습니다",
+    empty: "연결된 주문이 없습니다.",
+    emptyHint: "아래 칸에 주문 번호를 넣어 연결합니다.",
+    storeHint: "스토어 문의의 주문은 스토어가 보낸 주문 번호로만 연결됩니다.",
+    link: "주문 번호로 연결",
+    relink: "다른 주문 연결",
+    placeholder: "주문 번호 — OD-로 시작합니다",
+    linkButton: "연결",
+    linking: "연결하는 중",
+    linked: "주문을 연결했습니다.",
+    notFound: "찾을 수 없습니다",
+    badNo: "주문 번호는 영문 · 숫자 · -로 32자까지입니다",
+    failed: "주문을 연결하지 못했습니다.",
+    retry: "다시 시도",
   },
   /** SC-3.5 웹훅 충돌 표시 · SH-1 사고 띠 · SC-2 확인 필요 요약(순서 B8 · 시안 C 「확인 필요 띠」 · 「웹훅 기록」 · 「줄 확인 필요」 · 「사고 띠」 · 「확인 필요 요약」) */
   webhook: {
@@ -466,6 +513,8 @@ export const COPY = {
     payload_too_large: "웹훅 내용이 너무 큽니다.",
     scenario_not_applicable: "이 문의에는 이 시나리오를 보낼 수 없습니다.",
     mock_send_failed: "서버에 닿지 못해 보내지 못했습니다.",
+    // 주문 연결(B11 · exceptions.md E90) — 화면은 스토어 대화에 연결 칸을 두지 않아 보통 나지 않음
+    store_order: "스토어 문의의 주문은 스토어가 보낸 주문 번호로만 연결됩니다.",
   },
 }
 

@@ -1,11 +1,12 @@
 // 상담원 인박스 API(docs/spec/api.md 「문의 목록」 · 「대화 상세」 · 「답장」 · 「상태」 · REQ-05)
 //   데이터 접근 함수는 고객사 인자 대신 세션을 받는다 — 고객사를 넘는 조회가 꼴로 막힌다(T-14 · T-16)
 //   화면에 보이는 상태를 바꾸는 쓰기는 이벤트 기록과 한 트랜잭션(REQ-14 · events.js) · 커밋 뒤 알림은 B5
-//   응답 칸은 계약 표의 이 순서 칸만(T-24) — 라벨(B7 · labels.js) · 충돌 · 웹훅 기록(B8 · webhook-state.js)은 더함 · 태그 · 주문 칸은 그 순서(B12 · B11)가 더한다
+//   응답 칸은 계약 표의 이 순서 칸만(T-24) — 라벨(B7 · labels.js) · 충돌 · 웹훅 기록(B8 · webhook-state.js) · 주문(B11 · orders.js — 상세 · 스냅샷만)은 더함 · 태그 칸은 그 순서(B12)가 더한다
 import { transaction } from "./db.js"
 import { writeEvent } from "./events.js"
 import { fail, guard, requireSession } from "./gate.js"
 import { newId } from "./ids.js"
+import { orderOf, ordersOf } from "./orders.js"
 import { hasLabel, LABEL_ID, LABELS_COL, labelsOfJson } from "./labels.js"
 import {
   NEEDS_REVIEW_COL,
@@ -75,7 +76,7 @@ export const messageOut = (m) => ({
   viaSuggestion: m.via_suggestion ?? null,
 })
 
-export const SUMMARY_SQL = `SELECT c.id, c.channel, c.status, c.customer_label, c.unread, c.last_message_at,
+export const SUMMARY_SQL = `SELECT c.id, c.channel, c.status, c.customer_label, c.unread, c.last_message_at, c.order_no,
   (SELECT body FROM message m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_body,
   ${LABELS_COL},
   ${NEEDS_REVIEW_COL}
@@ -163,7 +164,7 @@ const messagesOf = (db, conversationId) =>
 export const SNAPSHOT_MAX = 1000
 
 /**
- * 인박스 스냅샷의 대화 — 그 고객사 대화 전부(요약(달린 라벨 포함) + 메시지 + 충돌 + 웹훅 기록 · api.md 이벤트 표 `snapshot`). 주문 칸은 그 순서(B11)가 더한다
+ * 인박스 스냅샷의 대화 — 그 고객사 대화 전부(요약(달린 라벨 포함) + 메시지 + 연결된 주문 + 충돌 + 웹훅 기록 · api.md 이벤트 표 `snapshot`)
  * 스트림이 읽기 연결의 한 트랜잭션 안에서 부른다(기준 ID와 같은 시점 — data-model.md 「이벤트 ID 확인」)
  * @param {DB} db @param {string} tenantId
  */
@@ -191,9 +192,11 @@ export function agentSnapshot(db, tenantId) {
     by.set(m.conversation_id, list)
   }
   const hooks = webhookStateOf(db, tenantId)
+  const orders = ordersOf(db, tenantId)
   return rows.map((r) => ({
     ...summary(r),
     messages: by.get(r.id) ?? [],
+    order: (r.order_no && orders.get(r.order_no)) ?? null,
     review: hooks.reviews.get(r.id) ?? null,
     webhookLog: hooks.logs.get(r.id) ?? [],
   }))
@@ -221,6 +224,8 @@ export async function openConversation(db, s, id, at) {
     return {
       ...summary(c),
       messages: messagesOf(db, id),
+      // 연결된 주문(B11) — 없으면 null
+      order: orderOf(db, s.tenantId, c.order_no),
       // 웹훅 충돌 · 기록(B8) — 웹 채팅은 null · []
       review: openReview(db, id),
       webhookLog: webhookLogOf(db, id),

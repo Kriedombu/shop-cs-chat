@@ -145,7 +145,8 @@ export async function openWidgetConversation(db, tenant, known, input, nowMs) {
       tenantId: tenant.id,
       conversationId,
       type: "conversation.created",
-      data: summary(sum),
+      // 웹 채팅은 새로 만들 때 이어진 주문이 없음(상담원이 연결 — B11)
+      data: { ...summary(sum), order: null },
       at,
     })
     /** @type {import("./inbox.js").MessageRow} */

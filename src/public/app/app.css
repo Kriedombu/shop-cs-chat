@@ -136,6 +136,12 @@ a.s-item:hover {
     overflow-y: auto;
   }
 
+  /* 옆 칸(SC-3.3) — 쪽 높이 안에서 칸째 스크롤(1280 셋째 열 · 768 서랍) */
+  .a-root .w-col[data-key="side"] {
+    min-block-size: 0;
+    overflow-y: auto;
+  }
+
   /* 레일 아래 끝 — 내 이름 · 로그아웃 */
   .a-root .w-rail > .a-me {
     margin-block-start: auto;
@@ -263,4 +269,18 @@ dialog.a-dialog::backdrop {
   .a-root .w-frame[data-frame="page"] .w-body {
     overflow-y: auto;
   }
+}
+
+/* SC-3.3 주문 정보 패널(순서 B11) — 접은 주문 카드는 키-값 목록을 감춤(부품 CSS가 dl을 grid로 둬 hidden이 먹지 않음) · 연결 칸은 번호 칸이 늘고 단추는 칸 아래 줄에 맞춤 */
+.a-root .s-kv > dl[hidden] {
+  display: none;
+}
+
+.a-order-link > .s-row {
+  align-items: end;
+}
+
+.a-order-link > .s-row > .s-field {
+  flex: 1 1 auto;
+  min-inline-size: 0;
 }
