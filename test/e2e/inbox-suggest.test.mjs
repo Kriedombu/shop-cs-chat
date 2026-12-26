@@ -2,6 +2,7 @@
 //   실제 경로: 실제 모드 서버(가짜 모델 서버 — test/helpers/fake-anthropic.mjs · 키는 실행마다 무작위) · 모의 모드 서버(공개 배포와 같음)
 //     받기 → 고르기 → 고치기 → 보내기 → 「고쳐 보냄」 · 「그대로 보냄」(다른 탭에도) · 받기만 · 「바꿀까요」 · 받는 도중 대화 바꿈 · 새로고침 뒤 참조 · 오류 · 일부 · 모드 표시 · 키보드만으로
 //   상태 그림(T-140 T-141 T-145): 세 폭 × 밝음/어두움 — 응답은 꾸민 응답(요청 가로채기)으로 만든다(상담원마다 1분 10번 한도 — 실제 호출은 시험마다 셈)
+//   자동 분류 태그 상태(B12 — T-132 T-133): 가짜 모델 서버의 분류 모드(붙잡음 · 500)로 분류하는 중 · 실패를 만듦
 // 포트 4337(실제 모드) · 4338(모의 모드 — 결정 D-010). 기다림은 조건이 설 때까지 다시 봄(until.mjs) · 화면 글은 문구 파일 값으로 단언(T-144)
 import assert from "node:assert/strict"
 import { randomBytes } from "node:crypto"
@@ -10,6 +11,7 @@ import { COPY } from "../../src/copy.js"
 import { DRAFTS, startFakeAnthropic } from "../helpers/fake-anthropic.mjs"
 import { startServer } from "../helpers/server.mjs"
 import { until } from "../helpers/until.mjs"
+import { visitorNew } from "../helpers/visitor.mjs"
 import { caseBudget } from "./budget.mjs"
 import { fontsReady, launch, openPage, visit } from "./browser.mjs"
 import { screenProblems } from "./render.mjs"
@@ -43,6 +45,8 @@ before(async () => {
         ANTHROPIC_BASE_URL: fake.url,
         // 시간 넘김을 짧게(api.md 손잡이) — 가짜 서버 hang은 답하지 않으므로 이 한도가 504를 만듦
         AI_TIMEOUT_MS: "1500",
+        // 자동 분류 상태 시험이 방문자 새 대화를 여럿 엶(같은 주소 1분 10번 한도 손잡이 · 운영 아님)
+        SCS_WIDGET_OPEN_LIMIT: "1000",
       },
     }),
     startServer({
@@ -822,6 +826,97 @@ describe("Chrome — 답변 후보 판 상태 화면(T-140 T-141 T-145)", () => 
           }
           assert.deepEqual(errors, [])
         } finally {
+          await page.close()
+        }
+      },
+    )
+})
+
+// ───── SC-3.4 자동 분류 태그 상태(순서 B12 · 결정 D-049 — 실제 모드 · 가짜 모델 서버) ─────
+
+const TG = COPY.tags
+
+describe("Chrome — 자동 분류 태그 상태(T-132 T-133 · 실제 모드)", () => {
+  for (const theme of /** @type {const} */ (["light", "dark"]))
+    it(
+      `T-132 T-133 T-140 T-141 SC-3.4 상태 × 360 · 768 · 1280 · ${theme === "light" ? "밝음" : "어두움"} — 분류하는 중(목록 줄 · 대화 머리) → 실시간으로 붙음(모의 분류 표시 없음) · 분류하지 못했습니다`,
+      caseBudget(WIDTHS.length),
+      async () => {
+        const { page, errors } = await newPage({ theme })
+        /** @param {string} what */
+        const clean = async (what) =>
+          assert.deepEqual(await screenProblems(page), [], `${what} ${theme}`)
+        try {
+          await login(page, s.url)
+          for (const width of WIDTHS) {
+            await page.setViewport({ width, height: 800 })
+            const at = `${width}`
+            // 분류하는 중 — 가짜 모델 서버가 분류 응답을 붙잡음
+            fake.setTag("hold", "refund")
+            const id = (
+              await visitorNew(s.url, `T132 환불 문의 ${at} ${theme}`)
+            ).conversationId
+            await until(() => fake.state.tagHits === 1, {
+              what: "분류 요청(붙잡음)",
+            })
+            const row = `a.s-item[data-id="${id}"]`
+            await visit(page, `${s.url}/inbox`)
+            await shown(page, `${row} .s-badge[data-tag="pending"]`)
+            assert.equal(
+              await page.$eval(
+                `${row} .s-badge[data-tag="pending"]`,
+                (e) => e.textContent,
+              ),
+              TG.pending,
+            )
+            await clean(`분류하는 중 목록 ${at}`)
+            await openConv(page, s.url, id)
+            await shown(page, '.a-head .s-badge[data-tag="pending"]')
+            await clean(`분류하는 중 머리 ${at}`)
+            // 풀면 실시간으로 붙음 — 실제 모드라 「모의 분류」 없음
+            fake.releaseTags()
+            await shown(page, '.a-head .s-badge[data-tag="refund"]')
+            assert.ok(
+              !(
+                await page.$eval(
+                  ".a-head",
+                  (e) => /** @type {HTMLElement} */ (e).innerText,
+                )
+              ).includes(TG.mock),
+            )
+            await clean(`분류됨 ${at}`)
+            // 분류하지 못했습니다 — 모델 오류(모의 규칙으로 바꾸지 않음)
+            fake.setTag("500")
+            const bad = (
+              await visitorNew(
+                s.url,
+                `T133 주문을 취소하고 싶습니다 ${at} ${theme}`,
+              )
+            ).conversationId
+            await openConv(page, s.url, bad)
+            await shown(page, '.a-head .s-badge[data-tag="failed"]')
+            assert.equal(
+              await page.$eval(
+                '.a-head .s-badge[data-tag="failed"]',
+                (e) => e.textContent,
+              ),
+              TG.failed,
+            )
+            assert.equal(
+              await page.$('.a-head .s-badge[data-tag="cancel"]'),
+              null,
+            )
+            await clean(`분류하지 못했습니다 머리 ${at}`)
+            await visit(page, `${s.url}/inbox`)
+            await shown(
+              page,
+              `a.s-item[data-id="${bad}"] .s-badge[data-tag="failed"]`,
+            )
+            await clean(`분류하지 못했습니다 목록 ${at}`)
+          }
+          assert.deepEqual(errors, [])
+        } finally {
+          fake.setTag("ok")
           await page.close()
         }
       },

@@ -45,6 +45,7 @@ const SUMMARY_KEYS = [
   "needsReview",
   "preview",
   "status",
+  "tag",
   "unread",
 ]
 const MESSAGE_KEYS = [
@@ -100,8 +101,8 @@ describe("문의 목록", () => {
       seed: async (db) => {
         await realSeed(db)
         const put = db.prepare(
-          `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, state_version, unread, created_at, last_message_at)
-           VALUES (?, 'a', 'email', 'waiting', ?, NULL, ?, NULL, 1, 0, ?, ?)`,
+          `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, state_version, unread, tag, tag_state, created_at, last_message_at)
+           VALUES (?, 'a', 'email', 'waiting', ?, NULL, ?, NULL, 1, 0, 'other', 'done', ?, ?)`,
         )
         // 같은 시각이 여럿이어도 (시각, ID)로 이어진다
         // 시드 안 — 뜰 때 채우기와 같은 한 트랜잭션(boot.js transaction · D-008)
@@ -143,7 +144,8 @@ describe("문의 목록", () => {
       ["status=closed", "status"],
       ["channel=phone", "channel"],
       ["cursor=abc", "cursor"],
-      ["tag=shipping", "tag"],
+      // 태그는 B12부터 아는 칸 — 열 밖 값은 400
+      ["tag=weather", "tag"],
       ["status=waiting&status=done", "status"],
     ]) {
       const r = await app.get(`/api/inbox/conversations?${q}`, { cookie: c })

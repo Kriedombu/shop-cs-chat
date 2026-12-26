@@ -64,12 +64,13 @@
 | `items[].preview`       | 마지막 글 앞 40자                                                        |
 | `items[].lastMessageAt` | ISO 시각                                                                 |
 | `items[].unread`        | 상담원이 아직 열지 않은 손님 글 수                                       |
-| `items[].tag`           | 태그 값 · `null`(분류 전) · `"failed"`                                   |
+| `items[].tag`           | 태그 값 · `null`(분류하는 중) · `"failed"`(분류하지 못함)                |
 | `items[].labels[]`      | `{ id, name }`                                                           |
 | `items[].needsReview`   | 웹훅 충돌이 풀리지 않았으면 `true`                                       |
 | `nextCursor`            | 다음 쪽 · 없으면 `null`                                                  |
 
 - 칸을 더하는 순서: `tag`는 B12 · `labels[]`는 B7 · `needsReview`는 B8 — 그 전 응답에는 이 칸이 없습니다(T-24는 순서마다 늘림). 거르기 값 `tag` · `label`도 그 순서가 더하고, 그 전에는 모르는 칸이라 400입니다
+- 거르기 `tag`는 태그 값 열만 — 분류하는 중 · 실패는 거르기 값이 아님(결정 D-049 P9)
 - `preview`는 마지막 글의 공백(줄바꿈 포함)을 한 칸으로 줄인 뒤 앞 40자(코드 포인트)입니다
 
 인박스 화면은 이 목록을 부르지 않습니다 — [인박스 스트림](#인박스-스트림)의 스냅샷(그 고객사 대화 전부 · README N4)이 화면 서버 상태의 근원이고, 거르기 · 「더 보기」(50줄씩)는 화면이 스냅샷 상태 안에서 합니다(README N32). 이 API는 계약 · 시험 · 바깥 도구용으로 그대로 둡니다.
@@ -165,6 +166,13 @@
   - 이미 그 주문이면 200 `{ "changed": false, "order" }` · 이벤트 0 · 다른 주문이면 바꿔 이음(다시 연결 — 끊기는 없음 · O4) · 바뀌면 한 트랜잭션에 대화 칸 + 이벤트 `conversation.order` · 200 `{ "changed": true, "order" }`
 - 모의 스토어 문의는 새 문의를 만드는 웹훅 본문의 `orderNo`로 저절로 연결됩니다(내 고객사 주문에 없으면 연결 없이 들어옴). 이메일 웹훅에는 `orderNo` 칸이 없습니다(있으면 400 — [웹훅 받기](#웹훅-받기) · 상담원이 연결 · README N7)
 
+## 자동 분류
+
+- 따로 부르는 API는 없습니다 — 새 문의(위젯 새 대화 · 스토어 · 이메일 새 문의 웹훅)가 커밋되면 서버가 트랜잭션 밖에서 분류하고 결과를 이벤트 `conversation.tag`로 냅니다([데이터 모델](data-model.md#자동-분류뒤-순서-12) · 결정 D-049)
+- 모드는 [답변 후보](#답변-후보)와 같습니다: 모의(낱말 규칙 — 앞 차례부터 처음 맞는 것 · 같은 글이면 같은 태그 · T-132) · 실제(같은 모델 · 구조화된 출력 — 태그 값 열 중 하나 · 지시문 `src/server/ai/tag-prompt.txt` · 대화 글은 데이터로 감쌈)
+- 모델에 보내는 것: 고객사 표시 이름 · 채널 · 제목(스토어 · 이메일) · 첫 손님 글 — 손님 표시 이름 · 주문 번호는 보내지 않음
+- 실제 모드 실패(키 없음 · 시간 넘김 · 거절 · 잘림 · 열 밖 값 · 모델 오류)는 `tag: "failed"` · 모의로 바꾸지 않음 · 다시 분류는 없음(E64 · T-133) · 로그 `tag.failed`에 까닭(글 · 지시문은 싣지 않음)
+
 ## 처리 건
 
 - `GET /api/inbox/returns?stage=` → `{ items: [{ id, kind, orderNo, stage, amountDue, reconResult, updatedAt, conversationId }] }`
@@ -209,21 +217,21 @@
 
 이벤트 종류(`data` 칸은 화면에 필요한 값만)
 
-| 종류                   | 보는 사람       | `data`                                                                                                                                                                                                                                                                          |
-| ---------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `snapshot`             | 상담원 · 방문자 | 상담원: `{ generation, labels: [{ id, name }], conversations: [대화 요약 + messages + order + review + webhookLog] }`(`labels`는 고객사 라벨 전부 · 만든 차례 — README N47 · 대화마다 달린 라벨은 요약의 `labels[]`) · 방문자: `{ generation, conversation: { id, messages } }` |
-| `label.created`        | 상담원          | `{ id, name }`                                                                                                                                                                                                                                                                  |
-| `conversation.created` | 상담원          | 대화 요약 + `order`(새 스토어 문의가 웹훅 주문 번호로 이어졌으면 그 주문 · 없으면 `null` — B11)                                                                                                                                                                                 |
-| `message.created`      | 상담원 · 방문자 | `{ conversationId, message }` — 방문자에게는 `viaSuggestion` 칸 없음                                                                                                                                                                                                            |
-| `conversation.status`  | 상담원          | `{ conversationId, status }`                                                                                                                                                                                                                                                    |
-| `conversation.read`    | 상담원          | `{ conversationId }`                                                                                                                                                                                                                                                            |
-| `conversation.labels`  | 상담원          | `{ conversationId, labels }` — 바뀐 뒤 전부(`[{ id, name }]` · 단 차례)                                                                                                                                                                                                         |
-| `conversation.tag`     | 상담원          | `{ conversationId, tag }`                                                                                                                                                                                                                                                       |
-| `conversation.order`   | 상담원          | `{ conversationId, order }` — 상담원이 이음(웹훅의 저절로 연결은 `conversation.created`의 `order`)                                                                                                                                                                              |
-| `conversation.review`  | 상담원          | `{ conversationId, review }`(충돌 생김 · 겹친 충돌로 바뀜 — 새 `review` · 풀림 `null` — README N56)                                                                                                                                                                             |
-| `webhook.logged`       | 상담원          | `{ conversationId, eventId, version, status, result, receivedAt }` — 대화가 있는 웹훅 기록마다 하나(같은 이벤트 W01은 기록이 없어 이벤트도 없음 · 대화가 없는 기록은 대화가 생길 때 스냅샷 · 상세로 — README N55)                                                               |
-| `return.updated`       | 상담원          | 처리 건 요약                                                                                                                                                                                                                                                                    |
-| `deposit.updated`      | 상담원          | 입금 줄                                                                                                                                                                                                                                                                         |
+| 종류                   | 보는 사람       | `data`                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `snapshot`             | 상담원 · 방문자 | 상담원: `{ generation, aiMode, labels: [{ id, name }], conversations: [대화 요약 + messages + order + review + webhookLog] }`(`aiMode` `mock` · `live` — 대화 머리 「모의 분류」 · 결정 D-049 P7)(`labels`는 고객사 라벨 전부 · 만든 차례 — README N47 · 대화마다 달린 라벨은 요약의 `labels[]`) · 방문자: `{ generation, conversation: { id, messages } }` |
+| `label.created`        | 상담원          | `{ id, name }`                                                                                                                                                                                                                                                                                                                                              |
+| `conversation.created` | 상담원          | 대화 요약 + `order`(새 스토어 문의가 웹훅 주문 번호로 이어졌으면 그 주문 · 없으면 `null` — B11)                                                                                                                                                                                                                                                             |
+| `message.created`      | 상담원 · 방문자 | `{ conversationId, message }` — 방문자에게는 `viaSuggestion` 칸 없음                                                                                                                                                                                                                                                                                        |
+| `conversation.status`  | 상담원          | `{ conversationId, status }`                                                                                                                                                                                                                                                                                                                                |
+| `conversation.read`    | 상담원          | `{ conversationId }`                                                                                                                                                                                                                                                                                                                                        |
+| `conversation.labels`  | 상담원          | `{ conversationId, labels }` — 바뀐 뒤 전부(`[{ id, name }]` · 단 차례)                                                                                                                                                                                                                                                                                     |
+| `conversation.tag`     | 상담원          | `{ conversationId, tag }` — 분류가 끝남(`tag`는 태그 값 · 실패면 `"failed"` — 결정 D-049)                                                                                                                                                                                                                                                                   |
+| `conversation.order`   | 상담원          | `{ conversationId, order }` — 상담원이 이음(웹훅의 저절로 연결은 `conversation.created`의 `order`)                                                                                                                                                                                                                                                          |
+| `conversation.review`  | 상담원          | `{ conversationId, review }`(충돌 생김 · 겹친 충돌로 바뀜 — 새 `review` · 풀림 `null` — README N56)                                                                                                                                                                                                                                                         |
+| `webhook.logged`       | 상담원          | `{ conversationId, eventId, version, status, result, receivedAt }` — 대화가 있는 웹훅 기록마다 하나(같은 이벤트 W01은 기록이 없어 이벤트도 없음 · 대화가 없는 기록은 대화가 생길 때 스냅샷 · 상세로 — README N55)                                                                                                                                           |
+| `return.updated`       | 상담원          | 처리 건 요약                                                                                                                                                                                                                                                                                                                                                |
+| `deposit.updated`      | 상담원          | 입금 줄                                                                                                                                                                                                                                                                                                                                                     |
 
 ## 인박스 스트림
 

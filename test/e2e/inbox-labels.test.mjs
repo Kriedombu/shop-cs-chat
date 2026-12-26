@@ -795,9 +795,9 @@ describe("Chrome — 늦게 온 응답이 더 새 값을 덮지 않음(T-88 · �
   const isWrite = (r, id, what) =>
     r.method() === "POST" &&
     new URL(r.url()).pathname === `/api/inbox/conversations/${id}/${what}`
-  /** 그 칸의 상태 알약 글(라벨 알약 · 단추 글은 뺌) @param {import("puppeteer").Page} page @param {string} scope */
+  /** 그 칸의 상태 알약 글(data-status — 라벨 · 태그 알약 · 단추 글은 들지 않음) @param {import("puppeteer").Page} page @param {string} scope */
   const statusPills = (page, scope) =>
-    page.$$eval(`${scope} .s-badge:not([data-label])`, (bs) =>
+    page.$$eval(`${scope} .s-badge[data-status]`, (bs) =>
       bs.map((b) => b.textContent ?? ""),
     )
 

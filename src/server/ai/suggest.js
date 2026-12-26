@@ -35,7 +35,8 @@ export const SCHEMA = {
 /** @typedef {import("./mock.js").ConvInput} ConvInput */
 /** @typedef {{ index: number, approach: (typeof APPROACHES)[number], body: string }} Item */
 
-const escape = (/** @type {string} */ s) =>
+/** 대화 글을 꺾쇠 틀 안에 데이터로 — 글 안의 꺾쇠는 글자 참조로(자동 분류 tag.js도 씀) */
+export const escape = (/** @type {string} */ s) =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
 
 /** 사용자 차례 글 @param {ConvInput} c */

@@ -347,13 +347,16 @@ describe("Chrome — 웹훅 충돌 표시(SC-3.5)", () => {
         ),
         true,
       )
-      // 목록 줄 「확인 필요」 알약(상태 알약 뒤) · 목록 위 요약 · 셸 띠
+      // 목록 줄 「확인 필요」 알약(상태 알약 바로 뒤 — README N61) · 목록 위 요약 · 셸 띠
       const row = `a.s-item[data-id="${c.conversationId}"]`
       await shown(page, row)
-      const pills = await page.$$eval(`${row} .a-pills .s-badge`, (bs) =>
-        bs.map((b) => b.textContent ?? ""),
+      assert.equal(
+        await textOf(
+          page,
+          `${row} .a-pills .s-badge[data-status] + .s-badge[data-needs]`,
+        ),
+        W.needsReview,
       )
-      assert.equal(pills[1], W.needsReview, pills.join(","))
       const ids = await reviewIds(page)
       assert.ok(ids.includes(c.conversationId))
       assert.equal(
@@ -421,12 +424,7 @@ describe("Chrome — 웹훅 충돌 표시(SC-3.5)", () => {
       )
       assert.ok((await textOf(page, BAND)).includes(W.resolvedTitle))
       await until(
-        async () =>
-          !(
-            await page.$$eval(`${row} .a-pills .s-badge`, (bs) =>
-              bs.map((b) => b.textContent ?? ""),
-            )
-          ).includes(W.needsReview),
+        async () => !(await page.$(`${row} .a-pills .s-badge[data-needs]`)),
         { what: "알약 없어짐" },
       )
       await until(

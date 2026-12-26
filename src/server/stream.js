@@ -140,6 +140,7 @@ async function gateWhile(file) {
 /**
  * @typedef {object} Engine
  * @property {string} generation
+ * @property {"mock" | "live"} [aiMode] 상담원 스냅샷 머리의 AI 모드(대화 머리 「모의 분류」 · 결정 D-049 P7 — 기본 mock)
  * @property {() => import("node:sqlite").DatabaseSync} openReader
  * @property {() => import("node:sqlite").DatabaseSync} db 쓰기 연결(정리 끼워 넣기)
  * @property {() => number} now
@@ -353,6 +354,7 @@ export function mountStreams(api, o) {
       data: (e) => e.data,
       // 고객사 라벨 전부(README N47) + 대화 전부 — 같은 읽기 트랜잭션
       snapshot: (rd) => ({
+        aiMode: g.aiMode ?? "mock",
         labels: tenantLabels(rd, s.tenantId),
         conversations: agentSnapshot(rd, s.tenantId),
       }),

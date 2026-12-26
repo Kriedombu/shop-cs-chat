@@ -33,6 +33,8 @@ before(async () => {
       APP_ORIGIN: `http://127.0.0.1:${PORT}`,
       STREAM_RETRY_SCALE: "0.05",
       [secretEnvName("b", "store")]: STORE_SECRET_B,
+      // 방문자 새 대화를 여럿 엶(주문 패널 · 자동 분류 시험 — 같은 주소 1분 10번 한도 손잡이 · 운영 아님)
+      SCS_WIDGET_OPEN_LIMIT: "1000",
     },
   })
   await s.waitEvent("boot.api_open")
@@ -1318,4 +1320,142 @@ describe("Chrome — 주문 정보 패널(SC-3.3)", () => {
         }
       },
     )
+})
+
+// ───── SC-3.4 자동 분류 태그(순서 B12 · 결정 D-049 — 모의 모드) ─────
+
+const TG = COPY.tags
+const FILTER_BTN = ".w-col[data-key='list'] .a-anchor .s-ibtn"
+
+/** 열린 거르기 말풍선에서 글이 맞는 항목을 누름 @param {import("puppeteer").Page} page @param {string} text */
+async function pickFilter(page, text) {
+  await shown(page, ".w-col[data-key='list'] .w-win [role='menuitemradio']")
+  const items = await page.$$(
+    ".w-col[data-key='list'] .w-win [role='menuitemradio']",
+  )
+  for (const li of items)
+    if ((await li.$eval(".s-mn", (e) => e.textContent)) === text)
+      return li.click()
+  assert.fail(`거르기 항목 없음: ${text}`)
+}
+
+/** 목록 줄 ID(보이는 차례) @param {import("puppeteer").Page} page */
+const rowIds = (page) =>
+  page.$$eval("a.s-item", (a) =>
+    a.map((x) => /** @type {HTMLElement} */ (x).dataset.id),
+  )
+
+describe("Chrome — 자동 분류 태그(SC-3.4 · 모의 모드)", () => {
+  it("T-132 목록 줄 · 대화 머리에 태그 · 「모의 분류」 · 태그로 거르기(메뉴 · 주소 · 단추 이름 · 점 · 새로고침 · 채널과 함께 · 풀기) · 새 문의가 실시간으로 분류되어 들어옴", async () => {
+    const { page, errors } = await newPage()
+    try {
+      await login(page)
+      const ex = await findConversation(page, (c) => c.tag === "exchange")
+      const row = `a.s-item[data-id="${ex.id}"]`
+      const pill = `${row} .s-badge[data-tag="exchange"]`
+      await visit(page, `${s.url}/inbox?status=all`)
+      await shown(page, pill)
+      assert.equal(
+        await page.$eval(pill, (e) => e.textContent),
+        TG.names.exchange,
+      )
+      assert.equal(
+        await page.$eval(pill, (e) => e.getAttribute("aria-label")),
+        TG.label(TG.names.exchange),
+      )
+      // 대화 머리 — 태그 · 모의 분류(공개 배포와 같은 모드)
+      await openById(page, ex.id)
+      await shown(page, '.a-head .s-badge[data-tag="exchange"]')
+      assert.ok(
+        (
+          await page.$eval(
+            ".a-head",
+            (e) => /** @type {HTMLElement} */ (e).innerText,
+          )
+        ).includes(TG.mock),
+      )
+
+      // 거르기 — 「태그」 묶음에서 교환 → 그 태그 줄만 · 주소 · 단추 이름 · 점
+      const search = () => new URL(page.url()).search
+      await visit(page, `${s.url}/inbox?status=all`)
+      await shown(page, "a.s-item")
+      await page.click(FILTER_BTN)
+      await pickFilter(page, TG.names.exchange)
+      await until(async () => search() === "?status=all&tag=exchange", {
+        what: "태그가 주소에",
+      })
+      /** @type {{ items: { id: string, tag: string }[] }} */
+      const listed = await page.evaluate(async () =>
+        (await fetch("/api/inbox/conversations?tag=exchange")).json(),
+      )
+      assert.ok(listed.items.length > 0)
+      await until(
+        async () =>
+          JSON.stringify(await rowIds(page)) ===
+          JSON.stringify(listed.items.map((c) => c.id)),
+        { what: "교환 줄만" },
+      )
+      assert.equal(
+        await page.$eval(FILTER_BTN, (b) => b.getAttribute("aria-label")),
+        `${T.filter} · ${TG.names.exchange}`,
+      )
+      assert.ok(await page.$(`${FILTER_BTN} .s-dot`), "거르는 중 점")
+      // 새로고침 뒤 같은 거르기 · 메뉴에 고른 표시
+      await page.reload()
+      await shown(page, "a.s-item")
+      assert.deepEqual(
+        await rowIds(page),
+        listed.items.map((c) => c.id),
+      )
+      await page.click(FILTER_BTN)
+      await shown(page, ".w-col[data-key='list'] .w-win [aria-checked='true']")
+      assert.deepEqual(
+        await page.$$eval(
+          ".w-col[data-key='list'] .w-win [role='menuitemradio'][aria-checked='true'] .s-mn",
+          (a) => a.map((x) => x.textContent),
+        ),
+        [T.channel.all, TG.names.exchange],
+      )
+      // 채널과 함께 걸림
+      await pickFilter(page, T.channel.store)
+      await until(
+        async () => search() === "?status=all&channel=store&tag=exchange",
+        { what: "채널 · 태그가 주소에" },
+      )
+      for (const id of await rowIds(page))
+        assert.ok(
+          listed.items.some((x) => x.id === id),
+          "교환 줄만 남음",
+        )
+      // 모르는 태그 값은 기본(거르지 않음)으로 고침
+      await visit(page, `${s.url}/inbox?status=all&tag=weather`)
+      await shown(page, "a.s-item")
+      await until(async () => !search().includes("tag="), {
+        what: "모르는 태그 값은 주소에서 빠짐",
+      })
+      // 거르기 풀기 — 빈 결과의 「거르기 풀기」가 태그도 풂(처리 중 · 이메일 · AS — 시드에 없는 조합)
+      await visit(
+        page,
+        `${s.url}/inbox?status=in_progress&channel=email&tag=repair`,
+      )
+      await shown(page, ".w-col[data-key='list'] .s-empty button")
+      await page.click(".w-col[data-key='list'] .s-empty button")
+      await until(async () => search() === "?status=all", {
+        what: "거르기 풀림",
+      })
+
+      // 새 문의 — 실시간으로 분류된 태그가 붙어 들어옴(모의 규칙 「취소」)
+      await visit(page, `${s.url}/inbox`)
+      await shown(page, "a.s-item")
+      const fresh = (await visitorNew(s.url, "T132 주문을 취소하고 싶습니다."))
+        .conversationId
+      await shown(
+        page,
+        `a.s-item[data-id="${fresh}"] .s-badge[data-tag="cancel"]`,
+      )
+      assert.deepEqual(errors, [])
+    } finally {
+      await page.close()
+    }
+  })
 })

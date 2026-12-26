@@ -102,10 +102,12 @@ describe("웹훅 받기 — 판정", async () => {
       assert.deepEqual(messagesOf(db, c.id), [
         { author: "customer", body: "시험 첫 글입니다." },
       ])
+      // 자동 분류 결과는 둘째 트랜잭션(B12 — 같은 프로세스 모의 분류는 응답 전에 끝남 · tags.test.mjs가 따로 봄)
       assert.deepEqual(eventTypes(db, c.id), [
         "conversation.created",
         "message.created",
         "webhook.logged",
+        "conversation.tag",
       ])
       const rows = hookRows(db, p.inquiryId)
       assert.equal(rows.length, 1)

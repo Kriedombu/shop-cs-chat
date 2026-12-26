@@ -257,8 +257,8 @@ export function receiveWebhook(
       const order =
         channel === "store" ? orderOf(db, tenantId, p.orderNo) : null
       db.prepare(
-        `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, state_version, unread, order_no, created_at, last_message_at)
-         VALUES (?, ?, ?, 'waiting', ?, NULL, ?, ?, ?, 1, ?, ?, ?)`,
+        `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, state_version, unread, order_no, tag_state, created_at, last_message_at)
+         VALUES (?, ?, ?, 'waiting', ?, NULL, ?, ?, ?, 1, ?, 'pending', ?, ?)`,
       ).run(
         id,
         tenantId,

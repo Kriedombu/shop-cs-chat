@@ -50,6 +50,9 @@
 //    까닭(재현 기록 R-307): T-206이 인박스 스트림 주소에 `?agent=`를 더하자 `endsWith("/api/inbox/stream")`로 기다리던 위젯 T-110 · 재현 장면 delay가 30초 기다리다 끊김(CI 9ba5a50)
 // ⑲ 단위 시험은 빌드가 만드는 git 밖 파일(테마 · 토큰 CSS · 가상 쇼핑몰 — .gitignore)을 읽지 않는다 — 원본(scripts/theme.mjs render 등)에서 메모리로 만든다
 //    까닭(CI ec7a65d T-208 ENOENT): CI 게이트는 gate:fast(단위 시험) 뒤에 pnpm build를 돌린다 — 빌드해 둔 기계에서만 초록이었다
+// ⑳ 목록 줄 · 대화 머리의 알약은 표지(data-status · data-needs · data-tag · data-label)로 고른다 — 알약 전부를 모아 차례 번호로 읽거나
+//    「라벨이 아닌 것」(`.s-badge:not(…)`)을 상태 알약으로 여기지 않음
+//    까닭(B12 e2e): 태그 알약이 알약 줄에 들어오자 `pills[1]`을 「확인 필요」로 본 T-93 · 라벨 아닌 알약을 상태로 본 T-88이 빨강
 // 뒤 순서에서 더할 것: 「시각 · 날짜에 따라 바뀌는 수를 단언하지 않음」(데모 A R-310)
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync, statSync } from "node:fs"
@@ -555,6 +558,24 @@ export function settleViolations(files) {
   return bad
 }
 
+/** ⑳ 알약을 표지 없이 고름 — 알약 줄 · 목록 줄 · 대화 머리 범위의 `.s-badge` 뒤에 `[data-`가 없거나 `.s-badge:not(` @param {F[]} files @returns {string[]} 「파일:줄」 */
+export function pillViolations(files) {
+  /** @type {string[]} */
+  const out = []
+  for (const { file, src } of files) {
+    if (!/^(test\/e2e|scripts\/repro)\//.test(file)) continue
+    src.split("\n").forEach((line, i) => {
+      if (
+        /\.s-badge:not\(/.test(line) ||
+        (/a-pills|s-item|a-head/.test(line) &&
+          /\.s-badge(?!\[data-)/.test(line))
+      )
+        out.push(`${file}:${i + 1}`)
+    })
+  }
+  return out
+}
+
 describe("시험 위생", () => {
   const all = read(["test", "scripts"])
   const tests = read(["test"])
@@ -624,6 +645,32 @@ describe("시험 위생", () => {
     assert.deepEqual(
       rawUrlViolations([
         { file: "test/server/x.test.mjs", src: "r.url() === x" },
+      ]),
+      [],
+    )
+  })
+  it("⑳ 목록 줄 · 대화 머리 알약은 표지로 고름(차례 · 「라벨이 아닌 것」 아님)", () => {
+    assert.deepEqual(pillViolations(all), [])
+    const F = "test/e2e/x.test.mjs"
+    // 막을 꼴 — 옛 T-93 · T-88
+    for (const bad of [
+      "  const pills = await page.$$eval(`${row} .a-pills .s-badge`, (bs) =>",
+      "    page.$$eval(`${scope} .s-badge:not([data-label])`, (bs) =>",
+      '  await page.$eval(".a-head .s-badge", (e) => e.textContent)',
+      '  await shown(page, `a.s-item[data-id="${id}"] .s-badge`)',
+    ])
+      assert.equal(pillViolations([{ file: F, src: bad }]).length, 1, bad)
+    // 허용 꼴 — 표지로 고름 · 알약 줄 밖(결과 칸의 알약 하나)
+    for (const ok of [
+      "  `${row} .a-pills .s-badge[data-status] + .s-badge[data-needs]`,",
+      "  await shown(page, '.a-head .s-badge[data-tag=\"refund\"]')",
+      "const resultBadge = (page) => textOf(page, `${RESULT} .s-kv .s-badge`)",
+    ])
+      assert.deepEqual(pillViolations([{ file: F, src: ok }]), [], ok)
+    // 시험 밖은 보지 않음
+    assert.deepEqual(
+      pillViolations([
+        { file: "src/public/app/inbox.js", src: ".a-pills .s-badge" },
       ]),
       [],
     )

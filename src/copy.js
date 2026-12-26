@@ -141,6 +141,28 @@ export const COPY = {
     missingHint: "이 고객사에 없는 라벨입니다.",
   },
   /** SC-3.3 주문 정보 패널 · 옆 칸(순서 B11 · 시안 C 「주문 카드」 · 「주문 번호로 연결」 · 「패널 열기 단추」 · 결정 D-048) */
+  // 자동 분류 태그(SC-3.4 · SC-2 거르기 · 순서 B12 · 결정 D-049) — 값 차례는 public/ui/tags.js
+  tags: {
+    names: {
+      cancel: "취소",
+      refund: "환불",
+      return: "반품",
+      exchange: "교환",
+      repair: "AS",
+      shipping: "배송",
+      payment: "결제",
+      product: "상품",
+      order_change: "주문 변경",
+      other: "기타",
+    },
+    pending: "분류하는 중",
+    failed: "분류하지 못했습니다",
+    mock: "모의 분류",
+    filterTitle: "태그",
+    all: "모든 태그",
+    /** 화면 낭독기 이름 — 배지 글은 태그 이름만 @param {string} name */
+    label: (name) => `자동 분류 태그 ${name}`,
+  },
   orders: {
     side: "옆 패널",
     open: "옆 패널 열기",
@@ -328,6 +350,43 @@ export const COPY = {
    * 모의 답변 후보(서버 — 공개 배포 · 시험 · README N40). 최근 손님 글의 낱말로 주제를 고르고 세 접근 견본에 손님 표시 · 주문을 채운다
    * {customer} = 손님 표시 · {order} = 「주문 OD-…」 또는 「주문」
    */
+  // 모의 자동 분류 낱말(순서 B12 · 결정 D-049 P4) — 차례가 곧 우선순위 · 제목을 먼저 보고 맞는 것이 없으면 첫 글 · 맞는 것이 없으면 기타
+  //   영문 낱말(AS)은 앞뒤가 영문자가 아닐 때만 · 대소문자 가리지 않음(server/ai/tag.js)
+  mockTag: [
+    { key: "cancel", words: ["취소"] },
+    { key: "exchange", words: ["교환", "다른 사이즈로", "다른 색으로"] },
+    { key: "return", words: ["반품", "돌려보내", "수거"] },
+    { key: "refund", words: ["환불"] },
+    {
+      key: "repair",
+      words: ["AS", "A/S", "수리", "고장", "흔들", "소음", "삐걱"],
+    },
+    {
+      key: "order_change",
+      words: ["배송지", "주소", "옵션", "수량", "변경"],
+    },
+    { key: "shipping", words: ["배송", "택배", "송장", "출고", "도착"] },
+    {
+      key: "payment",
+      words: ["결제", "입금", "영수증", "계좌", "카드", "세금계산서", "적립금"],
+    },
+    {
+      key: "product",
+      words: [
+        "재고",
+        "사이즈",
+        "색상",
+        "색을",
+        "소재",
+        "입고",
+        "사용법",
+        "설명서",
+        "따로 살",
+        "맞춤",
+        "길이",
+      ],
+    },
+  ],
   mockSuggest: {
     /** 앞에서부터 처음 맞는 주제(없으면 other) */
     topics: [

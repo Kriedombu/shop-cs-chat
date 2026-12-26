@@ -484,6 +484,7 @@ describe("라벨로 거르기 · 실시간", () => {
     const snap = /** @type {any} */ (sa.events[0])
     assert.equal(snap.type, "snapshot")
     assert.deepEqual(Object.keys(snap.data).sort(), [
+      "aiMode",
       "conversations",
       "generation",
       "labels",

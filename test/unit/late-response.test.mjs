@@ -33,7 +33,8 @@ export function inboxViolations(src) {
   lines.forEach((line, i) => {
     const m = line.match(/^(?:async )?function (\w+)/)
     if (m) fn = m[1]
-    if (!/\b[a-z]\w*\.(status|labels)\s*=(?!=)/.test(line)) return
+    // DOM 표지(b.dataset.status — 시험이 알약을 고르는 이름)는 상태가 아님
+    if (!/\b(?!dataset\b)[a-z]\w*\.(status|labels)\s*=(?!=)/.test(line)) return
     if (/^\s*(\/\/|\*)/.test(line)) return
     if (EVENT_APPLY.has(fn)) return
     const prev = lines
@@ -137,6 +138,15 @@ describe("T-59 T-88 T-89 T-105 T-142 늦게 온 응답 검사(결정 D-043 · D-
         'function f() {\n  if (c.status === "done") return\n  // c.status = x\n}',
       ),
       [],
+    )
+    // DOM 표지는 상태 쓰기가 아님 · 같은 줄 꼴의 상태 쓰기는 그대로 잡음
+    assert.deepEqual(
+      inboxViolations("function statusBadge(s) {\n  b.dataset.status = s\n}"),
+      [],
+    )
+    assert.equal(
+      inboxViolations("function f(s) {\n  b.status = s\n}").length,
+      1,
     )
     assert.equal(widgetViolations("  if (await tokenLost()) return").length, 1)
     assert.deepEqual(

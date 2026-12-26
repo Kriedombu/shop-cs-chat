@@ -115,8 +115,10 @@
 
 ### 자동 분류(뒤 순서 12)
 
-- 대화의 `tag`(값 여덟: `shipping` 배송 · `exchange` 교환 · `return` 반품 · `refund` 환불 · `payment` 결제 · `product` 상품 · `order_change` 주문 변경 · `other` 기타) · `tag_state`(`pending` · `done` · `failed`)
-- 문의가 들어온 트랜잭션은 `pending`으로 커밋 → 트랜잭션 밖에서 분류 → 둘째 트랜잭션에 `tag` · `done`(또는 `failed`) + 이벤트 `conversation.tag`. 둘째가 실패해도 문의는 남습니다(T-133)
+- 대화의 `tag`(값 열 — 원문 다섯 `cancel` 취소 · `refund` 환불 · `return` 반품 · `exchange` 교환 · `repair` AS + `shipping` 배송 · `payment` 결제 · `product` 상품 · `order_change` 주문 변경 · `other` 기타 · 결정 D-049 P1) · `tag_state`(`pending` · `done` · `failed`) — `done`일 때만 `tag`가 있음(CHECK)
+- 분류하는 것은 새 문의만(위젯 새 대화 · 스토어 · 이메일 새 문의 웹훅) · 재료는 채널 · 제목 · 첫 손님 글 — 뒤 글로 다시 분류하지 않음(P2)
+- 문의가 들어온 트랜잭션은 `pending`으로 커밋 → 커밋된 `conversation.created`를 받아 트랜잭션 밖에서 분류 → 둘째 트랜잭션에 `tag` · `done`(또는 `failed`) + 이벤트 `conversation.tag`(아직 `pending`인 대화만 — P3). 둘째가 실패해도 문의는 남습니다(T-133)
+- 시드 대화는 시드 때 모의 규칙으로 `done`(실제 모드에서도 시드는 모델을 부르지 않음 — P6)
 
 ### 교환 · 환불 · 수거(뒤 순서 13)
 

@@ -125,8 +125,8 @@ export async function openWidgetConversation(db, tenant, known, input, nowMs) {
     }
     const conversationId = newId("c")
     db.prepare(
-      `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, unread, created_at, last_message_at)
-       VALUES (?, ?, 'web', 'waiting', ?, ?, NULL, NULL, 1, ?, ?)`,
+      `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, unread, tag_state, created_at, last_message_at)
+       VALUES (?, ?, 'web', 'waiting', ?, ?, NULL, NULL, 1, 'pending', ?, ?)`,
     ).run(conversationId, tenant.id, visitorLabel(), visitorId, at, at)
     const mid = newId("m")
     const body = input.body.trim()

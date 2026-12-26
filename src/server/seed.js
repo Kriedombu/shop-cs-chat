@@ -8,6 +8,7 @@
 import { readFileSync } from "node:fs"
 import { setImmediate as yieldLoop } from "node:timers/promises"
 import { COPY } from "../copy.js"
+import { mockTag } from "./ai/tag.js"
 import { newId, newToken, sha256 } from "./ids.js"
 import { cleanLabelName, labelKey } from "./labels.js"
 import { DEFAULT_SHOP_ORIGINS } from "./origins.js"
@@ -67,8 +68,8 @@ export async function seed(
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   )
   const putConversation = db.prepare(
-    `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, state_version, unread, order_no, created_at, last_message_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, state_version, unread, order_no, tag, tag_state, created_at, last_message_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'done', ?, ?)`,
   )
   const putHookEvent = db.prepare(
     `INSERT INTO webhook_event (tenant_id, channel, event_id, inquiry_id, version, status, result, response_body, conversation_id, received_at)
@@ -149,6 +150,13 @@ export async function seed(
         external ? 1 : null,
         unreadOf(c.messages),
         c.orderNo ?? null,
+        // 자동 분류(B12) — 시드는 시드 때 모의 규칙으로 붙임(실제 모드에서도 모델을 부르지 않음 · 결정 D-049 P6)
+        mockTag({
+          tenantName: COPY.tenants[t],
+          channel: c.channel,
+          subject: c.subject ?? null,
+          body: c.messages.find((m) => m.author === "customer")?.body ?? "",
+        }),
         iso(Math.min(...times)),
         iso(Math.max(...times)),
       )

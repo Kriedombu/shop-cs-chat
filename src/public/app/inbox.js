@@ -24,6 +24,7 @@
 import { COPY } from "../../copy.js"
 import { isNewer, parseEventId } from "../ui/event-id.js"
 import { cleanLabelName, labelKey } from "../ui/label-name.js"
+import { TAGS } from "../ui/tags.js"
 import { el, icon, part, setIcons, toastWin, winSlot } from "../ui/parts.js"
 import {
   FAIL_AFTER,
@@ -50,10 +51,12 @@ const L = COPY.labels
 const W = COPY.webhook
 const M = COPY.mockChannel
 const O = COPY.orders
+const TG = COPY.tags
 /** @typedef {"waiting" | "in_progress" | "done"} Status */
 /** @typedef {"web" | "store" | "email"} Channel */
+/** @typedef {import("../ui/tags.js").Tag} Tag */
 /** @typedef {{ id: string, name: string }} Label */
-/** @typedef {{ id: string, channel: Channel, status: Status, customer: string, preview: string, lastMessageAt: string, unread: number, labels: Label[], needsReview: boolean }} Summary */
+/** @typedef {{ id: string, channel: Channel, status: Status, customer: string, preview: string, lastMessageAt: string, unread: number, labels: Label[], needsReview: boolean, tag: string | null }} Summary */
 /** 풀리지 않은 웹훅 충돌(api.md 대화 상세 review) @typedef {{ currentStatus: Status, incomingStatus: Status, version: number, receivedAt: string }} Review */
 /** 웹훅 기록 한 줄 @typedef {"applied" | "stale" | "same" | "conflict" | "not_allowed"} HookResult */
 /** @typedef {{ eventId: string, version: number, status: Status, result: HookResult, receivedAt: string }} HookLog */
@@ -123,6 +126,7 @@ const EVENTS = /** @type {const} */ ([
   "conversation.review",
   "webhook.logged",
   "conversation.order",
+  "conversation.tag",
 ])
 /** 대화마다 들고 있는 웹훅 기록 수(api.md — 최근 20) */
 const HOOK_LOG_MAX = 20
@@ -138,6 +142,10 @@ const state = {
   /** @type {Channel | null} */ channel: null,
   /** 거르는 라벨 ID(주소 ?label= — 이 고객사에 없으면 「찾을 수 없습니다」) @type {string | null} */
   label: /** @type {string | null} */ (null),
+  /** 거르는 자동 분류 태그(주소 ?tag= — 태그 값 열만 · 결정 D-049 P9) @type {Tag | null} */
+  tag: /** @type {Tag | null} */ (null),
+  /** 서버 AI 모드(스냅샷 aiMode — 모의면 대화 머리에 「모의 분류」 · P7) @type {"mock" | "live"} */
+  aiMode: /** @type {"mock" | "live"} */ ("mock"),
   /** 고객사 라벨 전부 — 만든 차례(스냅샷 labels + label.created · README N47) @type {Label[]} */
   labels: /** @type {Label[]} */ ([]),
   /** 스냅샷 + 이벤트로 맞춘 서버 상태(그 고객사 대화 전부) @type {Map<string, Conversation>} */
@@ -331,9 +339,44 @@ function setDraft(id, body, ref) {
 
 // ───── 그리기 도우미 ─────
 
-/** 상태 알약 @param {Status} s */
-const statusBadge = (s) =>
-  part({ k: "badge", tone: STATUS_TONE[s], t: T.status[s] })
+/** 상태 알약 — 시험 · 장면은 data-status로 고른다(알약 차례 · 「라벨이 아닌 것」으로 고르지 않음 — 시험 위생 ⑳) @param {Status} s */
+function statusBadge(s) {
+  const b = /** @type {HTMLElement} */ (
+    part({ k: "badge", tone: STATUS_TONE[s], t: T.status[s] })
+  )
+  b.dataset.status = s
+  return b
+}
+
+/**
+ * 자동 분류 태그 배지(SC-3.4) — 태그 이름 · 분류하는 중(회전 표시) · 실패 「분류하지 못했습니다」 · 접근 이름은 「자동 분류 태그 …」
+ * @param {string | null} tag
+ */
+function tagBadge(tag) {
+  const name =
+    tag === null
+      ? TG.pending
+      : tag === "failed"
+        ? TG.failed
+        : (TG.names[/** @type {Tag} */ (tag)] ?? tag)
+  const b = /** @type {HTMLElement} */ (
+    part(
+      tag === "failed"
+        ? { k: "badge", tone: "danger", t: name }
+        : tag === null
+          ? { k: "badge", t: name }
+          : { k: "badge", i: "tag", t: name },
+    )
+  )
+  b.dataset.tag = tag ?? "pending"
+  b.setAttribute("aria-label", TG.label(name))
+  b.setAttribute("role", "img")
+  if (tag === null) {
+    b.prepend(el("span", "s-spin"))
+    b.setAttribute("aria-busy", "true")
+  }
+  return b
+}
 
 /** 채널 아이콘(접근 이름) @param {Channel} c */
 const channelGlyph = (c) =>
@@ -846,6 +889,7 @@ function onSnapshot(e) {
     ]),
   )
   state.labels = Array.isArray(data.labels) ? data.labels : []
+  state.aiMode = data.aiMode === "live" ? "live" : "mock"
   turns.clear()
   state.ready = true
   state.expectSnap = false
@@ -866,6 +910,7 @@ const normalized = (c) => ({
   labels: c.labels ?? [],
   messages: c.messages ?? [],
   order: c.order ?? null,
+  tag: c.tag ?? null,
   needsReview: Boolean(c.needsReview),
   review: c.review ?? null,
   webhookLog: Array.isArray(c.webhookLog) ? c.webhookLog : [],
@@ -947,6 +992,12 @@ function onEvent(type, e) {
     drawRows()
     drawReviewNotices()
     if (isOpen(c)) drawReview(c)
+  } else if (type === "conversation.tag") {
+    const next = d.tag ?? null
+    if (next === c.tag) return
+    c.tag = next
+    drawRows()
+    if (isOpen(c)) drawHead(c)
   } else if (type === "conversation.order") {
     /** @type {Order | null} */
     const next = d.order ?? null
@@ -1002,7 +1053,24 @@ function listColumn() {
       pop.close()
       setFilter(state.tab, opts[i], state.label)
     })
-    return [m]
+    // 태그 묶음(SC-3.4 거르기 · 결정 D-049 P8) — 채널과 함께 걸림 · 값은 태그 열만(분류하는 중 · 실패는 거르기 값이 아님)
+    const tagOpts = [null, ...TAGS]
+    const tm = part({
+      k: "menu",
+      title: TG.filterTitle,
+      items: tagOpts.map((t) => ({
+        t: t ? TG.names[t] : TG.all,
+        // 「모든 태그」만 아이콘(열 줄마다 같은 아이콘은 읽을 거리만 늘림)
+        ...(t ? {} : { i: "tag" }),
+        check: true,
+        sel: state.tag === t,
+      })),
+    })
+    onItems(tm, (_li, i) => {
+      pop.close()
+      setFilter(state.tab, state.channel, state.label, tagOpts[i])
+    })
+    return [m, tm]
   })
   // 보기 이름 — 1280은 제목 글 · 768 · 360은 누르면 라벨 서랍(와이어프레임 W13 권고 · README N49)
   const title = /** @type {HTMLElement} */ (
@@ -1088,14 +1156,16 @@ function markTab() {
     b.tabIndex = on ? 0 : -1
     if (on) $.rows.setAttribute("aria-labelledby", b.id)
   })
-  // 거른 채널은 단추 이름에(눈으로는 점)
-  const name = state.channel
-    ? `${T.filter} · ${T.channel[state.channel]}`
-    : T.filter
+  // 거른 채널 · 태그는 단추 이름에(눈으로는 점)
+  const name = [
+    T.filter,
+    ...(state.channel ? [T.channel[state.channel]] : []),
+    ...(state.tag ? [TG.names[state.tag]] : []),
+  ].join(" · ")
   $.filterBtn.setAttribute("aria-label", name)
   $.filterBtn.title = name
   $.filterBtn.querySelector(".s-dot")?.remove()
-  if (state.channel) {
+  if (state.channel || state.tag) {
     const d = el("span", "s-dot")
     d.dataset.tone = "accent"
     $.filterBtn.append(d)
@@ -1104,12 +1174,13 @@ function markTab() {
 
 /**
  * 거르기 — 스냅샷 상태 안에서(목록 API를 부르지 않음 · README N32) · 상태 탭 · 채널 · 라벨이 함께 걸림(README N50)
- * @param {(typeof TABS)[number]} tab @param {Channel | null} channel @param {string | null} label
+ * @param {(typeof TABS)[number]} tab @param {Channel | null} channel @param {string | null} label @param {Tag | null} [tag] 없으면 지금 태그 그대로
  */
-function setFilter(tab, channel, label) {
+function setFilter(tab, channel, label, tag = state.tag) {
   state.tab = tab
   state.channel = channel
   state.label = label
+  state.tag = tag
   state.limit = PAGE
   state.stick = null
   markTab()
@@ -1128,18 +1199,23 @@ function readFilter() {
   const ch = /** @type {any} */ (q.get("channel"))
   // 라벨은 모르는 값도 그대로 둠 — 이 고객사에 없으면 「찾을 수 없습니다」(README N50 · E89)
   const label = q.get("label") || null
+  const tg = /** @type {any} */ (q.get("tag"))
   const next = {
     tab: TABS.includes(tab) ? tab : "waiting",
     channel: CHANNELS.includes(ch) ? ch : null,
     label,
+    // 태그는 모르는 값이면 기본(거르지 않음 — 채널과 같음 · screens.md SC-2)
+    tag: /** @type {Tag | null} */ (TAGS.includes(tg) ? tg : null),
   }
   const changed =
     next.tab !== state.tab ||
     next.channel !== state.channel ||
-    next.label !== state.label
+    next.label !== state.label ||
+    next.tag !== state.tag
   state.tab = next.tab
   state.channel = next.channel
   state.label = next.label
+  state.tag = next.tag
   return changed
 }
 
@@ -1148,6 +1224,7 @@ function filterQuery() {
   const q = new URLSearchParams()
   if (state.tab !== "waiting") q.set("status", state.tab)
   if (state.channel) q.set("channel", state.channel)
+  if (state.tag) q.set("tag", state.tag)
   if (state.label) q.set("label", state.label)
   const s = q.toString()
   return s ? `?${s}` : ""
@@ -1191,6 +1268,7 @@ const filtered = (keep) =>
         c.id === keep ||
         ((state.tab === "all" || c.status === state.tab) &&
           (!state.channel || c.channel === state.channel) &&
+          (!state.tag || c.tag === state.tag) &&
           (!state.label || c.labels.some((l) => l.id === state.label))),
     )
     .sort(byRecent)
@@ -1206,6 +1284,7 @@ const rowSig = (c) =>
     c.channel,
     c.labels.map((l) => [l.id, l.name, labelTone(l.id)]),
     c.needsReview,
+    c.tag,
   ])
 
 /** 줄 옮기기 — 상태를 지키며 옮기는 moveBefore가 있으면 그것(초점이 남음) @param {Element} row @param {Element | null} ref */
@@ -1238,7 +1317,10 @@ function drawRows() {
   const shown = all.slice(0, state.limit)
   if (!shown.length) {
     const narrowed =
-      state.tab !== "all" || state.channel !== null || state.label !== null
+      state.tab !== "all" ||
+      state.channel !== null ||
+      state.tag !== null ||
+      state.label !== null
     // 주소의 라벨이 이 고객사에 없음(남의 것 · 서버가 다시 떠 사라짐) — 몰래 풀지 않고 알림(README N50 · E89)
     const missing =
       state.label !== null && !state.labels.some((l) => l.id === state.label)
@@ -1260,7 +1342,7 @@ function drawRows() {
         : act,
     })
     e.querySelector("button")?.addEventListener("click", () =>
-      setFilter("all", null, null),
+      setFilter("all", null, null, null),
     )
     $.rows.replaceChildren(e)
     put($.more, null)
@@ -1342,17 +1424,21 @@ function rowOf(c) {
   )
   const pills = el("div", "s-row a-pills")
   pills.append(statusBadge(c.status))
-  // 「확인 필요」 경고 알약 — 상태 알약 뒤(README N61)
-  if (c.needsReview)
-    pills.append(
+  // 「확인 필요」 경고 알약 — 상태 알약 바로 뒤(README N61) · data-needs로 고름(띠의 data-review와 겹치지 않게)
+  if (c.needsReview) {
+    const review = /** @type {HTMLElement} */ (
       part({
         k: "badge",
         tone: "warning",
         i: "triangle-alert",
         t: W.needsReview,
-      }),
+      })
     )
-  pills.append(...c.labels.map(labelBadge))
+    review.dataset.needs = "review"
+    pills.append(review)
+  }
+  // 자동 분류 태그 — 상태 · 「확인 필요」 뒤 · 라벨 앞(결정 D-049 P8)
+  pills.append(tagBadge(c.tag), ...c.labels.map(labelBadge))
   a.append(first, part({ k: "text", t: c.preview }), pills)
   a.addEventListener("click", (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
@@ -1575,6 +1661,8 @@ function drawHead(c) {
         c.channel,
         c.status,
         c.labels.map((l) => [l.id, l.name, labelTone(l.id)]),
+        c.tag,
+        state.aiMode,
       ])
     : ""
   if ($.head.dataset.sig === sig && $.head.childElementCount) return
@@ -1606,6 +1694,11 @@ function drawHead(c) {
     meta.append(
       part({ k: "text", tone: "muted", size: "x", t: T.channel[c.channel] }),
       statusBadge(c.status),
+      tagBadge(c.tag),
+      // 모의 모드(공개 배포)는 규칙으로 붙인 태그임을 알림(SC-3.4 데모 상태 · P7)
+      ...(state.aiMode === "mock"
+        ? [part({ k: "text", tone: "muted", size: "x", t: TG.mock })]
+        : []),
     )
   $.head.replaceChildren(row1, meta, ...(c ? [labelControl(c)] : []))
   if (hadFocus && document.activeElement === document.body) {

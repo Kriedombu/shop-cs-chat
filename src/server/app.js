@@ -17,6 +17,8 @@ import {
 import { mountStreams } from "./stream.js"
 import { MOCK } from "./ai/config.js"
 import { createSuggester } from "./ai/suggest.js"
+import { createTagger } from "./ai/tag.js"
+import { startTagging } from "./tags.js"
 import { mountSuggestions, SUGGEST_LIMIT } from "./suggestions.js"
 import { MOCK_SEND_LIMIT, mountMockChannel } from "./mock-channel.js"
 import { mountOrders } from "./orders.js"
@@ -186,6 +188,13 @@ export function createApp({
     mode: ai.mode,
     ...(log ? { log } : {}),
   })
+  // 자동 분류(B12 · 결정 D-049 P3) — 커밋된 새 문의를 받아 트랜잭션 밖에서 분류 · 둘째 트랜잭션에 결과 + 이벤트
+  app.locals.tagging = startTagging({
+    db,
+    tagger: createTagger(ai),
+    now,
+    ...(log ? { log } : {}),
+  })
   mountMockChannel(api, {
     appOrigin,
     db,
@@ -207,6 +216,7 @@ export function createApp({
     openReader: () => boot.openReader(),
     now,
     generation: boot.generation,
+    aiMode: ai.mode,
     tuning: stream,
     ...(log ? { log } : {}),
   })

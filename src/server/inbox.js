@@ -2,6 +2,7 @@
 //   데이터 접근 함수는 고객사 인자 대신 세션을 받는다 — 고객사를 넘는 조회가 꼴로 막힌다(T-14 · T-16)
 //   화면에 보이는 상태를 바꾸는 쓰기는 이벤트 기록과 한 트랜잭션(REQ-14 · events.js) · 커밋 뒤 알림은 B5
 //   응답 칸은 계약 표의 이 순서 칸만(T-24) — 라벨(B7 · labels.js) · 충돌 · 웹훅 기록(B8 · webhook-state.js) · 주문(B11 · orders.js — 상세 · 스냅샷만)은 더함 · 태그 칸은 그 순서(B12)가 더한다
+import { TAGS } from "../public/ui/tags.js"
 import { transaction } from "./db.js"
 import { writeEvent } from "./events.js"
 import { fail, guard, requireSession } from "./gate.js"
@@ -54,6 +55,8 @@ export const summary = (r) => ({
   labels: labelsOfJson(r.labels_json),
   // 웹훅 충돌이 풀리지 않았으면 true(B8 · api.md 「문의 목록」)
   needsReview: Boolean(r.needs_review),
+  // 자동 분류(B12 · api.md 「문의 목록」) — 태그 값 · 분류하는 중 null · 실패 "failed"
+  tag: r.tag_state === "failed" ? "failed" : (r.tag ?? null),
 })
 
 /**
@@ -76,7 +79,7 @@ export const messageOut = (m) => ({
   viaSuggestion: m.via_suggestion ?? null,
 })
 
-export const SUMMARY_SQL = `SELECT c.id, c.channel, c.status, c.customer_label, c.unread, c.last_message_at, c.order_no,
+export const SUMMARY_SQL = `SELECT c.id, c.channel, c.status, c.customer_label, c.unread, c.last_message_at, c.order_no, c.tag, c.tag_state,
   (SELECT body FROM message m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_body,
   ${LABELS_COL},
   ${NEEDS_REVIEW_COL}
@@ -106,7 +109,7 @@ function parseCursor(c) {
 /**
  * @param {DB} db
  * @param {Session} s
- * @param {{ status?: string, channel?: string, label?: string, cursor?: [string, string] | null }} q
+ * @param {{ status?: string, channel?: string, tag?: string, label?: string, cursor?: [string, string] | null }} q
  */
 export function listConversations(db, s, q) {
   const where = ["c.tenant_id = ?"]
@@ -114,6 +117,9 @@ export function listConversations(db, s, q) {
   const args = [s.tenantId]
   if (q.status) (where.push("c.status = ?"), args.push(q.status))
   if (q.channel) (where.push("c.channel = ?"), args.push(q.channel))
+  // 태그 거르기는 분류가 끝난 값만(분류하는 중 · 실패는 거르기 값이 아님 — 결정 D-049 P9)
+  if (q.tag)
+    (where.push("c.tag_state = 'done' AND c.tag = ?"), args.push(q.tag))
   if (q.label)
     (where.push(
       "EXISTS (SELECT 1 FROM conversation_label cl WHERE cl.conversation_id = c.id AND cl.label_id = ?)",
@@ -359,7 +365,7 @@ export function mountInbox(api, { appOrigin, db, now, limiter }) {
 
   api.get("/inbox/conversations", requireSession({ db, now }), (req, res) => {
     const q = /** @type {Record<string, unknown>} */ (req.query)
-    const allowed = ["status", "channel", "label", "cursor"]
+    const allowed = ["status", "channel", "tag", "label", "cursor"]
     const bad = Object.keys(q).filter((k) => !allowed.includes(k))
     const one = (/** @type {string} */ k) =>
       typeof q[k] === "string" ? /** @type {string} */ (q[k]) : undefined
@@ -367,6 +373,7 @@ export function mountInbox(api, { appOrigin, db, now, limiter }) {
       if (q[k] !== undefined && typeof q[k] !== "string") bad.push(k)
     const status = one("status")
     const channel = one("channel")
+    const tag = one("tag")
     const label = one("label")
     const rawCursor = one("cursor")
     if (
@@ -379,6 +386,8 @@ export function mountInbox(api, { appOrigin, db, now, limiter }) {
       !(/** @type {readonly string[]} */ (CHANNELS).includes(channel))
     )
       bad.push("channel")
+    if (tag && !(/** @type {readonly string[]} */ (TAGS).includes(tag)))
+      bad.push("tag")
     if (label !== undefined && !LABEL_ID.test(label)) bad.push("label")
     const cursor = rawCursor ? parseCursor(rawCursor) : null
     if (rawCursor && !cursor) bad.push("cursor")
@@ -392,6 +401,7 @@ export function mountInbox(api, { appOrigin, db, now, limiter }) {
       listConversations(db(), sessionOf(req), {
         status,
         channel,
+        tag,
         label,
         cursor,
       }),

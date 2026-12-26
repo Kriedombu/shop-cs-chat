@@ -1,6 +1,10 @@
 // 뜰 때 만드는 스키마. 표는 그 기능을 만드는 순서에서 더한다(docs/spec/data-model.md가 기준 — 더할 때 그 문서와 같은지 본다)
 // boot: 이 파일을 채운 세대 하나만 — 「채우기 두 번」을 DB에서도 막는다(id = 1 하나뿐)
-// B3: 상담원 · 세션 · 대화 · 메시지 · 이벤트 기록. B4: 공개 식별자 · 허용 출처 · 방문자 · 방문자 토큰. B6: 답변 후보 실행 · 후보 · 메시지의 후보 칸. B7: 라벨 · 대화 라벨(트리거 conversation_label_tenant — 대화 · 라벨 · 행의 고객사가 같아야 함 · 서버 검사가 빠져도 DB가 막음). B8: 고객사 훅 키 · 대화 상태 버전 · 웹훅 기록 · 충돌 · 모의 발신기 복사본. B11: 모의 주문(shop_order — order는 SQL 예약어) · 대화 order_no(복합 외래 키 — 다른 고객사 주문을 잇는 쓰기를 DB가 막음 · 결정 D-048 O1). 태그 등의 칸 · 표는 그 순서가 더한다
+// B3: 상담원 · 세션 · 대화 · 메시지 · 이벤트 기록. B4: 공개 식별자 · 허용 출처 · 방문자 · 방문자 토큰. B6: 답변 후보 실행 · 후보 · 메시지의 후보 칸. B7: 라벨 · 대화 라벨(트리거 conversation_label_tenant — 대화 · 라벨 · 행의 고객사가 같아야 함 · 서버 검사가 빠져도 DB가 막음). B8: 고객사 훅 키 · 대화 상태 버전 · 웹훅 기록 · 충돌 · 모의 발신기 복사본. B11: 모의 주문(shop_order — order는 SQL 예약어) · 대화 order_no(복합 외래 키 — 다른 고객사 주문을 잇는 쓰기를 DB가 막음 · 결정 D-048 O1). B12: 대화 tag · tag_state(분류가 끝났을 때만 tag — CHECK · 값은 public/ui/tags.js · 결정 D-049). 그 밖의 칸 · 표는 그 순서가 더한다
+
+import { TAGS } from "../public/ui/tags.js"
+
+const TAG_LIST = TAGS.map((t) => `'${t}'`).join(", ")
 
 export const SCHEMA = `
 CREATE TABLE boot (
@@ -62,9 +66,12 @@ CREATE TABLE conversation (
   state_version INTEGER CHECK (state_version IS NULL OR state_version >= 1),
   unread INTEGER NOT NULL DEFAULT 0 CHECK (unread >= 0),
   order_no TEXT,
+  tag TEXT CHECK (tag IN (${TAG_LIST})),
+  tag_state TEXT NOT NULL CHECK (tag_state IN ('pending', 'done', 'failed')),
   created_at TEXT NOT NULL,
   last_message_at TEXT NOT NULL,
   FOREIGN KEY (tenant_id, order_no) REFERENCES shop_order(tenant_id, no),
+  CHECK ((tag_state = 'done') = (tag IS NOT NULL)),
   CHECK ((channel = 'web') = (visitor_id IS NOT NULL)),
   CHECK ((channel = 'web') = (external_id IS NULL)),
   CHECK ((channel = 'web') = (state_version IS NULL))

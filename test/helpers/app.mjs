@@ -122,8 +122,8 @@ export function fillConversations(db, tenant) {
     ).n,
   )
   const insert = db.prepare(
-    `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, state_version, unread, created_at, last_message_at)
-     VALUES (?, ?, 'email', 'waiting', 'x', NULL, ?, NULL, 1, 0, ?, ?)`,
+    `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, state_version, unread, tag, tag_state, created_at, last_message_at)
+     VALUES (?, ?, 'email', 'waiting', 'x', NULL, ?, NULL, 1, 0, 'other', 'done', ?, ?)`,
   )
   const at = new Date().toISOString()
   db.exec("BEGIN")
