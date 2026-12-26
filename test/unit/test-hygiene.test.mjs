@@ -21,9 +21,10 @@
 // ⑩ 시드 줄은 test/helpers/app.mjs conversationOf(db, 고객사, 조건)로만 고른다 — 시험 파일에서 SQL `LIMIT 1`로 직접 고르지 않음 · 기대는 상태는 조건에 적음
 //    까닭(B6 앞 CI): ID가 뜰 때마다 무작위라 `ORDER BY id LIMIT 1`이 실행마다 다른 시드 대화를 골랐고, 이미 「완료」인 대화를 고른 실행(약 25%)에서
 //    T-75의 「완료로 바꿈」이 변경 없음 200이 되어 빨강 · T-15는 상태 이벤트 없이 「새지 않음」을 단언해 확인한 것 없이 초록이었다. conversationOf는 마지막 메시지 시각 순(고객사 안에서 겹치지 않음 — 이 검사가 봄)이라 늘 같은 줄
-// ⑪ 한 시험이 앞 쪽을 닫지 않은 채 새 쪽을 열고 누르기 · 키 입력을 하면 그 시험에 `bringToFront`가 있어야 한다
+// ⑪ 한 시험이 쪽을 둘 이상 연 채로 누르기 · 키 입력을 할 때(누르는 함수에 쪽을 넘기는 것 포함)는 그 쪽이 맨 앞이어야 한다 — 맨 앞은 마지막에 연 쪽이나 마지막에 `bringToFront`한 쪽
 //    까닭(B6 T-81): 새 쪽이 앞 탭이 되면 앞 쪽은 뒤 탭이라 그리기가 멈추고, Puppeteer click은 그려진 자리를 기다려 멈춘다(Runtime.callFunctionOn 180초 시간 넘김).
-//    누를 쪽을 앞으로 가져온다(업계 사례 — 뒤 탭 클릭 멈춤 · bringToFront). 다른 탭은 읽기만
+//    누를 쪽을 앞으로 가져온다(업계 사례 — 뒤 탭 클릭 멈춤 · bringToFront). 다른 탭은 읽기만.
+//    B11 T-131: 다른 탭을 먼저 열고 앞 쪽에서 login — bringToFront가 시험 뒤쪽에 「있기만」 해 옛 검사를 지나 같은 180초 끊김 → 차례를 따라가며 봄
 // ⑫ 고장 손잡이(요청 가로채기 hook)를 거둔 바로 다음 줄에서 누르지 않는다 — 그 고장이 만든 단추(다시 시도 등)를 누를 때는 고장을 「붙잡기」로 바꿔 두고 누른 뒤 푼다
 //    까닭(B6 끝 H-6 반복 7/10): 고장(500)을 거두자 앱이 스스로 다시 붙어 띠가 「연결하는 중」으로 바뀌었고, 그 사이 Puppeteer가 찾은 「다시 시도」가 바뀌어 Node is detached
 // ⑬ 쪽이 자리 잡은 뒤 누른다 — e2e는 page.goto 대신 browser.mjs visit(글꼴까지 받음)로 가고, 로그인 단추로 옮겨 간 뒤에는 누르기 전에 fontsReady,
@@ -386,25 +387,84 @@ export function seedPickViolations(files) {
   return bad
 }
 
-/** ⑪ 뒤 탭 누르기 — 시험(it) 하나에서 열린 쪽이 둘 이상인 채로 누르기 · 키 입력을 하면 bringToFront가 있어야 함 @param {F[]} files */
+/**
+ * 누르기 · 키 입력을 하는 함수 이름 — 시험 파일 · 도우미의 함수 가운데 몸에 click · type · keyboard가 있거나 그런 함수를 부르는 것(차례로 넓힘)
+ * @param {F[]} files
+ */
+export function clickingFns(files) {
+  /** @type {Map<string, string>} */
+  const bodies = new Map()
+  for (const { src } of files)
+    for (const m of src.matchAll(
+      /\n( *)(?:export )?(?:async )?function (\w+)\(([\s\S]*?)\n\1\}/g,
+    ))
+      bodies.set(m[2], (bodies.get(m[2]) ?? "") + m[3])
+  const names = new Set(
+    [...bodies]
+      .filter(([, b]) => /\.(?:click|type)\(|\.keyboard\./.test(b))
+      .map(([n]) => n),
+  )
+  for (let grew = true; grew;) {
+    grew = false
+    for (const [n, b] of bodies)
+      if (!names.has(n) && [...names].some((x) => b.includes(`${x}(`))) {
+        names.add(n)
+        grew = true
+      }
+  }
+  return names
+}
+
+/**
+ * ⑪ 뒤 탭 누르기 — 시험(it) 하나에서 열린 쪽이 둘 이상인 채로 맨 앞이 아닌 쪽을 누르거나 키 입력을 하면(누르는 함수에 넘기는 것 포함) 위반.
+ *   맨 앞 = 마지막에 연 쪽(newPage · openPage가 새 쪽을 앞으로) 또는 마지막에 bringToFront한 쪽. `const ip = inbox.page` 같은 별명을 따라감
+ *   (B11 T-131: 다른 탭을 먼저 열고 앞 쪽에서 로그인 — bringToFront는 시험 뒤쪽에 있어 「있기만 보는」 옛 검사를 지났고 Runtime.callFunctionOn 180초 끊김)
+ * @param {F[]} files
+ */
 export function backTabViolations(files) {
+  const fns = clickingFns(files)
+  const call = [...fns].join("|") || "(?!)"
+  const token = new RegExp(
+    [
+      /(?:\{\s*page(?:\s*:\s*(?<dPage>\w+))?[^}]*\}|(?<oPage>\w+))\s*=\s*await (?:newPage|openPage)\(/
+        .source,
+      /(?:const|let) (?<alias>\w+) = (?<of>\w+)(?:\.page)?\s*\n/.source,
+      /(?<front>\w+)(?:\??\.page)?\.bringToFront\(\)/.source,
+      /(?<shut>\w+)(?:\??\.page)?\.close\(\)/.source,
+      /(?<act>\w+)(?:\??\.page)?\.(?:click|type|keyboard)\b/.source,
+      `\\b(?:${call})\\((?<arg>\\w+)`,
+    ].join("|"),
+    "g",
+  )
   /** @type {string[]} */
   const bad = []
   for (const { file, src } of files) {
     for (const block of src.split(/\n\s*it\(/).slice(1)) {
-      let open = 0
-      let most = 0
-      for (const m of block.matchAll(
-        /await (?:newPage|openPage)\(|\b[A-Za-z]+(?:\??\.page)?\.close\(\)/g,
-      )) {
-        open += m[0].startsWith("await") ? 1 : -1
-        most = Math.max(most, open)
+      /** @type {Map<string, string>} */
+      const alias = new Map()
+      /** @param {string} n */
+      const root = (n) => alias.get(n) ?? n
+      const open = new Set()
+      /** @type {string | null} */
+      let front = null
+      for (const m of block.matchAll(token)) {
+        const g = m.groups ?? {}
+        const opened = g.dPage ? g.dPage : m[0].includes("{") ? "page" : g.oPage
+        if (opened) {
+          open.add(root(opened))
+          front = root(opened)
+        } else if (g.alias) {
+          if (open.has(root(g.of))) alias.set(g.alias, root(g.of))
+        } else if (g.front) front = root(g.front)
+        else if (g.shut) open.delete(root(g.shut))
+        else {
+          const who = root(g.act ?? g.arg)
+          if (open.size >= 2 && open.has(who) && who !== front)
+            bad.push(
+              `${file}: 쪽 둘 이상을 연 채로 맨 앞이 아닌 쪽(${who})을 누름(누를 쪽을 먼저 bringToFront) — ${block.slice(0, 40).replace(/\s+/g, " ")}`,
+            )
+        }
       }
-      const acts = /\.click\(|\.keyboard\.|\.type\(/.test(block)
-      if (most >= 2 && acts && !block.includes(".bringToFront()"))
-        bad.push(
-          `${file}: 쪽 둘 이상을 연 채로 누름(누를 쪽을 bringToFront) — ${block.slice(0, 40).replace(/\s+/g, " ")}`,
-        )
     }
   }
   return bad
@@ -678,8 +738,20 @@ describe("시험 위생", () => {
           file: "read.mjs",
           src: '\n  it("읽기", async () => {\n    const a = await newPage()\n    const b = await newPage()\n    await b.evaluate(() => 1)\n  })',
         },
+        {
+          file: "order.mjs",
+          src: '\nasync function login(page) {\n  await page.click("x")\n}\n  it("차례가 틀림", async () => {\n    const { page } = await newPage()\n    const other = await openPage(browser)\n    await login(page)\n    await page.bringToFront()\n  })',
+        },
+        {
+          file: "latest.mjs",
+          src: '\n  it("마지막에 연 쪽", async () => {\n    const a = await newPage()\n    const b = await newPage()\n    await b.page.click("x")\n  })',
+        },
+        {
+          file: "alias.mjs",
+          src: '\n  it("별명", async () => {\n    const shop = await newPage()\n    inbox = await newPage()\n    const ip = inbox.page\n    await shop.page.bringToFront()\n    await ip.click("x")\n  })',
+        },
       ]).map((v) => v.split(":")[0]),
-      ["back.mjs"],
+      ["back.mjs", "order.mjs", "alias.mjs"],
     )
     assert.deepEqual(
       backTabFnViolations([
