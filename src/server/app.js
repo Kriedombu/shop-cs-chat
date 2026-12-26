@@ -19,6 +19,7 @@ import { MOCK } from "./ai/config.js"
 import { createSuggester } from "./ai/suggest.js"
 import { createTagger } from "./ai/tag.js"
 import { startTagging } from "./tags.js"
+import { mountReturns, RETURN_LIMIT } from "./returns.js"
 import { mountSuggestions, SUGGEST_LIMIT } from "./suggestions.js"
 import { MOCK_SEND_LIMIT, mountMockChannel } from "./mock-channel.js"
 import { mountOrders } from "./orders.js"
@@ -179,6 +180,13 @@ export function createApp({
     limiter: createLimiter({ max: LABEL_LIMIT, now }),
   })
   mountOrders(api, { appOrigin, db, now })
+  // 처리 건 · 입금 대조(B13 · 결정 D-050)
+  mountReturns(api, {
+    appOrigin,
+    db,
+    now,
+    limiter: createLimiter({ max: RETURN_LIMIT, now }),
+  })
   mountSuggestions(api, {
     appOrigin,
     db,

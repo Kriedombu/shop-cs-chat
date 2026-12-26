@@ -58,6 +58,15 @@ describe("화면 라우트", () => {
       assert.equal(safeNext("/inbox/c/c_x-1"), "/inbox/c/c_x-1")
       // SC-7 모의 채널 쪽(B8 · README N60)
       assert.equal(safeNext("/inbox/mock-channel"), "/inbox/mock-channel")
+      // SC-4 · SC-4.1 · SC-4.2 처리 건 · 입금 대조 쪽(B13 · 결정 D-050 R12) — 거르기 쿼리도 남음
+      for (const ok of [
+        "/inbox/returns",
+        "/inbox/returns?stage=awaiting_deposit",
+        "/inbox/returns/r_x-1",
+        "/inbox/deposits",
+        "/inbox/deposits?result=unowned",
+      ])
+        assert.equal(safeNext(ok), ok, ok)
       // 거르기 쿼리는 남음(README N37)
       assert.equal(
         safeNext("/inbox?status=done&channel=web"),
@@ -79,6 +88,9 @@ describe("화면 라우트", () => {
         "/inbox/c/a?x#y",
         "/inbox/mock-channel/x",
         "/inbox/mock-channelx",
+        "/inbox/returns/a/b",
+        "/inbox/returnsx",
+        "/inbox/deposits/x",
         "",
       ])
         assert.equal(safeNext(bad), "/inbox", bad)

@@ -207,6 +207,175 @@ export const COPY = {
     failed: "주문을 연결하지 못했습니다.",
     retry: "다시 시도",
   },
+  /** SC-4 · SC-4.1 · SC-4.2 · SC-4.3 교환 · 환불 · 수거와 입금 대조(순서 B13 · 결정 D-050) */
+  returns: {
+    nav: "교환 · 환불",
+    depositsNav: "입금 대조",
+    title: "교환 · 환불 처리",
+    mock: "모의 입금",
+    stage: {
+      received: "접수",
+      pickup_requested: "수거 요청",
+      picked_up: "수거 완료",
+      inspecting: "검수",
+      awaiting_deposit: "입금 기다림",
+      done: "끝",
+      rejected: "거절",
+    },
+    kind: { exchange: "교환", return: "반품", refund: "환불" },
+    /** 단계 띠 끝 칸(R2) */
+    doneStep: {
+      exchange: "끝 · 교환 발송",
+      return: "끝 · 환불",
+      refund: "끝 · 환불",
+    },
+    result: {
+      matched: "맞음",
+      amount_mismatch: "금액 다름",
+      missing: "입금 없음",
+      unowned: "주인 없는 입금",
+    },
+    /** 고객사 안 표시 번호 @param {number} n */
+    caseNo: (n) => `RT-${String(n).padStart(4, "0")}`,
+    /** 상품 칸 — 첫 품목 이름 · 둘 이상이면 「외 N」 @param {string} name @param {number} n */
+    product: (name, n) => (n > 1 ? `${name} 외 ${n - 1}` : name),
+    /** 다음 단계 단추 @param {string} stage 단계 이름 */
+    to: (stage) => `${stage}${toParticle(stage)}`,
+    /** @param {string} stage 단계 이름 */
+    moved: (stage) => `${stage}${toParticle(stage)} 바꿨습니다.`,
+    stageTabs: "단계",
+    all: "전체",
+    col: {
+      orderNo: "주문 번호",
+      createdAt: "접수 시각",
+      kind: "종류",
+      product: "상품",
+      customer: "손님",
+      amountDue: "받을 금액",
+      recon: "입금 대조",
+      stage: "단계",
+      action: "다음 단계",
+    },
+    /** @param {number} n */
+    total: (n) => `처리 건 ${n}건`,
+    /** @param {number} n */
+    count: (n) => `${n}건`,
+    pager: "쪽 넘김",
+    prev: "이전",
+    next: "다음",
+    /** @param {number} a @param {number} b @param {number} n */
+    range: (a, b, n) => `${n}건 중 ${a} – ${b}`,
+    unit: "원",
+    /** @param {number} n */
+    mismatchBand: (n) => `입금이 맞지 않는 건 ${n}건`,
+    toDeposits: "입금 대조 보기",
+    waitDeposit: "입금을 기다립니다",
+    noRecon: "—",
+    empty: "처리 중인 교환 · 환불이 없습니다.",
+    emptyStage: "이 단계의 처리 건이 없습니다.",
+    loadFailed: "처리 건을 불러오지 못했습니다.",
+    retry: "다시 시도",
+    back: "처리 목록으로",
+    reject: "거절",
+    rejectTitle: "이 처리 건을 거절합니다",
+    rejectBody: "거절하면 되돌릴 수 없습니다.",
+    rejectConfirm: "거절",
+    cancel: "취소",
+    moving: "바꾸는 중",
+    moveFailed: "단계를 바꾸지 못했습니다.",
+    steps: "처리 단계",
+    reason: "까닭",
+    pickup: "수거",
+    pickupStatus: {
+      before: "수거 전",
+      waiting: "수거 기다림",
+      done: "수거 완료",
+    },
+    mockPickup: "모의 수거",
+    items: "품목",
+    amounts: "금액",
+    orderAmount: "주문 금액",
+    amountDue: "받을 금액",
+    recon: "입금 대조",
+    reconNone: "받을 금액이 없어 입금 대조가 없습니다.",
+    reconWaiting: "아직 짝이 되는 입금이 없습니다.",
+    manual: "손으로 이음",
+    /** @param {string} depositor @param {string} at */
+    depositLine: (depositor, at) => `입금자 ${depositor} · ${at}`,
+    history: "처리 기록",
+    /** @param {string} agent @param {string} kind @param {string} reason */
+    hReceived: (agent, kind, reason) =>
+      `${agent} 님이 처리 건을 접수했습니다 — ${kind} · ${reason}`,
+    /** @param {string} agent @param {string} stage */
+    hStage: (agent, stage) =>
+      `${agent} 님이 단계를 「${stage}」${toParticle(stage)} 바꿨습니다`,
+    /** @param {string} agent @param {string} amount */
+    hLink: (agent, amount) => `${agent} 님이 입금 ${amount}을 이었습니다`,
+    hAuto: "모의 은행 입금을 맞춰 이었습니다",
+    customer: "손님",
+    channel: "채널",
+    address: "배송 주소",
+    order: "원주문",
+    toConversation: "원래 대화 보기",
+    detailFailed: "처리 건을 불러오지 못했습니다.",
+    // SC-4.2
+    depositsTitle: "입금 대조",
+    depositsMock: "모의 입금 내역",
+    resultTabs: "대조 결과",
+    /** 요약 칸 @param {number} n @param {string} amount */
+    summary: (n, amount) => `${n}건 · ${amount}`,
+    dcol: {
+      deposit: "입금",
+      case: "짝 처리 건",
+      result: "결과",
+      action: "동작",
+    },
+    /** 입금 칸 @param {string} depositor @param {string} at */
+    depositCell: (depositor, at) => `${depositor} · ${at}`,
+    /** 짝 칸 둘째 줄 @param {string} kind @param {string} amount @param {string} customer */
+    caseCell: (kind, amount, customer) =>
+      `${kind} · 받을 금액 ${amount} · ${customer}`,
+    depositor: "입금자",
+    depositedAt: "입금 시각",
+    none: "—",
+    link: "잇기",
+    find: "찾아 잇기",
+    drawerTitle: "손으로 잇기",
+    chosenDeposit: "고른 입금",
+    chosenCase: "고른 처리 건",
+    candidatesCase: "이을 처리 건",
+    candidatesDeposit: "이을 입금",
+    noCandidate: "이을 수 있는 후보가 없습니다.",
+    diff: "남는 차액",
+    linking: "잇는 중",
+    linked: "이어 붙였습니다.",
+    linkFailed: "잇지 못했습니다.",
+    depositsEmpty: "대조할 입금이 없습니다.",
+    depositsEmptyResult: "이 결과의 줄이 없습니다.",
+    depositsFailed: "입금 대조를 불러오지 못했습니다.",
+    // SC-4.3
+    card: "처리 건",
+    cardEmpty: "이 대화의 처리 건이 없습니다.",
+    open: "교환 · 환불 접수",
+    formTitle: "교환 · 환불 접수",
+    formKind: "종류",
+    formOrder: "주문 번호",
+    formReason: "까닭",
+    formAmount: "받을 금액",
+    formAmountHint: "교환 차액 · 반품 배송비 — 0원이면 입금 대조가 없습니다",
+    formReasonHint: "1 – 500자",
+    submit: "접수",
+    submitting: "접수하는 중",
+    created: "접수했습니다.",
+    createFailed: "접수하지 못했습니다.",
+    openExists: "이미 처리 중인 건이 있습니다",
+    /** @param {string} no */
+    openLink: (no) => `${no} 보기`,
+    badOrder: "주문 번호는 영문 · 숫자 · -로 32자까지입니다",
+    badReason: "까닭은 1 – 500자입니다",
+    badAmount: "받을 금액은 0 – 10,000,000원 정수입니다",
+    notFound: "찾을 수 없습니다",
+  },
   /** SC-3.5 웹훅 충돌 표시 · SH-1 사고 띠 · SC-2 확인 필요 요약(순서 B8 · 시안 C 「확인 필요 띠」 · 「웹훅 기록」 · 「줄 확인 필요」 · 「사고 띠」 · 「확인 필요 요약」) */
   webhook: {
     needsReview: "확인 필요",
@@ -574,6 +743,12 @@ export const COPY = {
     mock_send_failed: "서버에 닿지 못해 보내지 못했습니다.",
     // 주문 연결(B11 · exceptions.md E90) — 화면은 스토어 대화에 연결 칸을 두지 않아 보통 나지 않음
     store_order: "스토어 문의의 주문은 스토어가 보낸 주문 번호로만 연결됩니다.",
+    // 처리 건 · 입금 대조(B13 · exceptions.md E71 – E75 · E91 · E92)
+    stage_not_allowed: "지금 단계에서 옮길 수 없는 단계입니다.",
+    version_conflict: "다른 곳에서 바뀐 단계를 보여 드립니다.",
+    deposit_required: "입금이 맞아야 끝으로 옮길 수 있습니다.",
+    open_case_exists: "이미 처리 중인 건이 있습니다.",
+    already_linked: "이미 이어진 입금입니다.",
   },
 }
 

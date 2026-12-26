@@ -15,6 +15,7 @@ const SCREENS = [
   INBOX,
   WIDGET,
   "src/public/app/login.js",
+  "src/public/app/returns.js",
   "src/public/shop/shop.js",
   "src/public/widget/embed.js",
 ]

@@ -21,10 +21,13 @@
 // SC-3.3 주문 정보 패널(순서 B11 · 결정 D-048): 옆 칸(1280 셋째 열 · 768 서랍 · 360 한 칸 — 머리 「옆 패널 열기」 · 열림은 주소에 남기지 않음 O6)
 //   주문은 스냅샷 order + 이벤트 conversation.order · conversation.created(웹훅이 이은 주문)에서 그림(따로 불러오지 않음 — O9)
 //   웹 채팅 · 이메일은 주문 번호로 연결 · 다시 이음 — 칸은 대화를 열 때 한 번만 만들어 쓰던 번호를 지킴 · 스토어는 칸 없음(O3)
+// SC-4 · SC-4.1 · SC-4.2 교환 · 환불 · 입금 대조(순서 B13 · 결정 D-050): 같은 셸 안 쪽 틀 — 그리기는 returns.js · 길은 레일 메뉴 · 360 위 막대 아이콘(R12)
+//   옆 칸 「처리 건」 카드 · 접수 창(SC-4.3)은 스냅샷 returns + 이벤트 return.updated에서 · 쪽은 이벤트 return.updated · deposit.updated · 새 스냅샷에 다시 받음(R7)
 import { COPY } from "../../copy.js"
 import { isNewer, parseEventId } from "../ui/event-id.js"
 import { cleanLabelName, labelKey } from "../ui/label-name.js"
 import { TAGS } from "../ui/tags.js"
+import { createReturns } from "./returns.js"
 import { el, icon, part, setIcons, toastWin, winSlot } from "../ui/parts.js"
 import {
   FAIL_AFTER,
@@ -52,6 +55,7 @@ const W = COPY.webhook
 const M = COPY.mockChannel
 const O = COPY.orders
 const TG = COPY.tags
+const RT = COPY.returns
 /** @typedef {"waiting" | "in_progress" | "done"} Status */
 /** @typedef {"web" | "store" | "email"} Channel */
 /** @typedef {import("../ui/tags.js").Tag} Tag */
@@ -62,12 +66,14 @@ const TG = COPY.tags
 /** @typedef {{ eventId: string, version: number, status: Status, result: HookResult, receivedAt: string }} HookLog */
 /** @typedef {{ id: string, author: "customer" | "agent" | "auto", agentName: string | null, body: string, createdAt: string, viaSuggestion?: "as_is" | "edited" | null }} Message */
 /** 연결된 주문(api.md 「주문 정보」) @typedef {{ orderNo: string, items: { name: string, qty: number }[], amount: number, paymentStatus: "paid" | "awaiting_deposit" | "refunded", shippingStatus: "preparing" | "shipping" | "delivered" | "returning" | null, orderedAt: string }} Order */
-/** @typedef {Summary & { messages: Message[], order: Order | null, review: Review | null, webhookLog: HookLog[] }} Conversation */
+/** 처리 건 요약(api.md 「처리 건」 — returns.js Case) @typedef {import("./returns.js").Case} ReturnCase */
+/** @typedef {Summary & { messages: Message[], order: Order | null, review: Review | null, webhookLog: HookLog[], returns: ReturnCase[] }} Conversation */
 /** @typedef {{ runId: string, index: number }} SuggestionRef */
 /** @typedef {{ body: string, customer: string, startedAt: string, ref?: SuggestionRef }} Draft */
 /** @typedef {"direct" | "empathy" | "clarify"} Approach */
 /** @typedef {{ runId: string, mode: "mock" | "live", items: { index: number, approach: Approach, body: string }[], partial: boolean }} Suggestions */
 /** @typedef {"connecting" | "live" | "reconnecting" | "resync" | "notReady" | "failing"} Phase */
+/** @typedef {"inbox" | "mock" | "returns" | "returnDetail" | "deposits"} Page */
 
 const STATUSES = /** @type {Status[]} */ (["waiting", "in_progress", "done"])
 const TABS = /** @type {const} */ (["waiting", "in_progress", "done", "all"])
@@ -127,11 +133,22 @@ const EVENTS = /** @type {const} */ ([
   "webhook.logged",
   "conversation.order",
   "conversation.tag",
+  "return.updated",
+  "deposit.updated",
 ])
 /** 대화마다 들고 있는 웹훅 기록 수(api.md — 최근 20) */
 const HOOK_LOG_MAX = 20
 /** 이벤트 ID를 줄여 보이는 글자 수(screens.md SC-3.5 · SC-7) */
 const EVENT_ID_SHOWN = 8
+/** 레일 구역 메뉴 차례(쪽마다 이 차례의 칸에 aria-current) */
+const NAV_PATHS = [
+  "/inbox",
+  "/inbox/returns",
+  "/inbox/deposits",
+  "/inbox/mock-channel",
+]
+/** @type {Record<Page, number>} */
+const NAV_OF = { inbox: 0, returns: 1, returnDetail: 1, deposits: 2, mock: 3 }
 /** 다시 붙기 간격 배수 — 서버가 문서에 실음(시험 손잡이 · 운영은 1) */
 const RETRY_SCALE = retryScaleOf(document.documentElement)
 
@@ -171,8 +188,8 @@ const state = {
   shownReview: /** @type {Review | null} */ (null),
   /** 열어 둔 동안 풀린 충돌 @type {Review | null} */
   resolved: /** @type {Review | null} */ (null),
-  /** 셸이 보이는 쪽 — 문의(목록 · 대화) · SC-7 모의 채널 @type {"inbox" | "mock"} */
-  page: /** @type {"inbox" | "mock"} */ ("inbox"),
+  /** 셸이 보이는 쪽 — 문의(목록 · 대화) · SC-7 모의 채널 · SC-4 처리 목록 · SC-4.1 상세 · SC-4.2 입금 대조 @type {Page} */
+  page: /** @type {Page} */ ("inbox"),
   /** 메시지 줄에 그린 메시지 ID(차례대로) @type {string[]} */
   drawnMsgs: /** @type {string[]} */ ([]),
   /** 메시지 줄 마지막 날(날 구분) @type {string | null} */
@@ -199,6 +216,13 @@ const state = {
 
 /** @type {Record<string, HTMLElement>} */
 const $ = {}
+/** 처리 건 · 입금 대조 쪽(returns.js — 셸 함수는 아래에 있어 부를 때 찾음) */
+const returnsUi = createReturns({
+  frame: () => $.frame,
+  go: (path) => go(path),
+  toast: (t) => toast(t),
+  sectionTitle: (box) => sectionTitle(box),
+})
 /** 답장 칸 손잡이(막기 · 글) */
 const reply = {
   /** @type {(on: boolean) => void} */ block: () => {},
@@ -589,8 +613,19 @@ function shell(session) {
   )
   mockBtn.addEventListener("click", () => go("/inbox/mock-channel"))
   $.mockBtn = mockBtn
+  // 교환 · 환불 · 입금 대조도 같은 꼴(결정 D-050 R12 — 아래 탭은 SH-2 몫)
+  const returnsBtn = /** @type {HTMLButtonElement} */ (
+    part({ k: "icon", i: "package-open", t: RT.nav })
+  )
+  returnsBtn.addEventListener("click", () => go("/inbox/returns"))
+  const depositsBtn = /** @type {HTMLButtonElement} */ (
+    part({ k: "icon", i: "wallet", t: RT.depositsNav })
+  )
+  depositsBtn.addEventListener("click", () => go("/inbox/deposits"))
+  $.returnsBtn = returnsBtn
+  $.depositsBtn = depositsBtn
   const ends = el("div", "s-row")
-  ends.append(mockBtn, logout())
+  ends.append(returnsBtn, depositsBtn, mockBtn, logout())
   narrow.append(
     part({ k: "text", strong: true, i: "store", t: session.tenant.name }),
     ends,
@@ -616,11 +651,13 @@ function shell(session) {
     label: T.sections,
     items: [
       { i: "inbox", t: T.inquiries, sel: true },
+      { i: "package-open", t: RT.nav },
+      { i: "wallet", t: RT.depositsNav },
       { i: "flask-conical", t: M.nav },
     ],
   })
-  // 구역 메뉴 — 문의 · 모의 채널(SC-7 · 1280 · 768 레일 — README N60)
-  const paths = ["/inbox", "/inbox/mock-channel"]
+  // 구역 메뉴 — 문의 · 교환 · 환불 · 입금 대조(SC-4 · SC-4.2 — 결정 D-050 R12) · 모의 채널(SC-7 · 1280 · 768 레일 — README N60)
+  const paths = NAV_PATHS
   nav.querySelectorAll("a").forEach((a, i) => {
     a.setAttribute("href", paths[i])
     a.addEventListener("click", (e) => {
@@ -902,6 +939,8 @@ function onSnapshot(e) {
   drawReviewNotices()
   refreshOpen(changed)
   labelUi.fill?.()
+  // 처리 건 · 입금 대조 쪽은 스냅샷에 없음 — 다시 붙은 동안 놓친 바뀜을 새로 받음(R7)
+  returnsUi.refresh()
 }
 
 /** 서버가 준 대화 — 순서마다 더한 칸의 빈 값(라벨 · 주문 · 충돌 · 웹훅 기록) @param {any} c @returns {Conversation} */
@@ -914,6 +953,7 @@ const normalized = (c) => ({
   needsReview: Boolean(c.needsReview),
   review: c.review ?? null,
   webhookLog: Array.isArray(c.webhookLog) ? c.webhookLog : [],
+  returns: Array.isArray(c.returns) ? c.returns : [],
 })
 
 /** 이벤트 하나 — 들고 있는 것보다 새것만(E48) @param {(typeof EVENTS)[number]} type @param {MessageEvent} e */
@@ -932,6 +972,24 @@ function onEvent(type, e) {
     if (state.convs.has(d.id)) return
     state.convs.set(d.id, normalized({ ...d, messages: [] }))
     drawRows()
+    return
+  }
+  if (type === "deposit.updated") {
+    returnsUi.onDeposit()
+    return
+  }
+  if (type === "return.updated") {
+    /** @type {ReturnCase} */
+    const next = d.case
+    const owner = state.convs.get(d.conversationId)
+    if (owner) {
+      const at = owner.returns.findIndex((x) => x.id === next.id)
+      if (at < 0) owner.returns = [...owner.returns, next]
+      else if (owner.returns[at].version <= next.version)
+        owner.returns = owner.returns.map((x, i) => (i === at ? next : x))
+      if (isOpen(owner)) drawSide(owner)
+    }
+    returnsUi.onReturn(d)
     return
   }
   if (type === "label.created") {
@@ -1892,11 +1950,14 @@ function sideFrame(id) {
   head.append(part({ k: "title", lv: 2, t: O.side }), close)
   const card = el("div", "a-slot")
   const form = el("div", "a-slot")
+  // 처리 건 카드 · 접수 단추(SC-4.3 — 옆 칸 「주문 동작」 자리 · 결정 D-050 R11)
+  const cases = el("div", "a-slot")
   $.orderCard = card
   $.orderForm = form
+  $.returnsCard = cases
   $.side.dataset.conv = id
   delete $.side.dataset.sig
-  $.side.replaceChildren(head, card, form)
+  $.side.replaceChildren(head, card, form, cases)
   drawSide(state.convs.get(id) ?? null)
 }
 
@@ -1904,7 +1965,7 @@ function sideFrame(id) {
 function drawSide(c) {
   if (!$.orderCard || $.side.dataset.conv !== (c?.id ?? state.openId)) return
   const sig = c
-    ? JSON.stringify([c.id, c.channel, c.order])
+    ? JSON.stringify([c.id, c.channel, c.order, c.returns])
     : state.ready
       ? "missing"
       : "loading"
@@ -1914,9 +1975,11 @@ function drawSide(c) {
     // 스냅샷 전 — 자리 표시(상태 표 「로딩」)
     put($.orderCard, part({ k: "skeleton", l: 3 }))
     put($.orderForm, null)
+    put($.returnsCard, null)
     return
   }
   put($.orderCard, orderCard(c))
+  drawReturnsCard(c)
   if (c.channel === "store") {
     put($.orderForm, null)
     return
@@ -1930,6 +1993,16 @@ function drawSide(c) {
     put($.orderForm, form)
   }
   sub(form, ".s-label").textContent = c.order ? O.relink : O.link
+}
+
+/** 처리 건 카드 — 다시 그려도 접수 단추에 있던 초점은 새 단추로(같은 자리) @param {Conversation} c */
+function drawReturnsCard(c) {
+  const had = $.returnsCard.contains(document.activeElement)
+  put($.returnsCard, returnsUi.sideCard(c))
+  if (had)
+    /** @type {HTMLElement | null} */ (
+      $.returnsCard.querySelector("[data-intake]")
+    )?.focus()
 }
 
 /** 주문 카드(시안 C 「주문 카드」) · 없으면 빈 상태(스토어는 설명이 다름 — O3) @param {Conversation} c */
@@ -3545,25 +3618,60 @@ function mockResult(scenario, d) {
 /**
  * 셸이 보이는 쪽 — 문의는 인박스 틀(목록 · 대화 두 칸) · 모의 채널은 같은 셸의 쪽 틀(page · 한 열 column — 와이어프레임 SC-7)
  * 목록 · 대화 칸은 떼어 두기만 하고 상태는 그대로(스트림 이벤트가 계속 그림) · 돌아오면 다시 붙임
- * @param {"inbox" | "mock"} page
+ * @param {Page} page
  */
 function showPage(page) {
   const links = $.nav.querySelectorAll("a")
   links.forEach((a, i) => {
-    if ((i === 1) === (page === "mock")) a.setAttribute("aria-current", "page")
+    if (i === NAV_OF[page]) a.setAttribute("aria-current", "page")
     else a.removeAttribute("aria-current")
   })
-  if (page === "mock") $.mockBtn.setAttribute("aria-pressed", "true")
-  else $.mockBtn.removeAttribute("aria-pressed")
+  for (const [btn, on] of /** @type {[HTMLElement, boolean][]} */ ([
+    [$.mockBtn, page === "mock"],
+    [$.returnsBtn, page === "returns" || page === "returnDetail"],
+    [$.depositsBtn, page === "deposits"],
+  ]))
+    if (on) btn.setAttribute("aria-pressed", "true")
+    else btn.removeAttribute("aria-pressed")
   if (state.page === page) return
+  if (
+    state.page === "returns" ||
+    state.page === "returnDetail" ||
+    state.page === "deposits"
+  )
+    returnsUi.leave()
   state.page = page
-  if (page === "mock") {
+  if (page === "returnDetail") {
+    // 두 열(본문 약 5 · 옆 칸 약 2 — 와이어프레임 SC-4.1) · 1280 아래는 쌓음
     $.frame.dataset.frame = "page"
-    $.frame.dataset.width = "column"
+    delete $.frame.dataset.width
+    $.frame.dataset.focus = "main"
+    $.body.dataset.cols = "2"
+    $.page = el("section", "w-col")
+    $.page.dataset.key = "main"
+    $.page.setAttribute("aria-label", RT.title)
+    $.page.style.setProperty("--w", "5")
+    $.pageSide = el("section", "w-col")
+    $.pageSide.dataset.key = "side"
+    $.pageSide.setAttribute("aria-label", RT.customer)
+    $.pageSide.style.setProperty("--w", "2")
+    $.body.replaceChildren($.page, $.pageSide)
+    return
+  }
+  if (page !== "inbox") {
+    $.frame.dataset.frame = "page"
+    $.frame.dataset.width = page === "mock" ? "column" : "page"
     $.body.dataset.cols = "1"
     $.page = el("section", "w-col")
     $.page.dataset.key = "page"
-    $.page.setAttribute("aria-label", M.title)
+    $.page.setAttribute(
+      "aria-label",
+      page === "mock"
+        ? M.title
+        : page === "deposits"
+          ? RT.depositsTitle
+          : RT.title,
+    )
     $.body.replaceChildren($.page)
     return
   }
@@ -3578,7 +3686,10 @@ function showPage(page) {
 
 /** 주소 바꾸기(목록 ↔ 대화) @param {string} path */
 function go(path) {
-  const url = path + filterQuery()
+  // 처리 건 · 입금 대조 쪽은 제 주소의 거르기(?stage= · ?result=)를 씀 — 문의 거르기를 붙이지 않음
+  const url = /^\/inbox\/(returns|deposits)/.test(path)
+    ? path
+    : path + filterQuery()
   if (location.pathname + location.search !== url)
     history.pushState(null, "", url)
   route(true)
@@ -3586,6 +3697,29 @@ function go(path) {
 
 /** 주소대로 — /inbox(고른 대화 없음) · /inbox/c/<ID> · /inbox/mock-channel(SC-7) @param {boolean} focus */
 function route(focus) {
+  const detail = location.pathname.match(/^\/inbox\/returns\/([A-Za-z0-9_-]+)$/)
+  if (
+    location.pathname === "/inbox/returns" ||
+    location.pathname === "/inbox/deposits" ||
+    detail
+  ) {
+    state.openId = null
+    markRead.seq++
+    if (detail) {
+      showPage("returnDetail")
+      document.title = `${RT.title} · ${T.product}`
+      returnsUi.detailPage(detail[1], $.page, $.pageSide, focus)
+    } else if (location.pathname === "/inbox/returns") {
+      showPage("returns")
+      document.title = `${RT.title} · ${T.product}`
+      returnsUi.listPage($.page, focus)
+    } else {
+      showPage("deposits")
+      document.title = `${RT.depositsTitle} · ${T.product}`
+      returnsUi.depositsPage($.page, focus)
+    }
+    return
+  }
   if (location.pathname === "/inbox/mock-channel") {
     showPage("mock")
     state.openId = null

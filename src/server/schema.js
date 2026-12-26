@@ -1,6 +1,6 @@
 // 뜰 때 만드는 스키마. 표는 그 기능을 만드는 순서에서 더한다(docs/spec/data-model.md가 기준 — 더할 때 그 문서와 같은지 본다)
 // boot: 이 파일을 채운 세대 하나만 — 「채우기 두 번」을 DB에서도 막는다(id = 1 하나뿐)
-// B3: 상담원 · 세션 · 대화 · 메시지 · 이벤트 기록. B4: 공개 식별자 · 허용 출처 · 방문자 · 방문자 토큰. B6: 답변 후보 실행 · 후보 · 메시지의 후보 칸. B7: 라벨 · 대화 라벨(트리거 conversation_label_tenant — 대화 · 라벨 · 행의 고객사가 같아야 함 · 서버 검사가 빠져도 DB가 막음). B8: 고객사 훅 키 · 대화 상태 버전 · 웹훅 기록 · 충돌 · 모의 발신기 복사본. B11: 모의 주문(shop_order — order는 SQL 예약어) · 대화 order_no(복합 외래 키 — 다른 고객사 주문을 잇는 쓰기를 DB가 막음 · 결정 D-048 O1). B12: 대화 tag · tag_state(분류가 끝났을 때만 tag — CHECK · 값은 public/ui/tags.js · 결정 D-049). 그 밖의 칸 · 표는 그 순서가 더한다
+// B3: 상담원 · 세션 · 대화 · 메시지 · 이벤트 기록. B4: 공개 식별자 · 허용 출처 · 방문자 · 방문자 토큰. B6: 답변 후보 실행 · 후보 · 메시지의 후보 칸. B7: 라벨 · 대화 라벨(트리거 conversation_label_tenant — 대화 · 라벨 · 행의 고객사가 같아야 함 · 서버 검사가 빠져도 DB가 막음). B8: 고객사 훅 키 · 대화 상태 버전 · 웹훅 기록 · 충돌 · 모의 발신기 복사본. B11: 모의 주문(shop_order — order는 SQL 예약어) · 대화 order_no(복합 외래 키 — 다른 고객사 주문을 잇는 쓰기를 DB가 막음 · 결정 D-048 O1). B12: 대화 tag · tag_state(분류가 끝났을 때만 tag — CHECK · 값은 public/ui/tags.js · 결정 D-049). B13: 모의 주문 address · 처리 건(return_case — 고객사 안 표시 번호 · 끝나지 않은 건은 주문마다 하나 · 대화 · 주문과 같은 고객사) · 이력(return_stage — 단계 · 입금 잇기) · 모의 입금(deposit — 처리 건 하나에 하나 · 같은 고객사 트리거 · 결정 D-050). 그 밖의 칸 · 표는 그 순서가 더한다
 
 import { TAGS } from "../public/ui/tags.js"
 
@@ -51,6 +51,7 @@ CREATE TABLE shop_order (
   amount INTEGER NOT NULL CHECK (amount >= 0),
   payment_status TEXT NOT NULL CHECK (payment_status IN ('paid', 'awaiting_deposit', 'refunded')),
   shipping_status TEXT CHECK (shipping_status IS NULL OR shipping_status IN ('preparing', 'shipping', 'delivered', 'returning')),
+  address TEXT NOT NULL,
   ordered_at TEXT NOT NULL,
   PRIMARY KEY (tenant_id, no)
 );
@@ -183,6 +184,52 @@ CREATE TABLE webhook_review (
   CHECK (current_status <> incoming_status)
 );
 CREATE UNIQUE INDEX webhook_review_open ON webhook_review (conversation_id) WHERE resolved_at IS NULL;
+CREATE TABLE return_case (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenant(id),
+  no INTEGER NOT NULL CHECK (no >= 1),
+  conversation_id TEXT NOT NULL REFERENCES conversation(id),
+  order_no TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('exchange', 'return', 'refund')),
+  stage TEXT NOT NULL CHECK (stage IN ('received', 'pickup_requested', 'picked_up', 'inspecting', 'awaiting_deposit', 'done', 'rejected')),
+  reason TEXT NOT NULL,
+  amount_due INTEGER NOT NULL CHECK (amount_due >= 0),
+  version INTEGER NOT NULL CHECK (version >= 1),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id, order_no) REFERENCES shop_order(tenant_id, no)
+);
+CREATE UNIQUE INDEX return_case_no ON return_case (tenant_id, no);
+CREATE UNIQUE INDEX return_case_open ON return_case (tenant_id, order_no) WHERE stage NOT IN ('done', 'rejected');
+CREATE INDEX return_case_conversation ON return_case (conversation_id);
+CREATE TRIGGER return_case_tenant BEFORE INSERT ON return_case
+WHEN (SELECT tenant_id FROM conversation WHERE id = NEW.conversation_id) IS NOT NEW.tenant_id
+BEGIN SELECT RAISE(ABORT, 'return_case tenant mismatch'); END;
+CREATE TABLE deposit (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenant(id),
+  amount INTEGER NOT NULL CHECK (amount > 0),
+  depositor_label TEXT NOT NULL,
+  deposited_at TEXT NOT NULL,
+  case_id TEXT REFERENCES return_case(id),
+  link TEXT CHECK (link IN ('auto', 'manual')),
+  CHECK ((case_id IS NULL) = (link IS NULL))
+);
+CREATE UNIQUE INDEX deposit_case ON deposit (case_id) WHERE case_id IS NOT NULL;
+CREATE INDEX deposit_tenant ON deposit (tenant_id, deposited_at);
+CREATE TRIGGER deposit_tenant BEFORE UPDATE OF case_id ON deposit
+WHEN NEW.case_id IS NOT NULL AND (SELECT tenant_id FROM return_case WHERE id = NEW.case_id) IS NOT NEW.tenant_id
+BEGIN SELECT RAISE(ABORT, 'deposit tenant mismatch'); END;
+CREATE TABLE return_stage (
+  case_id TEXT NOT NULL REFERENCES return_case(id),
+  kind TEXT NOT NULL CHECK (kind IN ('stage', 'link')),
+  stage TEXT NOT NULL,
+  deposit_id TEXT REFERENCES deposit(id),
+  agent_id TEXT REFERENCES agent(id),
+  at TEXT NOT NULL,
+  CHECK ((kind = 'link') = (deposit_id IS NOT NULL))
+);
+CREATE INDEX return_stage_case ON return_stage (case_id, at);
 CREATE TABLE mock_outbox (
   tenant_id TEXT NOT NULL REFERENCES tenant(id),
   channel TEXT NOT NULL CHECK (channel IN ('store', 'email')),

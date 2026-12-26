@@ -8,6 +8,7 @@ import { writeEvent } from "./events.js"
 import { fail, guard, requireSession } from "./gate.js"
 import { newId } from "./ids.js"
 import { orderOf, ordersOf } from "./orders.js"
+import { returnsByConversation } from "./returns.js"
 import { hasLabel, LABEL_ID, LABELS_COL, labelsOfJson } from "./labels.js"
 import {
   NEEDS_REVIEW_COL,
@@ -172,9 +173,10 @@ export const SNAPSHOT_MAX = 1000
 /**
  * 인박스 스냅샷의 대화 — 그 고객사 대화 전부(요약(달린 라벨 포함) + 메시지 + 연결된 주문 + 충돌 + 웹훅 기록 · api.md 이벤트 표 `snapshot`)
  * 스트림이 읽기 연결의 한 트랜잭션 안에서 부른다(기준 ID와 같은 시점 — data-model.md 「이벤트 ID 확인」)
- * @param {DB} db @param {string} tenantId
+ * 처리 건(B13 · 결정 D-050 R7)은 대화마다 요약 `returns` — 대조 결과는 그때 시각으로 계산(now)
+ * @param {DB} db @param {string} tenantId @param {number} [now]
  */
-export function agentSnapshot(db, tenantId) {
+export function agentSnapshot(db, tenantId, now = Date.now()) {
   const rows = /** @type {any[]} */ (
     db
       .prepare(
@@ -199,12 +201,14 @@ export function agentSnapshot(db, tenantId) {
   }
   const hooks = webhookStateOf(db, tenantId)
   const orders = ordersOf(db, tenantId)
+  const returns = returnsByConversation(db, tenantId, now)
   return rows.map((r) => ({
     ...summary(r),
     messages: by.get(r.id) ?? [],
     order: (r.order_no && orders.get(r.order_no)) ?? null,
     review: hooks.reviews.get(r.id) ?? null,
     webhookLog: hooks.logs.get(r.id) ?? [],
+    returns: returns.get(r.id) ?? [],
   }))
 }
 
@@ -235,6 +239,9 @@ export async function openConversation(db, s, id, at) {
       // 웹훅 충돌 · 기록(B8) — 웹 채팅은 null · []
       review: openReview(db, id),
       webhookLog: webhookLogOf(db, id),
+      // 처리 건(B13) — 그 대화의 요약
+      returns:
+        returnsByConversation(db, s.tenantId, Date.parse(at)).get(id) ?? [],
     }
   })
 }

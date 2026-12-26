@@ -69,7 +69,7 @@ export const SECURITY_HEADERS = {
 
 /** 돌아올 주소 — 인박스 쪽만(다른 출처 · //로 시작하는 주소는 버림) · 거르기 쿼리는 영숫자 · `_` · `-` · `=` · `&`만(README N37) @param {string} path */
 export const safeNext = (path) =>
-  /^\/inbox(\/c\/[A-Za-z0-9_-]+|\/mock-channel)?(\?[A-Za-z0-9_=&-]*)?$/.test(
+  /^\/inbox(\/c\/[A-Za-z0-9_-]+|\/mock-channel|\/returns(\/[A-Za-z0-9_-]+)?|\/deposits)?(\?[A-Za-z0-9_=&-]*)?$/.test(
     path,
   )
     ? path
@@ -95,16 +95,29 @@ export function mountPages(app, { db, now, retryScale = 1 }) {
     retry: attr(String(retryScale)),
     noscript: NOSCRIPT,
   })
-  app.get(["/inbox", "/inbox/c/:id", "/inbox/mock-channel"], (req, res) => {
-    const s = loadSession(db(), req.headers.cookie, now())
-    res.set("Cache-Control", "no-store")
-    if (s) return res.type("html").send(inboxHtml)
-    const ended = cookieOf(req.headers.cookie, SESSION_COOKIE) ? "&ended=1" : ""
-    res.redirect(
-      302,
-      `/login?next=${encodeURIComponent(safeNext(req.originalUrl))}${ended}`,
-    )
-  })
+  app.get(
+    [
+      "/inbox",
+      "/inbox/c/:id",
+      "/inbox/mock-channel",
+      // 처리 건 · 입금 대조(B13 · 결정 D-050 R12)
+      "/inbox/returns",
+      "/inbox/returns/:id",
+      "/inbox/deposits",
+    ],
+    (req, res) => {
+      const s = loadSession(db(), req.headers.cookie, now())
+      res.set("Cache-Control", "no-store")
+      if (s) return res.type("html").send(inboxHtml)
+      const ended = cookieOf(req.headers.cookie, SESSION_COOKIE)
+        ? "&ended=1"
+        : ""
+      res.redirect(
+        302,
+        `/login?next=${encodeURIComponent(safeNext(req.originalUrl))}${ended}`,
+      )
+    },
+  )
 
   // 위젯 — 스크립트 한 줄이 부르는 파일은 고객사마다 같아 잠깐 캐시해도 된다(api.md) · iframe 문서는 고객사마다 머리글이 달라 저장하지 않는다
   // iframe의 접근 이름은 화면 글 파일에서(쇼핑몰 페이지 쪽 파일에 한글 글을 두지 않음 — 문구 검사)

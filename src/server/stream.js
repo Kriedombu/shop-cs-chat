@@ -356,7 +356,7 @@ export function mountStreams(api, o) {
       snapshot: (rd) => ({
         aiMode: g.aiMode ?? "mock",
         labels: tenantLabels(rd, s.tenantId),
-        conversations: agentSnapshot(rd, s.tenantId),
+        conversations: agentSnapshot(rd, s.tenantId, g.now()),
       }),
     })
   })

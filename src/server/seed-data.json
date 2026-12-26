@@ -531,6 +531,7 @@
         "amount": 49000,
         "payment": "paid",
         "shipping": "shipping",
+        "address": "모의시 가상구 예시로 3",
         "at": "2026-12-21T11:47:00.000Z"
       },
       {
@@ -545,6 +546,7 @@
         "amount": 42000,
         "payment": "paid",
         "shipping": "delivered",
+        "address": "모의시 가상구 모의대로 10",
         "at": "2026-12-20T01:33:00.000Z"
       },
       {
@@ -563,6 +565,7 @@
         "amount": 61000,
         "payment": "refunded",
         "shipping": "returning",
+        "address": "모의시 가상구 가상길 17 연말선물포장센터 별관 3층 302호(경비실 맡김 — 문 앞에 두지 말아 주십시오)",
         "at": "2026-12-19T03:12:00.000Z"
       },
       {
@@ -577,6 +580,7 @@
         "amount": 35000,
         "payment": "awaiting_deposit",
         "shipping": null,
+        "address": "모의시 가상구 견본로 24",
         "at": "2026-12-23T05:08:00.000Z"
       },
       {
@@ -591,6 +595,7 @@
         "amount": 38000,
         "payment": "paid",
         "shipping": "delivered",
+        "address": "모의시 가상구 보기길 31",
         "at": "2026-12-15T00:21:00.000Z"
       },
       {
@@ -605,6 +610,7 @@
         "amount": 29000,
         "payment": "paid",
         "shipping": "preparing",
+        "address": "모의시 가상구 예시로 38",
         "at": "2026-12-25T00:06:00.000Z"
       },
       {
@@ -619,6 +625,7 @@
         "amount": 128000,
         "payment": "paid",
         "shipping": "delivered",
+        "address": "모의시 가상구 모의대로 5",
         "at": "2026-12-18T07:50:00.000Z"
       },
       {
@@ -633,6 +640,7 @@
         "amount": 79000,
         "payment": "paid",
         "shipping": "delivered",
+        "address": "모의시 가상구 가상길 12",
         "at": "2026-12-22T10:15:00.000Z"
       },
       {
@@ -647,6 +655,7 @@
         "amount": 46000,
         "payment": "paid",
         "shipping": "preparing",
+        "address": "모의시 가상구 견본로 19",
         "at": "2026-12-24T13:10:00.000Z"
       },
       {
@@ -661,6 +670,7 @@
         "amount": 9999999,
         "payment": "paid",
         "shipping": "shipping",
+        "address": "모의시 가상구 보기길 26",
         "at": "2026-12-10T00:45:00.000Z"
       },
       {
@@ -675,6 +685,7 @@
         "amount": 36000,
         "payment": "paid",
         "shipping": "delivered",
+        "address": "모의시 가상구 예시로 33",
         "at": "2026-12-17T02:24:00.000Z"
       },
       {
@@ -689,6 +700,7 @@
         "amount": 69000,
         "payment": "refunded",
         "shipping": "delivered",
+        "address": "모의시 가상구 모의대로 40",
         "at": "2026-12-16T06:30:00.000Z"
       },
       {
@@ -703,6 +715,7 @@
         "amount": 25000,
         "payment": "awaiting_deposit",
         "shipping": null,
+        "address": "모의시 가상구 가상길 7",
         "at": "2026-12-25T01:15:00.000Z"
       },
       {
@@ -717,6 +730,7 @@
         "amount": 44000,
         "payment": "paid",
         "shipping": "delivered",
+        "address": "모의시 가상구 견본로 14",
         "at": "2026-12-14T00:50:00.000Z"
       },
       {
@@ -731,6 +745,7 @@
         "amount": 72000,
         "payment": "paid",
         "shipping": "returning",
+        "address": "모의시 가상구 보기길 21",
         "at": "2026-12-13T11:35:00.000Z"
       },
       {
@@ -749,6 +764,7 @@
         "amount": 67000,
         "payment": "paid",
         "shipping": "delivered",
+        "address": "모의시 가상구 예시로 28",
         "at": "2026-12-12T04:05:00.000Z"
       },
       {
@@ -763,6 +779,7 @@
         "amount": 48000,
         "payment": "paid",
         "shipping": "delivered",
+        "address": "모의시 가상구 모의대로 35",
         "at": "2026-12-11T08:40:00.000Z"
       },
       {
@@ -777,6 +794,7 @@
         "amount": 45000,
         "payment": "paid",
         "shipping": "delivered",
+        "address": "모의시 가상구 가상길 42",
         "at": "2026-12-24T02:10:00.000Z"
       },
       {
@@ -791,6 +809,7 @@
         "amount": 28000,
         "payment": "paid",
         "shipping": "preparing",
+        "address": "모의시 가상구 견본로 9",
         "at": "2026-12-23T05:15:00.000Z"
       },
       {
@@ -805,6 +824,7 @@
         "amount": 39000,
         "payment": "paid",
         "shipping": "delivered",
+        "address": "모의시 가상구 보기길 16",
         "at": "2026-12-22T08:30:00.000Z"
       }
     ],
@@ -821,6 +841,7 @@
         "amount": 89000,
         "payment": "paid",
         "shipping": "delivered",
+        "address": "견본시 예시구 예시로 3",
         "at": "2026-12-21T00:02:00.000Z"
       },
       {
@@ -835,6 +856,7 @@
         "amount": 74000,
         "payment": "paid",
         "shipping": "delivered",
+        "address": "견본시 예시구 모의대로 10",
         "at": "2026-12-20T02:10:00.000Z"
       },
       {
@@ -849,6 +871,7 @@
         "amount": 18000,
         "payment": "paid",
         "shipping": "delivered",
+        "address": "견본시 예시구 가상길 17 연말선물포장센터 별관 3층 302호(경비실 맡김 — 문 앞에 두지 말아 주십시오)",
         "at": "2026-12-19T05:30:00.000Z"
       },
       {
@@ -863,6 +886,7 @@
         "amount": 9999999,
         "payment": "paid",
         "shipping": "preparing",
+        "address": "견본시 예시구 견본로 24",
         "at": "2026-12-18T00:15:00.000Z"
       },
       {
@@ -877,6 +901,7 @@
         "amount": 356000,
         "payment": "paid",
         "shipping": "shipping",
+        "address": "견본시 예시구 보기길 31",
         "at": "2026-12-23T22:40:00.000Z"
       },
       {
@@ -891,6 +916,7 @@
         "amount": 118000,
         "payment": "awaiting_deposit",
         "shipping": null,
+        "address": "견본시 예시구 예시로 38",
         "at": "2026-12-22T07:45:00.000Z"
       },
       {
@@ -905,6 +931,7 @@
         "amount": 39000,
         "payment": "paid",
         "shipping": "delivered",
+        "address": "견본시 예시구 모의대로 5",
         "at": "2026-12-17T11:20:00.000Z"
       },
       {
@@ -919,6 +946,7 @@
         "amount": 42000,
         "payment": "paid",
         "shipping": "delivered",
+        "address": "견본시 예시구 가상길 12",
         "at": "2026-12-15T23:35:00.000Z"
       },
       {
@@ -933,6 +961,7 @@
         "amount": 24000,
         "payment": "paid",
         "shipping": "delivered",
+        "address": "견본시 예시구 견본로 19",
         "at": "2026-12-24T10:50:00.000Z"
       },
       {
@@ -947,6 +976,7 @@
         "amount": 31000,
         "payment": "awaiting_deposit",
         "shipping": null,
+        "address": "견본시 예시구 보기길 26",
         "at": "2026-12-25T02:30:00.000Z"
       },
       {
@@ -961,6 +991,7 @@
         "amount": 289000,
         "payment": "paid",
         "shipping": "delivered",
+        "address": "견본시 예시구 예시로 33",
         "at": "2026-12-15T03:05:00.000Z"
       },
       {
@@ -975,6 +1006,7 @@
         "amount": 198000,
         "payment": "refunded",
         "shipping": "returning",
+        "address": "견본시 예시구 모의대로 40",
         "at": "2026-12-14T09:10:00.000Z"
       },
       {
@@ -989,6 +1021,7 @@
         "amount": 54000,
         "payment": "paid",
         "shipping": "delivered",
+        "address": "견본시 예시구 가상길 7",
         "at": "2026-12-13T00:05:00.000Z"
       },
       {
@@ -1003,6 +1036,7 @@
         "amount": 36000,
         "payment": "paid",
         "shipping": "shipping",
+        "address": "견본시 예시구 견본로 14",
         "at": "2026-12-12T06:50:00.000Z"
       },
       {
@@ -1017,6 +1051,7 @@
         "amount": 29000,
         "payment": "refunded",
         "shipping": "delivered",
+        "address": "견본시 예시구 보기길 21",
         "at": "2026-12-11T12:30:00.000Z"
       },
       {
@@ -1031,6 +1066,7 @@
         "amount": 47000,
         "payment": "paid",
         "shipping": "delivered",
+        "address": "견본시 예시구 예시로 28",
         "at": "2026-12-10T01:15:00.000Z"
       },
       {
@@ -1045,6 +1081,7 @@
         "amount": 33000,
         "payment": "paid",
         "shipping": "delivered",
+        "address": "견본시 예시구 모의대로 35",
         "at": "2026-12-09T04:40:00.000Z"
       },
       {
@@ -1059,6 +1096,7 @@
         "amount": 32000,
         "payment": "paid",
         "shipping": "delivered",
+        "address": "견본시 예시구 가상길 42",
         "at": "2026-12-24T03:40:00.000Z"
       },
       {
@@ -1073,6 +1111,7 @@
         "amount": 52000,
         "payment": "paid",
         "shipping": "shipping",
+        "address": "견본시 예시구 견본로 9",
         "at": "2026-12-23T06:05:00.000Z"
       },
       {
@@ -1087,7 +1126,154 @@
         "amount": 27000,
         "payment": "paid",
         "shipping": "delivered",
+        "address": "견본시 예시구 보기길 16",
         "at": "2026-12-22T09:00:00.000Z"
+      }
+    ]
+  },
+  "returns": {
+    "a": [
+      {
+        "conversation": 1,
+        "orderNo": "OD-20261220-0233",
+        "kind": "exchange",
+        "stage": "pickup_requested",
+        "reason": "허리가 커서 한 치수 작은 것으로 교환을 원하십니다.",
+        "amountDue": 0,
+        "path": [
+          ["received", 190],
+          ["pickup_requested", 170]
+        ]
+      },
+      {
+        "conversation": 4,
+        "orderNo": "OD-20261215-0721",
+        "kind": "return",
+        "stage": "awaiting_deposit",
+        "reason": "소재가 생각과 달라 단순 변심으로 반품하십니다. 반품 배송비는 손님 부담입니다.",
+        "amountDue": 3000,
+        "path": [
+          ["received", 4320],
+          ["pickup_requested", 4300],
+          ["picked_up", 3600],
+          ["inspecting", 3000],
+          ["awaiting_deposit", 2880]
+        ]
+      },
+      {
+        "conversation": 11,
+        "orderNo": "OD-20261218-1650",
+        "kind": "exchange",
+        "stage": "awaiting_deposit",
+        "reason": "시계 줄을 더 긴 가죽 줄로 바꾸며 차액을 내십니다.",
+        "amountDue": 5000,
+        "path": [
+          ["received", 6000],
+          ["pickup_requested", 5900],
+          ["picked_up", 5200],
+          ["inspecting", 4600],
+          ["awaiting_deposit", 4320]
+        ]
+      }
+    ],
+    "b": [
+      {
+        "conversation": 1,
+        "orderNo": "OD-20261221-0602",
+        "kind": "exchange",
+        "stage": "pickup_requested",
+        "reason": "손잡이가 흔들리는 냄비를 같은 상품으로 교환하십니다.",
+        "amountDue": 0,
+        "path": [
+          ["received", 200],
+          ["pickup_requested", 180]
+        ]
+      },
+      {
+        "conversation": 7,
+        "orderNo": "OD-20261217-2020",
+        "kind": "return",
+        "stage": "awaiting_deposit",
+        "reason": "받아 보니 크기가 맞지 않아 반품하십니다. 반품 배송비는 손님 부담입니다.",
+        "amountDue": 3000,
+        "path": [
+          ["received", 4320],
+          ["pickup_requested", 4300],
+          ["picked_up", 3600],
+          ["inspecting", 3000],
+          ["awaiting_deposit", 2880]
+        ]
+      },
+      {
+        "conversation": 4,
+        "orderNo": "OD-20261218-0915",
+        "kind": "exchange",
+        "stage": "awaiting_deposit",
+        "reason": "같은 상품의 큰 크기로 바꾸며 차액을 내십니다.",
+        "amountDue": 5000,
+        "path": [
+          ["received", 6000],
+          ["pickup_requested", 5900],
+          ["picked_up", 5200],
+          ["inspecting", 4600],
+          ["awaiting_deposit", 4320]
+        ]
+      }
+    ]
+  },
+  "deposits": {
+    "a": [
+      {
+        "amount": 3000,
+        "depositor": "정민서",
+        "ago": 1440
+      },
+      {
+        "amount": 4000,
+        "depositor": "서예준",
+        "ago": 2880
+      },
+      {
+        "amount": 6000,
+        "depositor": "김하늘",
+        "ago": 600
+      },
+      {
+        "amount": 3000,
+        "depositor": "박서준",
+        "ago": 3000
+      },
+      {
+        "amount": 3000,
+        "depositor": "정민서",
+        "ago": 28800
+      }
+    ],
+    "b": [
+      {
+        "amount": 3000,
+        "depositor": "탁서윤",
+        "ago": 1440
+      },
+      {
+        "amount": 4000,
+        "depositor": "홍지안",
+        "ago": 2880
+      },
+      {
+        "amount": 6000,
+        "depositor": "문가온",
+        "ago": 600
+      },
+      {
+        "amount": 3000,
+        "depositor": "배수아",
+        "ago": 3000
+      },
+      {
+        "amount": 3000,
+        "depositor": "탁서윤",
+        "ago": 28800
       }
     ]
   }

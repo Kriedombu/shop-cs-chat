@@ -495,7 +495,14 @@ describe("응답 칸", () => {
     for (const i of list.items) assert.deepEqual(sorted(i), SUMMARY_KEYS)
     assert.deepEqual(
       sorted(detail),
-      [...SUMMARY_KEYS, "messages", "order", "review", "webhookLog"].sort(),
+      [
+        ...SUMMARY_KEYS,
+        "messages",
+        "order",
+        "returns",
+        "review",
+        "webhookLog",
+      ].sort(),
     )
     for (const m of detail.messages) assert.deepEqual(sorted(m), MESSAGE_KEYS)
     assert.deepEqual(sorted(reply), ["message"])

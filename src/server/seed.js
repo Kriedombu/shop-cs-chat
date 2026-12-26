@@ -19,8 +19,10 @@ export const TENANTS = /** @type {const} */ (["a", "b"])
  * @typedef {{ author: "customer" | "agent" | "auto", ago: number, body: string, fill?: number }} SeedMessage
  * @typedef {{ channel: "web" | "store" | "email", status: "waiting" | "in_progress" | "done", customer: string, subject?: string, labels?: string[], orderNo?: string, messages: SeedMessage[] }} SeedConversation
  * @typedef {{ customer: string, subject: string, body: string, followUp: string, orderNo?: string }} MockText 모의 발신기 새 문의 글(채널마다 돌려 씀 · 스토어 글은 주문 번호를 실음)
- * @typedef {{ no: string, customer: string, items: { name: string, qty: number }[], amount: number, payment: "paid" | "awaiting_deposit" | "refunded", shipping: "preparing" | "shipping" | "delivered" | "returning" | null, at: string }} SeedOrder
- * @typedef {{ widgets: Record<"a" | "b", string>, hooks: Record<"a" | "b", string>, mockChannel: Record<"store" | "email", MockText[]>, agents: Record<"a" | "b", { account: string, name: string }>, labels: Record<"a" | "b", string[]>, conversations: Record<"a" | "b", SeedConversation[]>, orders: Record<"a" | "b", SeedOrder[]> }} SeedData
+ * @typedef {{ no: string, customer: string, items: { name: string, qty: number }[], amount: number, payment: "paid" | "awaiting_deposit" | "refunded", shipping: "preparing" | "shipping" | "delivered" | "returning" | null, address: string, at: string }} SeedOrder
+ * @typedef {{ conversation: number, orderNo: string, kind: string, stage: string, reason: string, amountDue: number, path: [string, number][] }} SeedReturn 처리 건(B13 — conversation은 그 고객사 시드 대화 차례 · path는 [단계, 몇 분 전])
+ * @typedef {{ amount: number, depositor: string, ago: number }} SeedDeposit 모의 입금(B13)
+ * @typedef {{ widgets: Record<"a" | "b", string>, hooks: Record<"a" | "b", string>, mockChannel: Record<"store" | "email", MockText[]>, agents: Record<"a" | "b", { account: string, name: string }>, labels: Record<"a" | "b", string[]>, conversations: Record<"a" | "b", SeedConversation[]>, orders: Record<"a" | "b", SeedOrder[]>, returns: Record<"a" | "b", SeedReturn[]>, deposits: Record<"a" | "b", SeedDeposit[]> }} SeedData
  */
 
 /** @type {SeedData} */
@@ -64,8 +66,8 @@ export async function seed(
     "INSERT INTO agent (id, tenant_id, account, name) VALUES (?, ?, ?, ?)",
   )
   const putOrder = db.prepare(
-    `INSERT INTO shop_order (tenant_id, no, customer_label, items, amount, payment_status, shipping_status, ordered_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO shop_order (tenant_id, no, customer_label, items, amount, payment_status, shipping_status, address, ordered_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
   const putConversation = db.prepare(
     `INSERT INTO conversation (id, tenant_id, channel, status, customer_label, visitor_id, external_id, subject, state_version, unread, order_no, tag, tag_state, created_at, last_message_at)
@@ -85,6 +87,16 @@ export async function seed(
   const putLabel = db.prepare(
     "INSERT INTO label (id, tenant_id, name, name_key, created_at) VALUES (?, ?, ?, ?, ?)",
   )
+  const putCase = db.prepare(
+    `INSERT INTO return_case (id, tenant_id, no, conversation_id, order_no, kind, stage, reason, amount_due, version, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  )
+  const putCaseStage = db.prepare(
+    "INSERT INTO return_stage (case_id, kind, stage, deposit_id, agent_id, at) VALUES (?, 'stage', ?, NULL, ?, ?)",
+  )
+  const putDeposit = db.prepare(
+    "INSERT INTO deposit (id, tenant_id, amount, depositor_label, deposited_at, case_id, link) VALUES (?, ?, ?, ?, ?, NULL, NULL)",
+  )
   const putConversationLabel = db.prepare(
     "INSERT INTO conversation_label (conversation_id, label_id, tenant_id, created_at) VALUES (?, ?, ?, ?)",
   )
@@ -102,6 +114,7 @@ export async function seed(
         o.amount,
         o.payment,
         o.shipping,
+        o.address,
         o.at,
       )
     // 라벨(B7) — 만든 차례가 색 점 차례(README N48)라 1초씩 앞당겨 차례를 고정 · 이름은 API와 같은 정리를 지남
@@ -121,8 +134,11 @@ export async function seed(
       )
       labelIds.set(name, id)
     })
+    /** @type {string[]} */
+    const conversationIds = []
     for (const c of SEED.conversations[t]) {
       const id = newId("c")
+      conversationIds.push(id)
       // 같은 분에 쓴 글의 순서를 지키려고 뒤 글일수록 1밀리초씩 늦춘다
       const times = c.messages.map((m, i) => now - m.ago * 60_000 + i)
       const iso = (/** @type {number} */ ms) => new Date(ms).toISOString()
@@ -211,6 +227,32 @@ export async function seed(
         ),
       )
     }
+    // 처리 건 · 모의 입금(B13 · 결정 D-050 R13) — 이력은 접수부터 지금 단계까지 · 시각은 「몇 분 전」 · 판 번호는 이력 줄 수
+    const minutesAgo = (/** @type {number} */ m) =>
+      new Date(now - m * 60_000).toISOString()
+    SEED.returns[t].forEach((r, i) => {
+      const id = newId("r")
+      const first = minutesAgo(r.path[0][1])
+      const last = minutesAgo(r.path[r.path.length - 1][1])
+      putCase.run(
+        id,
+        t,
+        i + 1,
+        conversationIds[r.conversation],
+        r.orderNo,
+        r.kind,
+        r.stage,
+        r.reason,
+        r.amountDue,
+        r.path.length,
+        first,
+        last,
+      )
+      for (const [stage, ago] of r.path)
+        putCaseStage.run(id, stage, agentId, minutesAgo(ago))
+    })
+    for (const d of SEED.deposits[t])
+      putDeposit.run(newId("d"), t, d.amount, d.depositor, minutesAgo(d.ago))
     await yieldLoop()
   }
 }

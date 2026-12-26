@@ -264,10 +264,19 @@ dialog.a-dialog::backdrop {
   }
 }
 
-/* SC-7은 같은 셸의 쪽 틀(page) — 768 이상은 쪽 높이가 고정이라 본문째 스크롤 */
+/* SC-7 · SC-4 · SC-4.1 · SC-4.2는 같은 셸의 쪽 틀(page) — 768 이상은 쪽 높이가 고정이라 본문째 스크롤.
+   열은 내용 높이대로(인박스 열의 높이 규칙 — main 칸 잘림 · side 칸 스크롤 — 은 인박스 틀 몫. SC-4.1은 와이어프레임대로 main · side 열을 써
+   그 규칙을 받아 1280 · 768에서 처리 기록이 잘렸다 — B13 화면 시험 T-140) */
 @media (min-width: 768px) {
   .a-root .w-frame[data-frame="page"] .w-body {
     overflow-y: auto;
+    align-items: flex-start;
+  }
+
+  .a-root .w-frame[data-frame="page"] .w-col[data-key] {
+    flex-shrink: 0;
+    overflow: visible;
+    min-block-size: 100%;
   }
 }
 
@@ -283,4 +292,40 @@ dialog.a-dialog::backdrop {
 .a-order-link > .s-row > .s-field {
   flex: 1 1 auto;
   min-inline-size: 0;
+}
+
+/* SC-4 · SC-4.1 · SC-4.2 교환 · 환불 · 입금 대조(순서 B13 · 결정 D-050) — 금액 다름 · 입금 없음 줄 강조(R10) · 상세 머리 동작은 오른쪽 끝 */
+.a-root .s-table tr[data-tone="warning"] > td {
+  background: var(--warning-soft);
+}
+
+.a-root .s-table tr[data-tone="danger"] > td {
+  background: var(--danger-soft);
+}
+
+.a-rethead {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.a-retacts {
+  margin-inline-start: auto;
+  flex-wrap: wrap;
+}
+
+.a-retdetail,
+.a-retpanel,
+.a-retcard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kui-space-3);
+}
+
+.a-retcard > .s-btn {
+  align-self: start;
+}
+
+.a-reconrow {
+  flex-wrap: wrap;
+  align-items: center;
 }
