@@ -5,7 +5,14 @@ import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { call, login as apiLogin } from "../deploy/probe.mjs"
 import { CHECKS, runCheck } from "./checks.mjs"
-import { ENGINES, launchEngine, short } from "./kit.mjs"
+import {
+  authState,
+  ENGINES,
+  launchEngine,
+  LOGIN_BUDGET,
+  loginBurst,
+  short,
+} from "./kit.mjs"
 import { classify, failing, table } from "./limits.mjs"
 
 /** 원문의 사람 몫 · 게이트 몫 — 여기서 돌리지 않음(표 아래 · 협업 요청) */
@@ -56,7 +63,22 @@ export async function runChecklist(base, o) {
       })
       continue
     }
+    /** @type {number[]} */
+    const logins = []
     try {
+      let auth
+      try {
+        logins.push(Date.now())
+        auth = await authState(browser, base)
+      } catch (e) {
+        results.push({
+          id: "공용 로그인",
+          engine,
+          verdict: "확인 못 함",
+          detail: short(e),
+        })
+        continue
+      }
       for (const c of checks) {
         const lines = await runCheck(c, {
           browser,
@@ -65,6 +87,8 @@ export async function runChecklist(base, o) {
           dir: o.dir,
           secure: o.secure,
           created,
+          auth,
+          logins,
         })
         for (const l of lines)
           results.push({
@@ -73,6 +97,14 @@ export async function runChecklist(base, o) {
             ...classify(c.id, engine, l.verdict, l.detail),
           })
       }
+      // 점검 도구가 로그인 빈도 한도에 다가가면 결함 — 한도에 걸린 점검은 「확인 못 함」으로 멈추므로 그 전에 알림
+      const burst = loginBurst(logins)
+      results.push({
+        id: "도구 로그인 빈도",
+        engine,
+        verdict: burst <= LOGIN_BUDGET ? "통과" : "결함",
+        detail: `1분 창 로그인 최대 ${burst}번(예산 ${LOGIN_BUDGET} — 서버 한도 20의 절반) · 모두 ${logins.length}번`,
+      })
     } finally {
       await browser.close().catch(() => {})
     }

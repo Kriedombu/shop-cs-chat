@@ -9,7 +9,7 @@ export const MARK = "[배포 확인]"
 const TENANTS = /** @type {const} */ (["a", "b"])
 
 /**
- * @typedef {{ server: string, shops: { a: string, b: string } }} Base
+ * @typedef {{ server: string, shops: { a: string, b: string }, selfSigned?: boolean }} Base
  * @typedef {{ status: number, headers: Headers, json: any, text: string, setCookie: string[] }} Reply
  * @typedef {{ problems: string[], notes: string[], changed: string[] }} Report
  */

@@ -9,6 +9,7 @@ import { visitorNew } from "../../test/helpers/visitor.mjs"
 import { MARK } from "../deploy/probe.mjs"
 import {
   bubbles,
+  enter,
   focused,
   hOverflow,
   login,
@@ -33,7 +34,9 @@ import {
  *   dir: string,
  *   secure: boolean,
  *   created: string[],
- * }} Env created: 만든 대화(끝에 닫음)
+ *   auth: Awaited<ReturnType<import("./kit.mjs").Context["storageState"]>>,
+ *   logins: number[],
+ * }} Env auth: 공용 로그인 상태(kit authState) · logins: 로그인 요청 시각(1분 창 수 — run.mjs) created: 만든 대화(끝에 닫음)
  */
 /** @typedef {{ id: string, run: (env: Env) => Promise<Line[]> }} Check */
 
@@ -55,6 +58,8 @@ const SEND = ".a-reply .s-btn[data-v='primary']"
 const REPLY = ".a-reply textarea"
 const ROW = "a.s-item"
 const THREAD = ".a-msgs .s-msgs"
+/** 답장 실패 띠의 「다시 보내기」(inbox.js — 답장 자리의 위험 띠 + 동작 단추) */
+const RESEND = ".a-reply .s-banner[data-tone='danger'] .s-btn"
 
 /**
  * 맥락 하나로 할 일 — 끝나면 닫음 · 쪽 감시 줄을 돌려줌
@@ -63,14 +68,72 @@ const THREAD = ".a-msgs .s-msgs"
  * @param {(page: import("playwright").Page, ctx: import("playwright").BrowserContext, bad: string[]) => Promise<T>} fn
  */
 async function inContext(env, o, fn) {
-  const ctx = await newContext(env.browser, o)
+  const ctx = await newContext(env.browser, {
+    ...(env.base.selfSigned ? { ignoreHTTPSErrors: true } : {}),
+    ...o,
+  })
+  const shared = Boolean(o.storageState)
+  /** @type {string[]} */
+  const reused = []
+  ctx.on("request", (r) => {
+    const path = new URL(r.url()).pathname
+    if (r.method() !== "POST" || !/^\/api\/session(\/logout)?$/.test(path))
+      return
+    if (path === "/api/session") env.logins.push(Date.now())
+    // 공용 상태 맥락에서 다시 로그인 · 로그아웃하면 서버가 공용 세션을 지움(auth.js — 다시 로그인은 앞 세션을 지움) → 뒤 점검이 모두 「세션 끝남」
+    if (shared) reused.push(path)
+  })
+  // 멈췄을 때 그 순간을 남김 — 주소 · 보이는 글 · 그림 · 로그인 응답 상태(원인을 짐작하지 않고 보려고 · 2026-12-26 Firefox 10 멈춤)
+  /** @type {string[]} */
+  const logins = []
+  ctx.on("response", (r) => {
+    if (
+      r.request().method() === "POST" &&
+      new URL(r.url()).pathname === "/api/session"
+    )
+      logins.push(
+        `${r.status()}${r.headers()["retry-after"] ? ` Retry-After ${r.headers()["retry-after"]}` : ""}`,
+      )
+  })
+  /** @type {import("playwright").Page | null} */
+  let page = null
   try {
-    const page = await openPage(ctx)
-    return await fn(page, ctx, watch(page))
+    page = await openPage(ctx)
+    const out = await fn(page, ctx, watch(page))
+    if (reused.length)
+      throw new Error(
+        `공용 로그인 맥락에서 ${reused.join(" · ")} — 공용 세션이 지워짐(이 점검은 signed 없이 따로 로그인)`,
+      )
+    return out
+  } catch (e) {
+    const p = page
+    const at = p
+      ? await (async () => {
+          const text = (
+            await p
+              .locator("body")
+              .innerText({ timeout: 3_000 })
+              .catch(() => "")
+          )
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 120)
+          const file = await shot(
+            p,
+            env.dir,
+            `멈춤-${env.engine}-${stamp().replaceAll(":", "")}`,
+          ).catch(() => "")
+          return ` · 그때 주소 ${new URL(p.url()).pathname} · 글 「${text}」 · 로그인 응답 ${logins.join(" / ") || "없음"}${file ? ` · 그림 ${file.split("/").pop()}` : ""}`
+        })()
+      : ""
+    throw new Error(`${short(e)}${at}`, { cause: e })
   } finally {
     await ctx.close().catch(() => {})
   }
 }
+
+/** 공용 로그인 상태로 여는 맥락 옵션 — 로그인한 인박스만 필요한 점검(로그인 · 로그아웃이 대상인 점검은 쓰지 않음) @param {Env} env @param {import("playwright").BrowserContextOptions} [o] */
+const signed = (env, o = {}) => ({ storageState: env.auth, ...o })
 
 /** 위젯 저장소의 대화 ID(막혔으면 null) @param {import("playwright").Frame} f @param {string} widget */
 const widgetConversation = (f, widget) =>
@@ -151,9 +214,9 @@ export const CHECKS = [
         [1280, 360].map((w) =>
           inContext(
             env,
-            { viewport: { width: w, height: 800 } },
+            signed(env, { viewport: { width: w, height: 800 } }),
             async (page) => {
-              await login(page, env.base, "a")
+              await enter(page, env.base)
               const row = page.locator(ROW).first()
               const id = await row.getAttribute("data-id")
               await row.click()
@@ -188,8 +251,8 @@ export const CHECKS = [
       /** @type {Line[]} */
       const out = []
       out.push(
-        await inContext(env, {}, async (page) => {
-          await login(page, env.base, "a")
+        await inContext(env, signed(env, {}), async (page) => {
+          await enter(page, env.base)
           const tabs = page.locator("[role='tab']")
           const n = await tabs.count()
           let pick = -1
@@ -225,8 +288,8 @@ export const CHECKS = [
         }),
       )
       out.push(
-        await inContext(env, {}, async (page) => {
-          await login(page, env.base, "a")
+        await inContext(env, signed(env, {}), async (page) => {
+          await enter(page, env.base)
           const row = page.locator(ROW).nth(1)
           const id = await row.getAttribute("data-id")
           const direct = await openPage(page.context())
@@ -277,9 +340,9 @@ export const CHECKS = [
     run: (env) =>
       inContext(
         env,
-        { viewport: { width: 360, height: 560 } },
+        signed(env, { viewport: { width: 360, height: 560 } }),
         async (page) => {
-          await login(page, env.base, "a")
+          await enter(page, env.base)
           await scrollListToEnd(page)
           const before = await listScroll(page)
           if (before.max <= 0)
@@ -313,8 +376,8 @@ export const CHECKS = [
   {
     id: "4 새 탭",
     run: (env) =>
-      inContext(env, {}, async (page, ctx) => {
-        await login(page, env.base, "a")
+      inContext(env, signed(env, {}), async (page, ctx) => {
+        await enter(page, env.base)
         /** @type {Line[]} */
         const out = []
         for (const [how, opts] of /** @type {const} */ ([
@@ -349,14 +412,14 @@ export const CHECKS = [
       /** @type {Line[]} */
       const out = []
       out.push(
-        await inContext(env, {}, async (page) => {
+        await inContext(env, signed(env, {}), async (page) => {
           const v = await visitorNew(
             env.base.server,
             `${MARK} 두 번 누르기 ${env.engine} ${stamp()}`,
             seed.widgets.a,
           )
           env.created.push(v.conversationId)
-          await login(page, env.base, "a")
+          await enter(page, env.base)
           await page.goto(`${env.base.server}/inbox/c/${v.conversationId}`)
           await page.locator(REPLY).waitFor({ timeout: 15_000 })
           const text = `${MARK} 상담원 두 번 ${stamp()}`
@@ -434,18 +497,14 @@ export const CHECKS = [
             .locator("button[data-account]")
             .first()
             .waitFor({ timeout: 30_000 })
+          const onAccount0 = () =>
+            page.evaluate(
+              () =>
+                document.activeElement?.hasAttribute("data-account") ?? false,
+            )
+          /** @type {Awaited<ReturnType<typeof focused>>} */
           let f = null
-          for (
-            let i = 0;
-            i < 12 &&
-            !(
-              (f?.tag === "button" && /데모|계정|상담/.test(f.label + "")) ||
-              (await page.evaluate(() =>
-                document.activeElement?.hasAttribute("data-account"),
-              ))
-            );
-            i++
-          ) {
+          for (let i = 0; i < 12 && !(await onAccount0()); i++) {
             await page.keyboard.press("Tab")
             f = await focused(page)
           }
@@ -459,8 +518,8 @@ export const CHECKS = [
         }),
       )
       out.push(
-        await inContext(env, {}, async (page) => {
-          await login(page, env.base, "a")
+        await inContext(env, signed(env, {}), async (page) => {
+          await enter(page, env.base)
           await page.evaluate(() =>
             /** @type {HTMLElement} */ (document.activeElement)?.blur(),
           )
@@ -612,14 +671,14 @@ export const CHECKS = [
     async run(env) {
       /** @param {string} tz */
       const times = (tz) =>
-        inContext(env, { timezoneId: tz }, async (page) => {
-          await login(page, env.base, "a")
+        inContext(env, signed(env, { timezoneId: tz }), async (page) => {
+          await enter(page, env.base)
           return page.$$eval(ROW, (es) =>
             es
               .slice(0, 6)
               .map(
                 (e) =>
-                  `${e.getAttribute("data-id")} ${e.querySelector("time")?.textContent?.trim() ?? ""}`,
+                  `${e.getAttribute("data-id")} ${e.querySelector(".s-row .s-text[data-size='x']")?.textContent?.trim() ?? ""}`,
               ),
           )
         })
@@ -629,7 +688,10 @@ export const CHECKS = [
       const hasTime = seoul.some((x) =>
         /\d/.test(x.split(" ").slice(1).join(" ")),
       )
-      if (!hasTime) return [unknown("목록 줄에서 시각 글(time)을 찾지 못함")]
+      if (!hasTime)
+        return [
+          unknown("목록 줄에서 시각 글(.s-text[data-size=x])을 찾지 못함"),
+        ]
       return [
         judge(
           same,
@@ -644,8 +706,8 @@ export const CHECKS = [
       /** @type {Line[]} */
       const out = []
       out.push(
-        await inContext(env, {}, async (page, ctx) => {
-          await login(page, env.base, "a")
+        await inContext(env, signed(env, {}), async (page, ctx) => {
+          await enter(page, env.base)
           await ctx.setOffline(true)
           const off = await until(
             async () => {
@@ -731,14 +793,14 @@ export const CHECKS = [
       const isPost = (/** @type {import("playwright").Request} */ r) =>
         r.method() === "POST" && /\/messages$/.test(new URL(r.url()).pathname)
       out.push(
-        await inContext(env, {}, async (page) => {
+        await inContext(env, signed(env, {}), async (page) => {
           const v = await visitorNew(
             env.base.server,
             `${MARK} 끊기 ${env.engine} ${stamp()}`,
             seed.widgets.a,
           )
           env.created.push(v.conversationId)
-          await login(page, env.base, "a")
+          await enter(page, env.base)
           await page.goto(`${env.base.server}/inbox/c/${v.conversationId}`)
           await page.locator(REPLY).waitFor({ timeout: 15_000 })
           let cut = 0
@@ -750,21 +812,19 @@ export const CHECKS = [
           const text = `${MARK} 끊긴 답 ${stamp()}`
           await page.fill(REPLY, text)
           await page.click(SEND)
-          const failed = await page
-            .locator(".s-msg[data-st='fail'] .s-mf button")
-            .waitFor({ timeout: 15_000 })
-            .then(
-              () => true,
-              () => false,
-            )
+          const again = page.locator(RESEND)
+          const failed = await again.waitFor({ timeout: 15_000 }).then(
+            () => true,
+            () => false,
+          )
           if (!failed)
             return defect(
-              "대화 답장: 요청이 끊겼는데 「보내지 못함 · 다시 보내기」가 15초 안에 안 보임",
+              `대화 답장: 요청이 끊겼는데 답장 자리의 「${T.resend}」 띠가 15초 안에 안 보임`,
             )
-          await page.click(".s-msg[data-st='fail'] .s-mf button")
+          await again.click()
           const sent = await until(
             async () =>
-              (await page.locator(".s-msg[data-st='fail']").count()) === 0 &&
+              (await page.locator(RESEND).count()) === 0 &&
               (await bubbles(page, text)) === 1,
             { what: "다시 보내기", timeoutMs: 15_000 },
           ).catch(() => false)
@@ -818,8 +878,8 @@ export const CHECKS = [
   {
     id: "11 느린 연결",
     run: (env) =>
-      inContext(env, {}, async (page) => {
-        await login(page, env.base, "a")
+      inContext(env, signed(env, {}), async (page) => {
+        await enter(page, env.base)
         let held = 0
         await page.route("**/api/inbox/conversations**", async (route) => {
           if (route.request().method() === "GET" && held++ === 0)
@@ -857,41 +917,63 @@ export const CHECKS = [
     {
       label: "좁은 폭 320",
       o: { viewport: { width: 320, height: 640 } },
-      css: "",
+      big: false,
     },
     {
       label: "확대 200%",
       o: { viewport: { width: 640, height: 400 }, deviceScaleFactor: 2 },
-      css: "",
+      big: false,
     },
     {
       label: "글자만 크게(기본 글자 200%)",
       o: {},
-      css: "html{font-size:200% !important}",
+      big: true,
     },
   ].map((m) => ({
     id: `12 ${m.label}`,
     /** @param {Env} env */
     run: (env) =>
-      inContext(env, m.o, async (page) => {
+      inContext(env, signed(env, m.o), async (page) => {
         /** @type {Line[]} */
         const out = []
+        // 기본 글자 200% — 쪽 CSP(style-src 'self')가 끼운 <style>을 막으므로 CSSOM으로 뿌리 글자 크기를 바꿈(쪽 스크립트가 아님 · CSP 밖)
+        /** @param {import("playwright").Page | import("playwright").Frame} p */
+        const enlarge = (p) =>
+          p.evaluate(() =>
+            document.documentElement.style.setProperty(
+              "font-size",
+              "200%",
+              "important",
+            ),
+          )
+        /** @param {import("playwright").Page | import("playwright").Frame} p */
+        const bodyPx = (p) =>
+          p.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize))
         const style = async () => {
-          if (m.css) await page.addStyleTag({ content: m.css })
+          if (m.big) await enlarge(page)
         }
         await page.goto(`${env.base.server}/login`)
         await page
           .locator("button[data-account]")
           .first()
           .waitFor({ timeout: 30_000 })
+        const before = await bodyPx(page)
         await style()
+        if (m.big) {
+          const after = await bodyPx(page)
+          out.push(
+            seen(
+              `기본 글자 200%: 본문 글자 ${before}px → ${after}px${after === before ? " — 글자 크기가 px 토큰이라 그대로(글자 키우기는 브라우저 확대 200% 줄이 봄 · WCAG 1.4.4)" : ""}`,
+            ),
+          )
+        }
         out.push(
           judge(
             (await hOverflow(page)) <= 1,
             `로그인 가로 넘침 ${await hOverflow(page)}px`,
           ),
         )
-        await login(page, env.base, "a")
+        await enter(page, env.base)
         await style()
         out.push(
           judge(
@@ -911,7 +993,7 @@ export const CHECKS = [
         for (const t of /** @type {const} */ (["a", "b"])) {
           const f = await openWidget(page, env.base.shops[t])
           await style()
-          if (m.css) await f.addStyleTag({ content: m.css })
+          if (m.big) await enlarge(f)
           const shop = await hOverflow(page)
           const win = await hOverflow(f)
           out.push(
@@ -934,7 +1016,7 @@ export const CHECKS = [
         ["강제 색", { forcedColors: "active" }],
       ])) {
         out.push(
-          await inContext(env, o, async (page) => {
+          await inContext(env, signed(env, o), async (page) => {
             await page.goto(`${env.base.server}/login`)
             await page
               .locator("button[data-account]")
@@ -952,7 +1034,7 @@ export const CHECKS = [
             const files = [
               await shot(page, env.dir, `${env.engine}-${name}-로그인`),
             ]
-            await login(page, env.base, "a")
+            await enter(page, env.base)
             await page.locator(ROW).first().click()
             await page.locator(THREAD).waitFor({ timeout: 10_000 })
             files.push(await shot(page, env.dir, `${env.engine}-${name}-대화`))
@@ -970,7 +1052,7 @@ export const CHECKS = [
   {
     id: "13 움직임 줄이기",
     run: (env) =>
-      inContext(env, { reducedMotion: "reduce" }, async (page) => {
+      inContext(env, signed(env, { reducedMotion: "reduce" }), async (page) => {
         /** 지금 도는 움직임 중 0.05초 넘는 것 @param {import("playwright").Page | import("playwright").Frame} p */
         const moving = (p) =>
           p.evaluate(() =>
@@ -986,7 +1068,7 @@ export const CHECKS = [
               })
               .filter((a) => a.ms > 50),
           )
-        await login(page, env.base, "a")
+        await enter(page, env.base)
         await page.locator(ROW).first().click()
         await page.getByRole("button", { name: T.changeStatus }).click()
         const inbox = await moving(page)
@@ -1066,7 +1148,16 @@ export const CHECKS = [
               await gate
               await route.continue()
             })
-            await page.goto(url, { waitUntil: "domcontentloaded" })
+            // 모듈 스크립트(defer와 같음)는 DOMContentLoaded를 붙잡는다 — 스크립트를 쥔 동안에는 그 사건이 오지 않으므로
+            //   응답이 오면(commit) 파싱이 끝나 readyState가 interactive가 될 때까지 다시 봄
+            await page.goto(url, { waitUntil: "commit" })
+            await until(
+              async () =>
+                (await page
+                  .evaluate(() => document.readyState)
+                  .catch(() => "loading")) !== "loading",
+              { what: "파싱 끝(스크립트는 쥔 채)", timeoutMs: 15_000 },
+            )
             // 스크립트가 붙기 전에 누를 수 있는 것 — 있으면 누르거나 쓴 뒤 붙고 나서 그대로인지
             const early = await page.$$eval(
               "button:not([disabled]), input, textarea, [contenteditable='true']",
@@ -1094,31 +1185,49 @@ export const CHECKS = [
   },
   {
     id: "16 아이폰 입력 칸 글자",
+    // 터치 기기 맥락(아이폰 폭 · 터치 — Firefox는 isMobile을 받지 않음) — 앱은 `pointer: coarse`에서만 입력 글자를 16px로(T-208)
     run: (env) =>
-      inContext(env, {}, async (page) => {
-        /** @param {import("playwright").Page | import("playwright").Frame} p */
-        const sizes = (p) =>
-          p.$$eval("input:not([type='hidden']), textarea, select", (es) =>
-            es
-              .filter(
-                (e) => /** @type {HTMLElement} */ (e).offsetParent !== null,
-              )
-              .map((e) => parseFloat(getComputedStyle(e).fontSize)),
+      inContext(
+        env,
+        signed(env, {
+          viewport: { width: 390, height: 844 },
+          hasTouch: true,
+          ...(env.engine === "firefox" ? {} : { isMobile: true }),
+        }),
+        async (page) => {
+          /** @param {import("playwright").Page | import("playwright").Frame} p */
+          const sizes = (p) =>
+            p.$$eval("input:not([type='hidden']), textarea, select", (es) =>
+              es
+                .filter(
+                  (e) => /** @type {HTMLElement} */ (e).offsetParent !== null,
+                )
+                .map((e) => parseFloat(getComputedStyle(e).fontSize)),
+            )
+          await enter(page, env.base)
+          const coarse = await page.evaluate(
+            () => matchMedia("(pointer: coarse)").matches,
           )
-        await login(page, env.base, "a")
-        await page.locator(ROW).first().click()
-        await page.locator(REPLY).waitFor({ timeout: 10_000 })
-        const inbox = await sizes(page)
-        const f = await openWidget(page, env.base.shops.a)
-        const widget = await sizes(f)
-        const small = [...inbox, ...widget].filter((x) => x < 16)
-        return [
-          judge(
-            small.length === 0,
-            `보이는 입력 칸 ${inbox.length + widget.length} 가운데 16px 미만 ${small.length}${small.length ? `(${[...new Set(small)].join(" · ")}px)` : ""} — 인박스 ${inbox.join("/")} · 위젯 ${widget.join("/")}`,
-          ),
-        ]
-      }),
+          if (!coarse)
+            return [
+              unknown(
+                `${env.engine}: 터치 맥락에서도 (pointer: coarse)가 아님 — 이 엔진으로는 아이폰 글자 크기를 흉내 내지 못함(실기기 몫)`,
+              ),
+            ]
+          await page.locator(ROW).first().click()
+          await page.locator(REPLY).waitFor({ timeout: 10_000 })
+          const inbox = await sizes(page)
+          const f = await openWidget(page, env.base.shops.a)
+          const widget = await sizes(f)
+          const small = [...inbox, ...widget].filter((x) => x < 16)
+          return [
+            judge(
+              small.length === 0,
+              `터치 맥락 보이는 입력 칸 ${inbox.length + widget.length} 가운데 16px 미만 ${small.length}${small.length ? `(${[...new Set(small)].join(" · ")}px)` : ""} — 인박스 ${inbox.join("/")} · 위젯 ${widget.join("/")}`,
+            ),
+          ]
+        },
+      ),
   },
   {
     id: "L 로그아웃 뒤 뒤로",
@@ -1196,7 +1305,7 @@ export const CHECKS = [
   {
     id: "D HTTPS · Secure 쿠키 · 혼합 콘텐츠",
     run: (env) =>
-      inContext(env, {}, async (page, ctx) => {
+      inContext(env, signed(env, {}), async (page, ctx) => {
         if (!env.secure)
           return [seen("로컬 http — 공개 주소(check:deploy after)에서 봄")]
         /** @type {string[]} */
@@ -1204,7 +1313,7 @@ export const CHECKS = [
         page.on("request", (r) => {
           if (r.url().startsWith("http://")) http.push(r.url().slice(0, 80))
         })
-        await login(page, env.base, "a")
+        await enter(page, env.base)
         await openWidget(page, env.base.shops.a)
         const cookies = await ctx.cookies(env.base.server)
         const weak = cookies

@@ -43,7 +43,14 @@ import {
 } from "./judge.mjs"
 import { call, probe } from "./probe.mjs"
 import { failLine, sh } from "./sh.mjs"
-import { LOCAL_PORT, RENDER, SHOPS, TRUST_PROXY } from "./target.mjs"
+import {
+  LOCAL_BACK_PORT,
+  LOCAL_PORT,
+  RENDER,
+  SHOPS,
+  TRUST_PROXY,
+} from "./target.mjs"
+import { startTlsFront } from "./tls-front.mjs"
 
 /** @typedef {import("./probe.mjs").Base} Base */
 
@@ -180,7 +187,10 @@ export async function after(base, o) {
   for (const n of p.notes) say(`· ${n}`)
   changed.push(...p.changed)
 
-  const browser = await launch({ blockThirdPartyCookies: true })
+  const browser = await launch({
+    blockThirdPartyCookies: true,
+    acceptInsecureCerts: Boolean(base.selfSigned),
+  })
   try {
     for (const t of /** @type {const} */ (["a", "b"])) {
       const f = await conversationFlow(browser, base, t, o.secure)
@@ -432,22 +442,34 @@ const LOCAL_SHOP_PORTS = { a: 4311, b: 4312 }
 
 /** 배포 전 판정 장치 확인 @returns {Promise<number>} */
 async function local() {
-  const server = `http://127.0.0.1:${LOCAL_PORT}`
+  // 브라우저 · 확인 요청은 HTTPS 앞단(LOCAL_PORT)으로 — 세션 쿠키 __Host- · Secure를 엔진 셋이 같은 조건으로 받게(tls-front.mjs)
+  const server = `https://127.0.0.1:${LOCAL_PORT}`
   const extra = JSON.parse(process.env.DEPLOY_LOCAL_SERVER_ENV ?? "{}")
   if (Object.keys(extra).length)
     say(`· 위반 주입 — 서버 환경에 ${Object.keys(extra).join(" · ")}`)
-  const sv = await startServer({
-    port: LOCAL_PORT,
-    env: {
-      APP_ORIGIN: server,
-      SHOP_ORIGINS_A: shopOrigin("a", LOCAL_SHOP_PORTS.a),
-      SHOP_ORIGINS_B: shopOrigin("b", LOCAL_SHOP_PORTS.b),
-      ...extra,
-    },
-  })
+  // node fetch(HTTP 확인 · 만든 대화 닫기)가 자체 서명 인증서를 받게 — 이 꼴 동안만 · 상대는 127.0.0.1의 앞단뿐(끝나면 되돌림)
+  const tlsBefore = process.env.NODE_TLS_REJECT_UNAUTHORIZED
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+  /** @type {Awaited<ReturnType<typeof startTlsFront>> | null} */
+  let front = null
+  /** @type {Awaited<ReturnType<typeof startServer>> | null} */
+  let sv = null
   /** @type {Awaited<ReturnType<typeof startShops>> | null} */
   let shops = null
   try {
+    front = await startTlsFront({
+      port: LOCAL_PORT,
+      target: `http://127.0.0.1:${LOCAL_BACK_PORT}`,
+    })
+    sv = await startServer({
+      port: LOCAL_BACK_PORT,
+      env: {
+        APP_ORIGIN: server,
+        SHOP_ORIGINS_A: shopOrigin("a", LOCAL_SHOP_PORTS.a),
+        SHOP_ORIGINS_B: shopOrigin("b", LOCAL_SHOP_PORTS.b),
+        ...extra,
+      },
+    })
     await sv.waitEvent("boot.api_open")
     shops = await startShops({
       server,
@@ -456,15 +478,23 @@ async function local() {
         { key: "b", port: LOCAL_SHOP_PORTS.b },
       ],
     })
+    // secure: false — 쇼핑몰 쪽은 로컬 http라 혼합 콘텐츠 · http 요청 줄은 운영(after)에서만 봄
     return await after(
-      { server, shops: { a: shops.url.a, b: shops.url.b } },
+      {
+        server,
+        shops: { a: shops.url.a, b: shops.url.b },
+        selfSigned: true,
+      },
       { secure: false, render: false },
     )
   } finally {
     await cleanup({ note: say }, [
       ["쇼핑몰 닫기", () => shops?.stop()],
-      ["서버 끄기", () => sv.stop()],
+      ["서버 끄기", () => sv?.stop()],
+      ["HTTPS 앞단 닫기", () => front?.stop()],
     ])
+    if (tlsBefore === undefined) delete process.env.NODE_TLS_REJECT_UNAUTHORIZED
+    else process.env.NODE_TLS_REJECT_UNAUTHORIZED = tlsBefore
   }
 }
 

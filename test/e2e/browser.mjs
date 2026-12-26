@@ -5,11 +5,13 @@ import puppeteer from "puppeteer"
 import { cleanup } from "../helpers/cleanup.mjs"
 
 /**
- * @param {{ blockThirdPartyCookies?: boolean }} [o] 제3자 쿠키 막기(T-46 — Chrome 시험 플래그: 분할하지 않은 제3자 쿠키를 막음 · README N16에서 잰 값)
+ * @param {{ blockThirdPartyCookies?: boolean, acceptInsecureCerts?: boolean }} [o] 제3자 쿠키 막기(T-46 — Chrome 시험 플래그: 분할하지 않은 제3자 쿠키를 막음 · README N16에서 잰 값)
  */
 export async function launch(o = {}) {
   return puppeteer.launch({
     timeout: 30_000,
+    // 로컬 배포 확인의 HTTPS 앞단(자체 서명 — scripts/deploy/tls-front.mjs)만 켬
+    ...(o.acceptInsecureCerts ? { acceptInsecureCerts: true } : {}),
     // 파이프로 붙음(시험 위생 ④) — 띄운 node가 SIGKILL 등으로 죽으면 파이프가 닫혀 Chrome도 끝남.
     //   기본(웹소켓)은 Chrome을 따로 프로세스 묶음으로 띄워(@puppeteer/browsers detached) 실행기가 묶음째 끊어도 닿지 않고,
     //   node의 종료 처리기가 돌지 못하면 고아로 남는다(2026-12-26 잼: node SIGKILL 뒤 기본 · detached:false는 남음 · pipe는 끝남 —

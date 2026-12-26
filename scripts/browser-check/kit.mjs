@@ -12,7 +12,7 @@ export { seed, until }
 /** @typedef {import("playwright").Page} Page */
 /** @typedef {import("playwright").Frame} Frame */
 /** @typedef {import("playwright").BrowserContext} Context */
-/** @typedef {{ server: string, shops: { a: string, b: string } }} Base */
+/** @typedef {{ server: string, shops: { a: string, b: string }, selfSigned?: boolean }} Base selfSigned: 로컬 HTTPS 앞단(자체 서명 — 인증서 오류를 받아 넘김) */
 
 export const ENGINES = /** @type {const} */ (["chromium", "firefox", "webkit"])
 
@@ -62,6 +62,43 @@ export async function login(page, base, t) {
   const btn = page.locator(`button[data-account="${seed.agents[t].account}"]`)
   await btn.click({ timeout: 30_000 })
   await page.locator("a.s-item").first().waitFor({ timeout: 30_000 })
+}
+
+/** 공용 로그인 상태로 연 맥락 → 인박스 목록(로그인 요청을 보내지 않음 — 서버 로그인 빈도 한도 · 2026-12-26 Firefox 10 429) @param {Page} page @param {Base} base */
+export async function enter(page, base) {
+  await page.goto(`${base.server}/inbox`)
+  await page.locator("a.s-item").first().waitFor({ timeout: 30_000 })
+}
+
+/**
+ * 엔진마다 한 번 로그인해 상태를 저장 — 로그인한 인박스만 필요한 점검은 이 상태로 시작(Playwright 공식 「Authentication — reuse signed-in state」)
+ * @param {import("playwright").Browser} browser @param {Base} base
+ * @returns {Promise<Awaited<ReturnType<Context["storageState"]>>>}
+ */
+export async function authState(browser, base) {
+  const ctx = await newContext(browser, {
+    ...(base.selfSigned ? { ignoreHTTPSErrors: true } : {}),
+  })
+  try {
+    await login(await openPage(ctx), base, "a")
+    return await ctx.storageState()
+  } finally {
+    await ctx.close().catch(() => {})
+  }
+}
+
+/** 로그인 빈도 한도(서버 LOGIN_LIMIT — 같은 IP 1분)의 절반 — 점검 도구가 넘으면 결함(한도에 걸려 점검이 멈추기 전에 알림) */
+export const LOGIN_BUDGET = 10
+
+/** 어느 1분 창 안의 로그인 요청 최대 수 @param {number[]} times ms */
+export function loginBurst(times) {
+  const t = [...times].sort((a, b) => a - b)
+  let most = 0
+  for (let i = 0, j = 0; i < t.length; i++) {
+    while (t[i] - t[j] >= 60_000) j++
+    most = Math.max(most, i - j + 1)
+  }
+  return most
 }
 
 /** 위젯 틀(쇼핑몰 쪽 안 iframe) @param {Page} page */

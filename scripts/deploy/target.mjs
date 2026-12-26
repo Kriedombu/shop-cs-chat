@@ -46,6 +46,8 @@ export const FORBIDDEN_ENV = ["AI_MODE", "ANTHROPIC_API_KEY", "LAYOUT_PREVIEW"]
 
 /** 로컬 컨테이너 확인 포트(deploy:env — 서버 4310 · 쇼핑몰 4311-4312 · 재현 장면 4315-4318 · 견본 찍기 4319 · 시험 4320-4349와 겹치지 않음) */
 export const LOCAL_PORT = 4314
+/** 로컬 배포 확인의 뒤쪽 서버(http) — 브라우저는 LOCAL_PORT의 HTTPS 앞단으로만 닿음(tls-front.mjs · 4313은 다른 자리와 겹치지 않음) */
+export const LOCAL_BACK_PORT = 4313
 
 /** Dockerfile의 ENV 줄(이어 쓴 줄 포함)에서 이름=값 — deploy:env와 단위 시험이 같은 것을 봄 @param {string} src */
 export function dockerEnv(src) {
